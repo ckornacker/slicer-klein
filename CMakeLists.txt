@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.21)
+project(AnycubicGNOME LANGUAGES C CXX)
+
+option(SLIC3R_GNOME "Build the native GNOME application using the slicer CLI" OFF)
+if(SLIC3R_GNOME)
+    include(GNUInstallDirs)
+    include(CTest)
+    add_subdirectory(src/application)
+    if(BUILD_TESTING)
+        add_subdirectory(tests/gnome)
+    endif()
+    return()
+endif()
