@@ -42,6 +42,7 @@ add_library(slicer_application
     Geometry.cpp Geometry.hpp Import.cpp
     ProjectFile.cpp
     Profiles.cpp Profiles.hpp
+    Slicing.cpp Slicing.hpp
 )
 add_dependencies(slicer_application anycubic-step)
 

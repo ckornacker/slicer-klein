@@ -1,6 +1,6 @@
 #define CATCH_CONFIG_RUNNER
 #include <catch2/catch.hpp>
-#include "application/Profiles.hpp"
+#include "application/Slicing.hpp"
 #include <fstream>
 
 using namespace Slic3r::App;
@@ -82,6 +82,106 @@ TEST_CASE("Round trip two plates and transforms through 3MF and binary STL")
     write_stl(temp.path / "test.stl", part);
     auto loaded = load_mesh(temp.path / "test.stl");
     REQUIRE(loaded.bounds().sizes().isApprox(part.bounds().sizes()));
+}
+
+TEST_CASE("Preview distinguishes travel, retraction, extrusion and arcs")
+{
+    auto result = parse_gcode("M83\n;Z:0.2\nG1 X1 Y2\nG1 X2 E-.1\nG1 X3 E.2\n;Z:0.4\nG3 X5 Y2 I1 J0 E1\n", false);
+    REQUIRE(result.layers.size() == 2);
+    REQUIRE(result.layers[0].end == 1);
+    REQUIRE(result.paths.back().end.x() == 5);
+    REQUIRE(result.paths.size() > 3);
+    REQUIRE_THROWS(parse_gcode("G1 X0 Y1", false));
+}
+
+TEST_CASE("Kobra 4 profiles and real engine output agree", "[installed]")
+{
+    Profiles profiles(vendor);
+    for (auto nozzle : {"0.25", "0.4", "0.6", "0.8"}) {
+        auto p = profiles.defaults("Anycubic Kobra 4 " + std::string(nozzle) + " nozzle");
+        INFO(p.machine);
+        REQUIRE(p.process.find(p.machine) != std::string::npos);
+        REQUIRE(p.filament.find(p.machine) != std::string::npos);
+        REQUIRE(profiles.machine(p).bed == Vec(260, 260, 260));
+        p.plate().parts = {load_mesh(cube)};
+        p.plate().parts.front().place(80, 50);
+        p.overrides = {{"post_process", "invalid"}};
+        REQUIRE_THROWS(profiles.validate(p));
+        p.overrides = {{"sparse_infill_density", "31"}, {"wall_loops", "3"}};
+        auto suffix = std::string(p.machine.find("0.25") != std::string::npos ? "_BRASS" : "_HS");
+        p.overrides["nozzle_temperature_initial_layer" + suffix] = "215";
+        p.overrides["nozzle_temperature" + suffix]               = "210";
+        REQUIRE_THROWS(slice(profiles, p, engine, true));
+        auto result = slice(profiles, p, engine, false);
+        REQUIRE(result.paths.front().temperature == Approx(215));
+        Temp temp;
+        auto job = temp.path / "sliced.3mf";
+        export_package(job, result);
+        auto doc = open_project(job, {}, &profiles);
+        REQUIRE(doc.format == ProjectFormat::Presets);
+        REQUIRE(doc.project.machine == p.machine);
+        REQUIRE(doc.project.overrides.at("wall_loops") == "3");
+        REQUIRE(doc.project.plate().parts.size() == 1);
+        REQUIRE(doc.project.plate().parts.front().position.isApprox(Vec(80, 50, 0)));
+        REQUIRE(result.gcode.find("CENTER=80,50") != std::string::npos);
+        REQUIRE(result.gcode.find("printer_settings_id = " + p.machine) != std::string::npos);
+        REQUIRE(result.gcode.find("print_settings_id = " + p.process) != std::string::npos);
+        REQUIRE(result.gcode.find(p.filament) != std::string::npos);
+        REQUIRE(result.gcode.find("sparse_infill_density = 31%") != std::string::npos);
+        REQUIRE(result.gcode.find("extruderTemp=215") != std::string::npos);
+        REQUIRE(result.gcode.find("; nozzle_temperature = 210\n") != std::string::npos);
+        REQUIRE(result.gcode.find("wall_loops = 3") != std::string::npos);
+        REQUIRE_FALSE(result.duration.empty());
+        REQUIRE_FALSE(result.grams.empty());
+        REQUIRE(result.layers.size() > 30);
+    }
+}
+
+TEST_CASE("Invalid files, oversized settings and empty exports fail before writing")
+{
+    Temp temp;
+    auto bad = temp.path / "bad.obj";
+    std::ofstream(bad) << "v 1 1 1\nf 1 2 3\n";
+    REQUIRE_THROWS(load_mesh(bad));
+    REQUIRE_THROWS(open_project(bad, {}));
+    REQUIRE_THROWS(export_gcode(temp.path / "empty.gcode", {}));
+    REQUIRE_FALSE(fs::exists(temp.path / "empty.gcode"));
+    Field count{"Test", "count", "Count", "", 0, 10, 1};
+    REQUIRE_FALSE(count.accepts("nan"));
+    REQUIRE_FALSE(count.accepts("0.5"));
+    REQUIRE_FALSE(count.accepts("11"));
+    REQUIRE_FALSE(count.accepts("1 mm"));
+    REQUIRE(count.accepts("7"));
+}
+
+TEST_CASE("Distinct slots, placement and settings survive reopening and slicing", "[installed]")
+{
+    Profiles profiles(vendor);
+    Project  p = profiles.defaults();
+    auto     a = load_mesh(cube), b = a;
+    a.place(75, 90);
+    b.place(150, 145);
+    b.slot          = 2;
+    p.plate().parts = {a, b};
+    Temp temp;
+    profiles.save_setup(p, temp.path / "config" / "defaults.json");
+    auto fresh = profiles.load_setup(temp.path / "config" / "defaults.json");
+    REQUIRE(fresh.plate().parts.empty());
+    REQUIRE(fresh.filament == p.filament);
+    save_project(temp.path / "two.3mf", p);
+    auto doc = open_project(temp.path / "two.3mf", {});
+    REQUIRE(doc.format == ProjectFormat::Native);
+    auto& copy = doc.project;
+    REQUIRE(copy.plate().slots() == 2);
+    auto result = slice(profiles, copy, engine, false);
+    REQUIRE(result.gcode.find("CENTER=75,90") != std::string::npos);
+    REQUIRE(result.gcode.find("CENTER=150,145") != std::string::npos);
+    REQUIRE(result.gcode.find("\nT1\n") != std::string::npos);
+    REQUIRE(result.gcode.find(";TYPE:Prime tower") != std::string::npos);
+    REQUIRE(result.paths.front().width > 0);
+    REQUIRE(result.paths.front().height > 0);
+    copy.machine = "Missing printer";
+    REQUIRE_THROWS(profiles.validate(copy));
 }
 
 TEST_CASE("External project metadata can only set recognized profile controls", "[installed]")
@@ -214,6 +314,214 @@ TEST_CASE("Selection toggles and overflow are stable through a native project")
     REQUIRE(open_project(temp.path / "generic.3mf", {}).format == ProjectFormat::Geometry);
 }
 
+TEST_CASE("Trace plain G-code and export actual line segments")
+{
+    auto r = parse_gcode("M83\nT2\nM104 S210\nM106 S255\nG1 X1 Y2 Z0.2\nG1 X5 F1200 E1\nG1 E-1\nG1 X3\nG1 E1\nG1 Z0.4\nG1 X4 E.1\n", false);
+    REQUIRE(r.paths.size() == 2);
+    REQUIRE(r.layers.size() == 2);
+    REQUIRE(r.events.size() == 3);
+    REQUIRE(r.paths.front().speed == Approx(20));
+    REQUIRE(r.paths.front().temperature == 210);
+    REQUIRE(r.paths.front().fan == 100);
+    REQUIRE(r.paths.front().slot == 3);
+    REQUIRE(r.gcode.substr(r.paths.front().offset, 5) == "G1 X5");
+    Temp temp;
+    export_paths(temp.path / "out.obj", r);
+    REQUIRE(fs::file_size(temp.path / "out.obj") > 20);
+}
+
+TEST_CASE("Object and height settings reach the installed engine", "[installed]")
+{
+    Profiles profiles(vendor);
+    auto     p = profiles.defaults();
+    auto     a = load_mesh(cube);
+    a.place(80, 50);
+    auto hidden      = a;
+    hidden.printable = false;
+    hidden.place(180, 150);
+    a.overrides["wall_loops"] = "6";
+    a.ranges                  = {{5, 15, {{"layer_height", "0.1"}}}};
+    p.plate().parts           = {a, hidden};
+    p.plate().changes[3]      = 0;
+    p.overrides = {{"ironing_flow", "12"}, {"filament_z_hop", "0.6"}, {"filament_retraction_speed", "35"}, {"textured_plate_temp", "55"}};
+    std::vector<int> stages;
+    auto             r = slice(profiles, p, engine, false, [&](int n, auto) { stages.push_back(n); });
+    REQUIRE(r.layers.size() == 150);
+    REQUIRE(r.gcode.find("CENTER=80,50") != std::string::npos);
+    REQUIRE(r.gcode.find("CENTER=180,150") == std::string::npos);
+    REQUIRE(r.gcode.find(";PAUSE_PRINT") != std::string::npos);
+    REQUIRE(r.gcode.find("ironing_flow = 12%") != std::string::npos);
+    REQUIRE(r.gcode.find("textured_plate_temp = 55") != std::string::npos);
+    REQUIRE(r.gcode.find("filament_z_hop = 0.6") != std::string::npos);
+    REQUIRE(stages.size() > 1);
+    Temp temp;
+    export_package(temp.path / "out.3mf", r);
+    REQUIRE(package_plates(temp.path / "out.3mf") == std::vector<unsigned>{1});
+    REQUIRE(read_package(temp.path / "out.3mf", 1, false).gcode == r.gcode);
+    REQUIRE_THROWS(read_package(temp.path / "out.3mf", 2, false));
+    p.plate().parts[0].overrides["machine_start_gcode"] = "invalid";
+    REQUIRE_THROWS(profiles.validate(p));
+}
+
+TEST_CASE("Paint and PLA slot settings survive 3MF and reach G-code", "[installed]")
+{
+    Profiles profiles(vendor);
+    auto     p = profiles.defaults();
+    auto     a = primitive(Shape::Box, 20, 5);
+    a.place(80, 50);
+    for (size_t i = 0; i < 6; i++)
+        a.facets[i] = {2, 0, 0, 0};
+    p.plate().parts        = {a};
+    p.colors[1]            = "#55CC44";
+    p.colors[2]            = "#CC4455";
+    p.materials[2]         = "Anycubic PLA High Speed @" + p.machine;
+    p.plate().first_order  = {2, 1};
+    p.plate().layer_orders = {{3, 16, {1, 2}}, {17, 24, {2, 1}}};
+    p.plate().locked       = true;
+    p.plate().overrides    = {{"print_sequence", "by layer"}, {"spiral_mode", "0"}};
+    Temp temp;
+    save_project(temp.path / "editable.3mf", p, false, &profiles);
+    auto doc = open_project(temp.path / "editable.3mf", {}, &profiles);
+    REQUIRE(doc.project.plate().parts.front().facets == a.facets);
+    REQUIRE(doc.project.materials == p.materials);
+    REQUIRE(doc.project.plate().locked);
+    REQUIRE(doc.project.plate().first_order == p.plate().first_order);
+    REQUIRE(doc.project.plate().layer_orders == p.plate().layer_orders);
+    save_project(temp.path / "native-orders.3mf", p);
+    auto restored = open_project(temp.path / "native-orders.3mf", {}, &profiles).project;
+    REQUIRE(restored.plate().layer_orders == p.plate().layer_orders);
+    restored.plate().layer_orders.back().from = 15;
+    REQUIRE_THROWS(profiles.validate(restored));
+    restored.plate().layer_orders.back() = {18, 24, {2, 2}};
+    REQUIRE_THROWS(profiles.validate(restored));
+    REQUIRE(doc.project.plate().overrides == p.plate().overrides);
+    auto r = slice(profiles, p, engine, false);
+    REQUIRE(r.gcode.find("filament_colour = #55CC44;#CC4455") != std::string::npos);
+    REQUIRE(r.gcode.find("\nT1\n") != std::string::npos);
+    REQUIRE(r.gcode.find("Anycubic PLA High Speed") != std::string::npos);
+    REQUIRE(r.gcode.find(";TYPE:Prime tower") != std::string::npos);
+    REQUIRE(r.filament_mm.at(1)[2] + r.filament_mm.at(2)[2] > 0);
+}
+
+TEST_CASE("A height switch produces a real tool change with tower parameters", "[installed]")
+{
+    Profiles profiles(vendor);
+    auto     p    = profiles.defaults();
+    auto     part = primitive(Shape::Box, 20, 6);
+    part.place(80, 50);
+    p.plate().parts      = {part};
+    p.plate().changes[3] = 2;
+    p.plate().purge      = {{1, 310}, {8, 300}};
+    p.plate().tower_x    = 20;
+    p.plate().tower_y    = 210;
+    auto r               = slice(profiles, p, engine, false);
+    REQUIRE(r.gcode.find("flush_volumes_matrix = 0,310,300,0") != std::string::npos);
+    REQUIRE(r.gcode.find("wipe_tower_x = 20.000") != std::string::npos);
+    REQUIRE(r.gcode.find("\nT1\n") != std::string::npos);
+    REQUIRE(r.changes == "1");
+    p.plate().changes.clear();
+    auto b = part;
+    b.place(140, 90);
+    b.slot = 8;
+    p.plate().parts.push_back(b);
+    auto eight = slice(profiles, p, engine, false);
+    REQUIRE(eight.gcode.find("\nT7\n") != std::string::npos);
+}
+
+TEST_CASE("Variable thickness and reviewed layer commands", "[installed]")
+{
+    Profiles profiles(vendor);
+    auto     p    = profiles.defaults();
+    auto     part = primitive(Shape::Box, 20, 20);
+    part.place(80, 50);
+    auto curve = adaptive_layers(primitive(Shape::Sphere, 20, 20), .1, .2, 2);
+    REQUIRE(curve.front().second < curve.at(curve.size() / 2).second);
+    part.curve                       = {{0, .2}, {.5, .1}, {1, .2}};
+    p.plate().parts                  = {part};
+    p.plate().custom[3]              = "; GNOME-CHECK";
+    p.commands["layer_change_gcode"] = "; GNOME-LAYER";
+    Temp temp;
+    p.commands_approved = true;
+    save_project(temp.path / "custom.3mf", p);
+    p = open_project(temp.path / "custom.3mf", {}).project;
+    REQUIRE_FALSE(p.commands_approved);
+    REQUIRE(p.plate().parts.front().curve == part.curve);
+    REQUIRE_THROWS(slice(profiles, p, engine, false));
+    p.commands_approved = true;
+    auto r              = slice(profiles, p, engine, false);
+    REQUIRE(r.gcode.find("; GNOME-CHECK") != std::string::npos);
+    REQUIRE(r.gcode.find("\n; GNOME-LAYER\n") != std::string::npos);
+    REQUIRE(r.layers.size() > 110);
+}
+
+TEST_CASE("Multipart roles, plate placement and local heights survive interchange", "[installed]")
+{
+    Profiles profiles(vendor);
+    Project  p   = profiles.defaults();
+    auto     box = primitive(Shape::Box, 24, 10);
+    box.place(80, 100);
+    auto hole = primitive(Shape::Box, 10, 10);
+    hole.place(80, 100);
+    auto model            = assemble({box, hole});
+    model.volumes[1].role = Role::Negative;
+    model.name            = "Part & base";
+    model.ranges          = {{2, 8, {{"layer_height", "0.1"}}}};
+    p.plate().parts       = {model};
+    auto second           = box;
+    second.curve          = {{0, .2}, {.5, .1}, {1, .2}};
+    p.plates.push_back({"Other", {second}, 0});
+    Temp temp;
+    for (bool native : {true, false}) {
+        auto path = temp.path / "assembly.3mf";
+        save_project(path, p, false, native ? nullptr : &profiles);
+        auto  doc     = open_project(path, {}, &profiles);
+        auto& project = doc.project;
+        profiles.validate(project);
+        REQUIRE(project.plates.size() == 2);
+        REQUIRE(project.plates[1].parts.at(0).position.isApprox(second.position));
+        REQUIRE(project.plates[1].parts.at(0).curve == second.curve);
+        auto& restored = project.plate().parts.at(0);
+        REQUIRE(restored.name == model.name);
+        REQUIRE(restored.volumes.size() == 2);
+        REQUIRE(restored.volumes[1].role == Role::Negative);
+        REQUIRE(restored.ranges.at(0).settings.at("layer_height") == "0.1");
+        translate_volume(restored, 1, {2, 0, 1});
+        auto parts = separate(restored);
+        REQUIRE(parts[1].position.x() == Approx(82));
+        REQUIRE_FALSE(parts[1].printable);
+    }
+    REQUIRE_THROWS(save_project(temp.path / "generic.3mf", p, true));
+    auto r = slice(profiles, p, engine, false);
+    REQUIRE(r.layers.size() == 80);
+    // All extrusion endpoints in the middle layers should avoid the central hole.
+    for (auto& path : r.paths)
+        if (path.end.z() > 2 && path.end.z() < 8 && std::abs(path.end.x() - 80) < 4.9 && std::abs(path.end.y() - 100) < 4.9)
+            FAIL("Negative volume became printable");
+    p.plate().parts[0].overrides["filament_flow_ratio"] = "1";
+    REQUIRE_THROWS(profiles.validate(p));
+}
+
+TEST_CASE("Calibration overrides and normal-mode motion limits reach the job", "[installed]")
+{
+    Profiles profiles(vendor);
+    Project  p   = profiles.defaults();
+    auto     box = primitive(Shape::Box, 25, 5);
+    box.place(130, 130);
+    p.plate().parts                    = {box};
+    p.overrides["machine_max_speed_x"] = "490";
+    p.plate().overrides                = {{"filament_flow_ratio", "1.04"},
+                                          {"outer_wall_speed", "80"},
+                                          {"enable_pressure_advance", "1"},
+                                          {"pressure_advance", "0.042"}};
+    auto r                             = slice(profiles, p, engine, false);
+    REQUIRE(r.gcode.find("M203 X490 ") != std::string::npos);
+    REQUIRE(r.gcode.find("filament_flow_ratio = 1.04") != std::string::npos);
+    REQUIRE(r.gcode.find("outer_wall_speed = 80") != std::string::npos);
+    REQUIRE(r.gcode.find("M900 K0.042") != std::string::npos);
+    p.overrides["machine_max_speed_x"] = "10000";
+    REQUIRE_THROWS(profiles.validate(p));
+}
+
 TEST_CASE("Vendor calibration models can be trimmed into test specimens", "[installed]")
 {
     auto folder = vendor.parent_path().parent_path() / "calib";
@@ -229,6 +537,33 @@ TEST_CASE("Vendor calibration models can be trimmed into test specimens", "[inst
                 REQUIRE(cut(part, 2, z - 10)[1].bounds().sizes().z() == Approx(10).margin(.01));
         }
     }
+}
+
+TEST_CASE("Post-processing has a separate, validated output and a safe export stem")
+{
+    auto r    = parse_gcode("M83\nG1 X1 Y2 Z0.2\nG1 X5 F1200 E1\n", false);
+    auto copy = post_process(r, "/usr/bin/true");
+    REQUIRE(copy.gcode == r.gcode);
+    REQUIRE_FALSE(copy.package);
+    REQUIRE_THROWS(post_process(r, "/usr/bin/false"));
+    REQUIRE_THROWS(post_process(r, "relative/path"));
+    Project p;
+    p.plate().name = "../one";
+    REQUIRE(export_stem(p, "model", "{project}-{number}-{plate}") == "model-1-..-one");
+    REQUIRE_THROWS(export_stem(p, "model", "{unknown}"));
+    REQUIRE_THROWS(export_stem(p, "model", "../{number}"));
+}
+
+TEST_CASE("Archive paths stay private and external jobs can start at any plate")
+{
+    auto models = import_models(fs::path(FIXTURE_DIR) / "shapes.zip");
+    REQUIRE(models.size() == 2);
+    REQUIRE(models[0].name == "cube.obj");
+    REQUIRE(models[0].source.empty());
+    REQUIRE(models[1].name == "one.stl");
+    auto package = fs::path(FIXTURE_DIR) / "saved.3mf";
+    REQUIRE(package_plates(package) == (std::vector<unsigned>{2, 4}));
+    REQUIRE(read_package(package, 4, false).paths.at(0).end.x() == 4);
 }
 
 TEST_CASE("Cache keys include every plate and model setting but ignore selection")

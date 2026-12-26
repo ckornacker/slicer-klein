@@ -7,3 +7,11 @@ target_compile_definitions(gnome_tests PRIVATE TEST_DATA_DIR="${PROJECT_SOURCE_D
 add_test(NAME gnome-workspace COMMAND gnome_tests "~[installed]")
 add_test(NAME gnome-kobra COMMAND gnome_tests "[installed]")
 set_tests_properties(gnome-kobra PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_custom_command(OUTPUT shapes.zip saved.3mf
+    COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/MakeFixtures.py" "${CMAKE_CURRENT_BINARY_DIR}"
+    DEPENDS MakeFixtures.py ../data/20mm_cube.obj VERBATIM)
+add_custom_target(gnome_fixtures DEPENDS shapes.zip saved.3mf)
+add_dependencies(gnome_tests gnome_fixtures)
+target_compile_definitions(gnome_tests PRIVATE FIXTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}")
