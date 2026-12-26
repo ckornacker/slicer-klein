@@ -1,0 +1,6 @@
+<gresources>
+  <gresource prefix="/io/github/anycubic/Slicer">
+    <file>Window.ui</file>
+    <file alias="icons/128x128/apps/io.github.anycubic.Slicer.png">../../resources/images/AnycubicSlicer.png</file>
+  </gresource>
+</gresources>

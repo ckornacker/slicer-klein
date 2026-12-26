@@ -1,0 +1,506 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface domain="anycubic-gnome">
+  <requires lib="gtk" version="4.14"/>
+  <requires lib="Adw" version="1.8"/>
+  <menu id="menu">
+    <section>
+      <item><attribute name="label" translatable="yes">New Project</attribute><attribute name="action">win.new</attribute></item>
+      <item><attribute name="label" translatable="yes">Open…</attribute><attribute name="action">win.open</attribute></item>
+      <item><attribute name="label" translatable="yes">Open Recent…</attribute><attribute name="action">win.recent</attribute></item>
+      <item><attribute name="label" translatable="yes">Save Project</attribute><attribute name="action">win.save</attribute></item>
+      <item><attribute name="label" translatable="yes">Save Project As…</attribute><attribute name="action">win.save-as</attribute></item>
+    </section>
+    <section>
+      <submenu>
+        <attribute name="label" translatable="yes">Create</attribute>
+        <section>
+          <item><attribute name="label" translatable="yes">Add Shape…</attribute><attribute name="action">win.shape</attribute></item>
+          <item><attribute name="label" translatable="yes">Add Text…</attribute><attribute name="action">win.lettering</attribute></item>
+          <item><attribute name="label" translatable="yes">Add Example Model</attribute><attribute name="action">win.sample</attribute></item>
+        </section>
+      </submenu>
+      <submenu>
+        <attribute name="label" translatable="yes">Export</attribute>
+        <section>
+          <item><attribute name="label" translatable="yes">G-code…</attribute><attribute name="action">win.export</attribute></item>
+          <item><attribute name="label" translatable="yes">Post-process a Copy…</attribute><attribute name="action">win.process-copy</attribute></item>
+          <item><attribute name="label" translatable="yes">Sliced 3MF…</attribute><attribute name="action">win.export-package</attribute></item>
+          <item><attribute name="label" translatable="yes">All Sliced Plates…</attribute><attribute name="action">win.export-all</attribute></item>
+        </section>
+        <section>
+          <item><attribute name="label" translatable="yes">Generic 3MF…</attribute><attribute name="action">win.generic</attribute></item>
+          <item><attribute name="label" translatable="yes">Anycubic Project…</attribute><attribute name="action">win.vendor</attribute></item>
+          <item><attribute name="label" translatable="yes">Plate as STL…</attribute><attribute name="action">win.stl-all</attribute></item>
+          <item><attribute name="label" translatable="yes">Selection as STL…</attribute><attribute name="action">win.stl-selected</attribute></item>
+          <item><attribute name="label" translatable="yes">Separate STLs…</attribute><attribute name="action">win.stl-separate</attribute></item>
+        </section>
+      </submenu>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Inspect G-code or Sliced 3MF…</attribute><attribute name="action">win.inspect</attribute></item>
+      <item><attribute name="label" translatable="yes">Calibration…</attribute><attribute name="action">win.calibrate</attribute></item>
+      <item><attribute name="label" translatable="yes">Output Settings…</attribute><attribute name="action">win.output</attribute></item>
+    </section>
+    <section>
+      <submenu>
+        <attribute name="label" translatable="yes">Print Setups</attribute>
+        <section>
+          <item><attribute name="label" translatable="yes">Use for New Projects</attribute><attribute name="action">win.save-setup</attribute></item>
+          <item><attribute name="label" translatable="yes">Save Setup As…</attribute><attribute name="action">win.name-setup</attribute></item>
+          <item><attribute name="label" translatable="yes">Manage Setups…</attribute><attribute name="action">win.manage</attribute></item>
+        </section>
+        <section>
+          <item><attribute name="label" translatable="yes">Import…</attribute><attribute name="action">win.import-setup</attribute></item>
+          <item><attribute name="label" translatable="yes">Export…</attribute><attribute name="action">win.export-setup</attribute></item>
+        </section>
+      </submenu>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Preferences</attribute><attribute name="action">win.preferences</attribute></item>
+      <item><attribute name="label" translatable="yes">Keyboard Shortcuts</attribute><attribute name="action">win.shortcuts</attribute></item>
+      <item><attribute name="label" translatable="yes">Help and Diagnostics</attribute><attribute name="action">win.help</attribute></item>
+      <item><attribute name="label" translatable="yes">Installation and Updates</attribute><attribute name="action">win.versions</attribute></item>
+      <item><attribute name="label" translatable="yes">About Anycubic Slicer</attribute><attribute name="action">win.about</attribute></item>
+    </section>
+  </menu>
+  <menu id="model-menu">
+    <section>
+      <item><attribute name="label" translatable="yes">Models on This Plate…</attribute><attribute name="action">win.organize</attribute></item>
+      <item><attribute name="label" translatable="yes">Select All</attribute><attribute name="action">win.select-all</attribute></item>
+      <item><attribute name="label" translatable="yes">Print This Model First</attribute><attribute name="action">win.earlier</attribute></item>
+      <item><attribute name="label" translatable="yes">Copies and Fill…</attribute><attribute name="action">win.copies</attribute></item>
+    </section>
+    <section>
+      <submenu>
+        <attribute name="label" translatable="yes">Create</attribute>
+        <section>
+          <item><attribute name="label" translatable="yes">Add Shape…</attribute><attribute name="action">win.shape</attribute></item>
+          <item><attribute name="label" translatable="yes">Add Text…</attribute><attribute name="action">win.lettering</attribute></item>
+          <item><attribute name="label" translatable="yes">Add Example Model</attribute><attribute name="action">win.sample</attribute></item>
+        </section>
+      </submenu>
+      <submenu>
+        <attribute name="label" translatable="yes">Edit</attribute>
+        <section>
+          <item><attribute name="label" translatable="yes">Cut</attribute><attribute name="action">win.cut-selection</attribute></item>
+          <item><attribute name="label" translatable="yes">Copy</attribute><attribute name="action">win.copy</attribute></item>
+          <item><attribute name="label" translatable="yes">Paste</attribute><attribute name="action">win.paste</attribute></item>
+        </section>
+        <section>
+          <item><attribute name="label" translatable="yes">Replace Model…</attribute><attribute name="action">win.replace</attribute></item>
+          <item><attribute name="label" translatable="yes">Reload from Disk</attribute><attribute name="action">win.reload</attribute></item>
+        </section>
+      </submenu>
+      <submenu>
+        <attribute name="label" translatable="yes">Geometry</attribute>
+        <section>
+          <item><attribute name="label" translatable="yes">Resize or Mirror…</attribute><attribute name="action">win.resize</attribute></item>
+          <item><attribute name="label" translatable="yes">Cut Model…</attribute><attribute name="action">win.plane-cut</attribute></item>
+          <item><attribute name="label" translatable="yes">Split into Objects</attribute><attribute name="action">win.split</attribute></item>
+          <item><attribute name="label" translatable="yes">Assemble Models…</attribute><attribute name="action">win.assemble</attribute></item>
+          <item><attribute name="label" translatable="yes">Edit Parts and Modifiers…</attribute><attribute name="action">win.parts</attribute></item>
+          <item><attribute name="label" translatable="yes">Separate Parts</attribute><attribute name="action">win.separate</attribute></item>
+          <item><attribute name="label" translatable="yes">Combine Models…</attribute><attribute name="action">win.combine</attribute></item>
+          <item><attribute name="label" translatable="yes">Simplify…</attribute><attribute name="action">win.simplify</attribute></item>
+          <item><attribute name="label" translatable="yes">Clean Mesh…</attribute><attribute name="action">win.clean</attribute></item>
+          <item><attribute name="label" translatable="yes">Refine Painting Mesh…</attribute><attribute name="action">win.refine</attribute></item>
+        </section>
+      </submenu>
+      <submenu>
+        <attribute name="label" translatable="yes">Orientation</attribute>
+        <section>
+          <item><attribute name="label" translatable="yes">Place Face on Bed</attribute><attribute name="action">win.lay-flat</attribute></item>
+          <item><attribute name="label" translatable="yes">Auto-Orient</attribute><attribute name="action">win.auto-orient</attribute></item>
+        </section>
+      </submenu>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Paint Surface…</attribute><attribute name="action">win.paint</attribute></item>
+      <item><attribute name="label" translatable="yes">Place Adhesion Ear</attribute><attribute name="action">win.ear</attribute></item>
+      <item><attribute name="label" translatable="yes">Local Print Settings…</attribute><attribute name="action">win.object-options</attribute></item>
+      <item><attribute name="label" translatable="yes">Compare Model Settings…</attribute><attribute name="action">win.compare-models</attribute></item>
+      <item><attribute name="label" translatable="yes">Variable Layer Height…</attribute><attribute name="action">win.variable-layers</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Measure Distance</attribute><attribute name="action">win.measure</attribute></item>
+      <item><attribute name="label" translatable="yes">Model Details…</attribute><attribute name="action">win.details</attribute></item>
+    </section>
+  </menu>
+  <menu id="plate-menu">
+    <section>
+      <item><attribute name="label" translatable="yes">Add Plate</attribute><attribute name="action">win.add-plate</attribute></item>
+      <item><attribute name="label" translatable="yes">Duplicate Plate</attribute><attribute name="action">win.duplicate-plate</attribute></item>
+      <item><attribute name="label" translatable="yes">Move to Front</attribute><attribute name="action">win.first-plate</attribute></item>
+      <item><attribute name="label" translatable="yes">Lock or Unlock Plate</attribute><attribute name="action">win.lock</attribute></item>
+      <item><attribute name="label" translatable="yes">Remove Plate</attribute><attribute name="action">win.remove-plate</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Arrange Options…</attribute><attribute name="action">win.packing</attribute></item>
+      <item><attribute name="label" translatable="yes">Plate Settings…</attribute><attribute name="action">win.plate-options</attribute></item>
+      <item><attribute name="label" translatable="yes">Filament Order…</attribute><attribute name="action">win.order</attribute></item>
+      <item><attribute name="label" translatable="yes">Purging and Tower…</attribute><attribute name="action">win.purge</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Slice All Plates</attribute><attribute name="action">win.slice-all</attribute></item>
+      <item><attribute name="label" translatable="yes">Export Sliced Plates…</attribute><attribute name="action">win.export-all</attribute></item>
+    </section>
+  </menu>
+  <menu id="camera-menu">
+    <section>
+      <item><attribute name="label" translatable="yes">Front</attribute><attribute name="action">win.front</attribute></item>
+      <item><attribute name="label" translatable="yes">Back</attribute><attribute name="action">win.back</attribute></item>
+      <item><attribute name="label" translatable="yes">Left</attribute><attribute name="action">win.left</attribute></item>
+      <item><attribute name="label" translatable="yes">Right</attribute><attribute name="action">win.right</attribute></item>
+      <item><attribute name="label" translatable="yes">Top</attribute><attribute name="action">win.top</attribute></item>
+      <item><attribute name="label" translatable="yes">Bottom</attribute><attribute name="action">win.bottom-view</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Model Labels</attribute><attribute name="action">win.labels</attribute></item>
+      <item><attribute name="label" translatable="yes">X and Y Move Handles</attribute><attribute name="action">win.handles</attribute></item>
+      <item><attribute name="label" translatable="yes">Toggle Perspective</attribute><attribute name="action">win.perspective</attribute></item>
+    </section>
+  </menu>
+  <menu id="preview-menu">
+    <section>
+      <item><attribute name="label" translatable="yes">Preview Options…</attribute><attribute name="action">win.diagnostics</attribute></item>
+      <item><attribute name="label" translatable="yes">Trace Extrusion</attribute><attribute name="action">win.trace</attribute></item>
+      <item><attribute name="label" translatable="yes">Print Estimate…</attribute><attribute name="action">win.statistics</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label" translatable="yes">Layer Actions…</attribute><attribute name="action">win.layer-action</attribute></item>
+      <item><attribute name="label" translatable="yes">Export Paths as OBJ…</attribute><attribute name="action">win.toolpaths</attribute></item>
+    </section>
+  </menu>
+  <object class="AdwApplicationWindow" id="window">
+    <property name="title">Anycubic Slicer</property>
+    <property name="default-width">1240</property>
+    <property name="default-height">820</property>
+    <property name="width-request">380</property>
+    <property name="height-request">420</property>
+    <property name="content">
+      <object class="AdwToastOverlay" id="toasts">
+        <property name="child">
+          <object class="AdwOverlaySplitView" id="split">
+            <property name="min-sidebar-width">336</property>
+            <property name="max-sidebar-width">390</property>
+            <property name="sidebar-width-fraction">0.30</property>
+            <property name="sidebar">
+              <object class="AdwToolbarView">
+                <child type="top">
+                  <object class="AdwHeaderBar">
+                    <property name="title-widget">
+                      <object class="AdwWindowTitle">
+                        <property name="title" translatable="yes">Anycubic Slicer</property>
+                      </object>
+                    </property>
+                    <child type="start">
+                      <object class="GtkMenuButton">
+                        <property name="menu-model">menu</property>
+                        <property name="icon-name">open-menu-symbolic</property>
+                        <property name="tooltip-text" translatable="yes">Main Menu</property>
+                      </object>
+                    </child>
+                    <child type="end">
+                      <object class="GtkButton">
+                        <property name="icon-name">system-search-symbolic</property>
+                        <property name="action-name">win.advanced</property>
+                        <property name="tooltip-text" translatable="yes">Search Print Settings (Ctrl+F)</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child type="top">
+                  <object class="AdwToggleGroup" id="panel">
+                    <property name="homogeneous">true</property>
+                    <property name="margin-start">16</property>
+                    <property name="margin-end">16</property>
+                    <property name="margin-top">6</property>
+                    <property name="margin-bottom">6</property>
+                    <child><object class="AdwToggle"><property name="label" translatable="yes">Print Setup</property></object></child>
+                    <child><object class="AdwToggle"><property name="label" translatable="yes">Models</property></object></child>
+                  </object>
+                </child>
+                <property name="content">
+                  <object class="GtkStack" id="panels">
+                    <child><object class="AdwPreferencesPage" id="setup"/></child>
+                    <child><object class="AdwPreferencesPage" id="models"/></child>
+                  </object>
+                </property>
+              </object>
+            </property>
+            <property name="content">
+              <object class="AdwToolbarView" id="workspace">
+                <child type="top">
+                  <object class="AdwHeaderBar" id="header">
+                    <child type="start">
+                      <object class="GtkToggleButton" id="sidebar-toggle">
+                        <property name="icon-name">sidebar-show-symbolic</property>
+                        <property name="tooltip-text" translatable="yes">Toggle Sidebar (F9)</property>
+                      </object>
+                    </child>
+                    <child type="start">
+                      <object class="GtkButton" id="open">
+                        <property name="label" translatable="yes">Open</property>
+                        <property name="action-name">win.open</property>
+                        <property name="tooltip-text" translatable="yes">Open Project or Add Models (Ctrl+O)</property>
+                      </object>
+                    </child>
+                    <child type="start">
+                      <object class="GtkButton" id="undo">
+                        <property name="icon-name">edit-undo-symbolic</property>
+                        <property name="action-name">win.undo</property>
+                        <property name="tooltip-text" translatable="yes">Undo (Ctrl+Z)</property>
+                      </object>
+                    </child>
+                    <child type="start">
+                      <object class="GtkButton" id="redo">
+                        <property name="icon-name">edit-redo-symbolic</property>
+                        <property name="action-name">win.redo</property>
+                        <property name="tooltip-text" translatable="yes">Redo (Ctrl+Shift+Z)</property>
+                      </object>
+                    </child>
+                    <property name="title-widget">
+                      <object class="AdwToggleGroup" id="mode">
+                        <property name="homogeneous">true</property>
+                        <child><object class="AdwToggle"><property name="label" translatable="yes">Prepare</property></object></child>
+                        <child><object class="AdwToggle" id="preview-toggle"><property name="label" translatable="yes">Preview</property><property name="enabled">false</property></object></child>
+                      </object>
+                    </property>
+                    <child type="end">
+                      <object class="GtkButton" id="primary">
+                        <property name="label" translatable="yes">Slice Plate</property>
+                        <property name="action-name">win.slice</property>
+                        <style><class name="suggested-action"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child type="top">
+                  <object class="AdwBanner" id="notice"/>
+                </child>
+                <property name="content">
+                  <object class="GtkStack" id="pages">
+                    <child>
+                      <object class="AdwStatusPage" id="empty">
+                        <property name="icon-name">package-x-generic-symbolic</property>
+                        <property name="title" translatable="yes">Add Your First Model</property>
+                        <property name="description" translatable="yes">Drop a model or 3MF project here, or try a sample print.</property>
+                        <property name="child">
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">10</property>
+                            <property name="halign">center</property>
+                            <child>
+                              <object class="GtkButton" id="start">
+                                <property name="label" translatable="yes">Open File…</property>
+                                <property name="action-name">win.open</property>
+                                <style><class name="pill"/><class name="suggested-action"/></style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton">
+                                <property name="label" translatable="yes">Try a Fluted Cup</property>
+                                <property name="action-name">win.sample</property>
+                                <style><class name="flat"/></style>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkOverlay" id="scene">
+                        <property name="child">
+                          <object class="GtkGLArea" id="canvas">
+                            <property name="hexpand">true</property>
+                            <property name="vexpand">true</property>
+                            <property name="tooltip-text" translatable="yes">Drag a model to move it · Drag the background to orbit · Right-drag to pan · Scroll to zoom</property>
+                          </object>
+                        </property>
+                        <child type="overlay">
+                          <object class="GtkDrawingArea" id="guides">
+                            <property name="can-target">false</property>
+                          </object>
+                        </child>
+                        <child type="overlay">
+                          <object class="GtkBox" id="legend">
+                            <property name="halign">start</property>
+                            <property name="valign">start</property>
+                            <property name="margin-top">14</property>
+                            <property name="margin-start">14</property>
+                            <property name="orientation">vertical</property>
+                            <style><class name="card"/></style>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">4</property>
+                                <property name="margin-start">12</property>
+                                <property name="margin-end">12</property>
+                                <property name="margin-top">8</property>
+                                <property name="margin-bottom">8</property>
+                                <style><class name="caption"/></style>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="xalign">0</property>
+                                    <property name="use-markup">true</property>
+                                    <property name="label" translatable="yes">&lt;span foreground="#f76921"&gt;●&lt;/span&gt;  Walls</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="xalign">0</property>
+                                    <property name="use-markup">true</property>
+                                    <property name="label" translatable="yes">&lt;span foreground="#2e8ceb"&gt;●&lt;/span&gt;  Infill</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="xalign">0</property>
+                                    <property name="use-markup">true</property>
+                                    <property name="label" translatable="yes">&lt;span foreground="#29b56b"&gt;●&lt;/span&gt;  Support</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="xalign">0</property>
+                                    <property name="use-markup">true</property>
+                                    <property name="label" translatable="yes">&lt;span foreground="#ffba30"&gt;●&lt;/span&gt;  Surfaces</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="xalign">0</property>
+                                    <property name="use-markup">true</property>
+                                    <property name="label" translatable="yes">&lt;span foreground="#9961d6"&gt;●&lt;/span&gt;  Other</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child type="overlay">
+                          <object class="GtkBox" id="scale-key">
+                            <property name="halign">start</property>
+                            <property name="valign">start</property>
+                            <property name="margin-top">14</property>
+                            <property name="margin-start">14</property>
+                            <style><class name="card"/></style>
+                            <child>
+                              <object class="GtkLabel" id="scale-text">
+                                <property name="margin-top">8</property>
+                                <property name="margin-bottom">8</property>
+                                <property name="margin-start">12</property>
+                                <property name="margin-end">12</property>
+                                <style><class name="caption"/></style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child type="overlay">
+                          <object class="GtkBox" id="model-toolbar">
+                            <property name="halign">end</property>
+                            <property name="valign">start</property>
+                            <property name="margin-top">14</property>
+                            <property name="margin-end">14</property>
+                            <property name="spacing">12</property>
+                            <child>
+                              <object class="GtkLabel" id="rotation">
+                                <property name="can-target">false</property>
+                                <style><class name="numeric"/></style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox" id="tools">
+                                <style><class name="linked"/></style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child type="overlay">
+                          <object class="GtkBox" id="zoom">
+                            <property name="halign">end</property>
+                            <property name="valign">end</property>
+                            <property name="margin-bottom">16</property>
+                            <property name="margin-end">14</property>
+                            <style><class name="linked"/></style>
+                          </object>
+                        </child>
+                        <child type="overlay">
+                          <object class="GtkLabel" id="bed-size">
+                            <property name="halign">start</property>
+                            <property name="valign">end</property>
+                            <property name="margin-start">16</property>
+                            <property name="margin-bottom">20</property>
+                            <style><class name="dim-label"/><class name="caption"/></style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+                <child type="bottom">
+                  <object class="GtkBox" id="trace-bar">
+                    <property name="orientation">vertical</property>
+                    <property name="visible">false</property>
+                    <property name="margin-start">12</property>
+                    <property name="margin-end">12</property>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">8</property>
+                        <child><object class="GtkLabel" id="move-count"><style><class name="numeric"/></style></object></child>
+                        <child><object class="GtkScale" id="moves">
+                          <property name="hexpand">true</property>
+                          <property name="round-digits">0</property>
+                          <property name="tooltip-text" translatable="yes">Trace extrusion moves with the arrow keys</property>
+                          <property name="adjustment"><object class="GtkAdjustment"><property name="lower">1</property><property name="upper">2</property><property name="step-increment">1</property><property name="page-increment">10</property></object></property>
+                        </object></child>
+                        <child><object class="GtkButton">
+                          <property name="icon-name">window-close-symbolic</property>
+                          <property name="action-name">win.trace</property>
+                          <property name="tooltip-text" translatable="yes">Close Trace</property>
+                          <style><class name="flat"/><class name="circular"/></style>
+                        </object></child>
+                      </object>
+                    </child>
+                    <child><object class="GtkLabel" id="move-position"><property name="ellipsize">end</property><style><class name="numeric"/><class name="caption"/></style></object></child>
+                    <child><object class="GtkLabel" id="move-code"><property name="ellipsize">end</property><property name="selectable">true</property><style><class name="monospace"/></style></object></child>
+                  </object>
+                </child>
+                <child type="bottom">
+                  <object class="GtkBox" id="layer-bar">
+                    <property name="spacing">8</property>
+                    <property name="visible">false</property>
+                    <style><class name="toolbar"/></style>
+                    <child><object class="GtkMenuButton"><property name="menu-model">preview-menu</property><property name="icon-name">view-more-symbolic</property><property name="tooltip-text" translatable="yes">Inspect Layers</property></object></child>
+                    <child><object class="GtkLabel" id="layer-text"><property name="width-chars">17</property></object></child>
+                    <child><object class="GtkScale" id="layers"><property name="hexpand">true</property><property name="digits">0</property><property name="round-digits">0</property><property name="adjustment"><object class="GtkAdjustment"><property name="lower">1</property><property name="upper">2</property><property name="step-increment">1</property><property name="page-increment">10</property></object></property></object></child>
+                    <child><object class="GtkCheckButton" id="isolate"><property name="label" translatable="yes">Single layer</property></object></child>
+                  </object>
+                </child>
+                <child type="bottom">
+                  <object class="GtkBox" id="bottom">
+                    <property name="spacing">6</property>
+                    <style><class name="toolbar"/></style>
+                    <child><object class="GtkDropDown" id="plates"><property name="tooltip-text" translatable="yes">Active Plate</property></object></child>
+                    <child><object class="GtkButton"><property name="icon-name">list-add-symbolic</property><property name="action-name">win.add-plate</property><property name="tooltip-text" translatable="yes">Add Plate</property></object></child>
+                    <child><object class="GtkMenuButton"><property name="menu-model">plate-menu</property><property name="icon-name">view-more-symbolic</property><property name="tooltip-text" translatable="yes">Plate Options</property></object></child>
+                    <child><object class="GtkSpinner" id="spinner"/></child>
+                    <child>
+                      <object class="GtkLabel" id="summary">
+                        <property name="xalign">1</property>
+                        <property name="hexpand">true</property>
+                        <property name="ellipsize">end</property>
+                        <property name="margin-end">8</property>
+                        <style><class name="numeric"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </property>
+  </object>
+</interface>

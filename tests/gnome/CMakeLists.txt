@@ -5,8 +5,13 @@ add_custom_command(TARGET gnome_tests POST_BUILD COMMAND ${CMAKE_COMMAND} -E cop
 target_include_directories(gnome_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_compile_definitions(gnome_tests PRIVATE TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data")
 add_test(NAME gnome-workspace COMMAND gnome_tests "~[installed]")
+add_executable(gnome_ui_tests UITests.cpp)
+target_link_libraries(gnome_ui_tests PRIVATE gnome_ui)
+target_compile_definitions(gnome_ui_tests PRIVATE TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data")
 add_test(NAME gnome-kobra COMMAND gnome_tests "[installed]")
-set_tests_properties(gnome-kobra PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)
+add_test(NAME gnome-ui COMMAND gnome_ui_tests)
+set_tests_properties(gnome-kobra gnome-ui PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)
+set_tests_properties(gnome-ui PROPERTIES ENVIRONMENT "GSETTINGS_BACKEND=memory;GDK_BACKEND=wayland;LC_ALL=C.UTF-8;LANGUAGE=en")
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_custom_command(OUTPUT shapes.zip saved.3mf

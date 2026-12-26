@@ -1,0 +1,910 @@
+#include "Window.hpp"
+#include "application/Geometry.hpp"
+#include <algorithm>
+#include <cstring>
+#include <utility>
+#include <glib/gi18n.h>
+#include <stdexcept>
+
+namespace Slic3r::Gnome {
+using namespace App;
+namespace {
+void destroy_action(gpointer data, GClosure*) { delete static_cast<Action*>(data); }
+void invoke(Action* fn)
+{
+    // A handler may close the dialog that owns its closure.
+    auto copy = *fn;
+    copy();
+}
+void tool(GtkWidget* box, const char* icon, const char* title, const char* action)
+{
+    auto button = gtk_button_new_from_icon_name(icon);
+    gtk_widget_set_tooltip_text(button, title);
+    gtk_actionable_set_action_name(GTK_ACTIONABLE(button), action);
+    gtk_box_append(GTK_BOX(box), button);
+}
+std::string extension(const fs::path& path)
+{
+    auto ext = path.extension().string();
+    for (char& c : ext)
+        c = g_ascii_tolower(c);
+    return ext;
+}
+fs::path location(const char* variable, const char* normal)
+{
+    auto path = g_getenv(variable);
+    return fs::absolute(path && *path ? path : normal);
+}
+std::vector<fs::path> paths_for(GListModel* files)
+{
+    std::vector<fs::path> paths;
+    for (unsigned i = 0; i < g_list_model_get_n_items(files); ++i) {
+        g_autoptr(GFile) file = G_FILE(g_list_model_get_item(files, i));
+        g_autofree char* path = g_file_get_path(file);
+        if (path)
+            paths.emplace_back(path);
+    }
+    return paths;
+}
+} // namespace
+
+void fired(gpointer object, const char* signal, Action fn)
+{
+    g_signal_connect_data(object, signal, G_CALLBACK(+[](GObject*, Action* fn) { invoke(fn); }), new Action(std::move(fn)), destroy_action,
+                          G_CONNECT_DEFAULT);
+}
+void clicked(GtkWidget* widget, Action fn) { fired(widget, "clicked", std::move(fn)); }
+void changed(gpointer object, const char* property, Action fn)
+{
+    g_signal_connect_data(object, ("notify::" + std::string(property)).c_str(),
+                          G_CALLBACK(+[](GObject*, GParamSpec*, Action* fn) { invoke(fn); }), new Action(std::move(fn)), destroy_action,
+                          G_CONNECT_DEFAULT);
+}
+
+Window::Window(GtkApplication* application)
+    : app(application)
+    , builder(gtk_builder_new_from_resource("/io/github/anycubic/Slicer/Window.ui"), g_object_unref)
+    , view(GTK_GL_AREA(get("canvas")))
+    , profiles(std::make_shared<Profiles>(location("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic")))
+    , engine(location("ANYCUBIC_ENGINE", "/usr/bin/AnycubicSlicerNext"))
+{
+    initial = profiles->defaults();
+    std::string setup_error;
+    if (fs::exists(setup_file)) {
+        try {
+            initial = profiles->load_setup(setup_file);
+        } catch (const std::exception& e) {
+            setup_error = e.what();
+        }
+    }
+    gtk_window_set_application(window(), app);
+    history.open(initial);
+    view.attach_guides(GTK_DRAWING_AREA(get("guides")));
+    bind_actions();
+    setup();
+    bind_editor();
+    bind_files();
+    bind_profiles();
+    bind_preview();
+    g_object_bind_property(get("split"), "show-sidebar", get("sidebar-toggle"), "active",
+                           GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
+    auto narrow = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 930sp"));
+    adw_breakpoint_add_setters(narrow, get("split"), "collapsed", true, get("split"), "show-sidebar", false, get("undo"), "visible", false,
+                               get("redo"), "visible", false, nullptr);
+    adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), narrow);
+    auto small = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 580sp"));
+    adw_breakpoint_add_setters(small, get("split"), "collapsed", true, get("split"), "show-sidebar", false, get("undo"), "visible", false,
+                               get("redo"), "visible", false, get("open"), "visible", false, get("bed-size"), "visible", false, nullptr);
+    adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), small);
+    tool(widget("tools"), "list-add-symbolic", _("Add Models"), "win.open");
+    tool(widget("tools"), "edit-copy-symbolic", _("Duplicate Model"), "win.duplicate");
+    tool(widget("tools"), "object-rotate-left-symbolic", _("Rotate Model 90° Counterclockwise Around Z (Ctrl+R)"), "win.rotate");
+    tool(widget("tools"), "view-grid-symbolic", _("Arrange Models"), "win.arrange");
+    tool(widget("tools"), "edit-delete-symbolic", _("Remove Model"), "win.delete");
+    tool(widget("zoom"), "zoom-out-symbolic", _("Zoom Out"), "win.zoom-out");
+    tool(widget("zoom"), "zoom-in-symbolic", _("Zoom In"), "win.zoom-in");
+    tool(widget("zoom"), "zoom-fit-best-symbolic", _("Fit Models"), "win.fit");
+    tool(widget("zoom"), "view-restore-symbolic", _("Reset View"), "win.home");
+    tool(widget("zoom"), "view-app-grid-symbolic", _("View from Above"), "win.top");
+    auto menu_button = [this](const char* parent, const char* id, const char* label) {
+        auto button = gtk_menu_button_new();
+        gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(button), G_MENU_MODEL(get(id)));
+        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(button), "view-more-symbolic");
+        gtk_widget_set_tooltip_text(button, label);
+        gtk_box_append(GTK_BOX(get(parent)), button);
+    };
+    menu_button("tools", "model-menu", _("Model Tools"));
+    menu_button("zoom", "camera-menu", _("View Options"));
+    view.select = [this](int i, bool extend, int face, Vec point) {
+        if (busy)
+            return;
+        if (surface_tool) {
+            auto tool = std::exchange(surface_tool, {});
+            refresh();
+            gtk_widget_set_cursor_from_name(widget("canvas"), nullptr);
+            try {
+                tool(i, face, point);
+            } catch (const std::exception& e) {
+                info(_("Model Tool"), e.what());
+            }
+        } else
+            select(i, extend);
+    };
+    view.move = [this](int index, Vec position) {
+        if (busy)
+            return;
+        auto next = project();
+        if (next.plate().locked)
+            return;
+        if (!next.plate().includes(index))
+            next.plate().choose(index);
+        Vec delta = position - next.plate().parts.at(index).position;
+        for (int i = 0; i < int(next.plate().parts.size()); ++i)
+            if (next.plate().includes(i))
+                next.plate().parts[i].position += delta;
+        edit(std::move(next));
+    };
+    view.failure  = [this](auto message) { info(_("3D View Unavailable"), message); };
+    theme_handler = g_signal_connect(adw_style_manager_get_default(), "notify::dark",
+                                     G_CALLBACK(+[](GObject*, GParamSpec*, Window* self) { self->view.redraw(); }), this);
+    changed(get("plates"), "selected", [this] {
+        if (syncing || busy)
+            return;
+        auto id = gtk_drop_down_get_selected(GTK_DROP_DOWN(get("plates")));
+        if (id >= project().plates.size() || id == project().active)
+            return;
+        switch_plate(id);
+        view.fit(bool(result));
+    });
+    changed(get("mode"), "active", [this] {
+        if (syncing || busy)
+            return;
+        if (!result && adw_toggle_group_get_active(ADW_TOGGLE_GROUP(get("mode"))) == 1)
+            g_action_group_activate_action(G_ACTION_GROUP(window()), "slice", nullptr);
+        else
+            refresh();
+    });
+    fired(get("notice"), "button-clicked", [this] {
+        surface_tool = {};
+        view.stroke  = {};
+        refresh();
+    });
+    fired(get("layers"), "value-changed", [this] { update_layer(); });
+    changed(get("isolate"), "active", [this] { update_layer(); });
+    g_signal_connect(window(), "close-request", G_CALLBACK(+[](GtkWindow*, Window* self) -> gboolean { return self->close(); }), this);
+    auto drop = gtk_drop_target_new(GDK_TYPE_FILE_LIST, GDK_ACTION_COPY);
+    g_signal_connect(drop, "drop", G_CALLBACK(+[](GtkDropTarget*, const GValue* value, double, double, Window* self) -> gboolean {
+                         if (self->busy || adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(self->window())))
+                             return false;
+                         auto                  list = static_cast<GdkFileList*>(g_value_get_boxed(value));
+                         std::vector<fs::path> paths;
+                         for (auto it = gdk_file_list_get_files(list); it; it = it->next) {
+                             g_autofree char* file = g_file_get_path(G_FILE(it->data));
+                             if (file)
+                                 paths.emplace_back(file);
+                         }
+                         self->open(paths);
+                         return !paths.empty();
+                     }),
+                     this);
+    gtk_widget_add_controller(widget("window"), GTK_EVENT_CONTROLLER(drop));
+    refresh();
+    gtk_window_set_focus(window(), widget("start"));
+    if (!setup_error.empty())
+        info(_("Saved Setup Unavailable"),
+             setup_error + "\n" + _("Review the Kobra 4 defaults before slicing. You can save a replacement setup from the main menu."));
+}
+
+Window::~Window()
+{
+    if (backup_timer)
+        g_source_remove(backup_timer);
+    std::error_code ec;
+    fs::remove(recovery, ec);
+    g_signal_handler_disconnect(adw_style_manager_get_default(), theme_handler);
+    builder.reset();
+}
+
+void Window::present() { gtk_window_present(window()); }
+
+void Window::action(const char* name, const char* shortcut, Action fn)
+{
+    g_autoptr(GSimpleAction) item = g_simple_action_new(name, nullptr);
+    g_signal_connect_data(item, "activate", G_CALLBACK(+[](GSimpleAction*, GVariant*, Action* fn) { invoke(fn); }),
+                          new Action([this, name, fn = std::move(fn)] {
+                              if ((busy && g_strcmp0(name, "cancel") != 0) ||
+                                  adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(window())))
+                                  return;
+                              try {
+                                  fn();
+                              } catch (const std::exception& e) {
+                                  info(_("Action Failed"), e.what());
+                              }
+                          }),
+                          destroy_action, G_CONNECT_DEFAULT);
+    g_action_map_add_action(G_ACTION_MAP(window()), G_ACTION(item));
+    if (shortcut) {
+        const char* keys[] = {shortcut, nullptr};
+        gtk_application_set_accels_for_action(app, ("win." + std::string(name)).c_str(), keys);
+    }
+}
+void Window::enable(const char* name, bool on)
+{
+    auto a = g_action_map_lookup_action(G_ACTION_MAP(window()), name);
+    g_simple_action_set_enabled(G_SIMPLE_ACTION(a), on);
+}
+
+void Window::bind_actions()
+{
+    for (auto name : {"labels", "handles"}) {
+        g_autoptr(GSimpleAction) toggle = g_simple_action_new_stateful(name, nullptr, g_variant_new_boolean(false));
+        g_signal_connect(toggle, "change-state", G_CALLBACK(+[](GSimpleAction* action, GVariant* value, Window* self) {
+                             auto& flag = g_str_equal(g_action_get_name(G_ACTION(action)), "labels") ? self->view.labels :
+                                                                                                       self->view.handles;
+                             flag       = g_variant_get_boolean(value);
+                             g_simple_action_set_state(action, value);
+                             gtk_widget_queue_draw(self->widget("guides"));
+                         }),
+                         this);
+        g_action_map_add_action(G_ACTION_MAP(window()), G_ACTION(toggle));
+    }
+    action("open", "<Control>o", [this] { choose(FileAction::Open); });
+    action("new", "<Control>n", [this] {
+        ask_to_save([this] {
+            std::error_code ec;
+            fs::remove(recovery, ec);
+            history.open(initial);
+            file.clear();
+            invalidate();
+        });
+    });
+    action("save-setup", nullptr, [this] {
+        profiles->save_setup(project(), setup_file);
+        initial = profiles->load_setup(setup_file);
+        toast(_("New projects will use this print setup"));
+    });
+    action("save", "<Control>s", [this] {
+        if (file.empty())
+            choose(FileAction::Save);
+        else
+            save(file);
+    });
+    action("save-as", "<Control><Shift>s", [this] { choose(FileAction::Save); });
+    action("export-package", nullptr, [this] { choose(FileAction::Package); });
+    action("export", "<Control>e", [this] { choose(FileAction::Gcode); });
+    action("sample", nullptr, [this] { add({sample_part()}); });
+    action("undo", "<Control>z", [this] {
+        history.undo();
+        invalidate();
+    });
+    action("redo", "<Control><Shift>z", [this] {
+        history.redo();
+        invalidate();
+    });
+    action("sidebar", "F9", [this] {
+        auto split = ADW_OVERLAY_SPLIT_VIEW(get("split"));
+        adw_overlay_split_view_set_show_sidebar(split, !adw_overlay_split_view_get_show_sidebar(split));
+    });
+    action("advanced", "<Control>f", [this] { advanced(); });
+    action("reset", nullptr, [this] {
+        auto p = project();
+        p.overrides.clear();
+        edit(std::move(p));
+    });
+    action("add-plate", "<Control>t", [this] {
+        auto p   = project();
+        p.active = p.plates.size();
+        p.plates.push_back({std::string(_("Plate")) + " " + std::to_string(p.active + 1), {}, -1});
+        edit(std::move(p));
+    });
+    action("remove-plate", nullptr, [this] {
+        auto p = project();
+        p.plates.erase(p.plates.begin() + p.active);
+        p.active = std::min(p.active, p.plates.size() - 1);
+        edit(std::move(p));
+    });
+    action("duplicate", "<Control>d", [this] { add(project().plate().chosen()); });
+    action("delete", "Delete", [this] {
+        auto focus = gtk_window_get_focus(window());
+        if (focus && GTK_IS_EDITABLE(focus))
+            return;
+        auto  p     = project();
+        auto& plate = p.plate();
+        plate.remove_selected();
+        edit(std::move(p));
+    });
+    action("rotate", "<Control>r", [this] {
+        auto p = project();
+        for (int i = 0; i < int(p.plate().parts.size()); ++i)
+            if (p.plate().includes(i)) {
+                auto& angle = p.plate().parts[i].rotation.z();
+                angle       = std::fmod(angle + 90, 360.f);
+            }
+        edit(std::move(p));
+        view.animate_quarter_turn();
+    });
+    action("center", nullptr, [this] {
+        auto   p   = project();
+        auto   bed = profiles->machine(p).bed;
+        Bounds bounds;
+        for (auto& part : p.plate().chosen())
+            bounds.extend(part.bounds());
+        for (int i = 0; i < int(p.plate().parts.size()); ++i)
+            if (p.plate().includes(i))
+                p.plate().parts[i].position.head<2>() += (bed * .5f - bounds.center()).head<2>();
+        edit(std::move(p));
+    });
+    action("arrange", "<Control><Shift>a", [this] {
+        auto p = project();
+        p.plate().arrange(profiles->machine(p).bed, spacing, auto_rotate);
+        edit(std::move(p));
+        view.fit();
+    });
+    action("home", "Home", [this] { view.fit(); });
+    action("fit", "<Control>0", [this] { view.fit(true); });
+    action("top", nullptr, [this] { view.top(); });
+    action("zoom-in", "<Control>plus", [this] { view.zoom(1.25f); });
+    action("zoom-out", "<Control>minus", [this] { view.zoom(0.8f); });
+    action("slice", "<Control>Return", [this] { slice(); });
+    action("cancel", "Escape", [this] {
+        if (cancel)
+            cancel->store(true);
+        if (surface_tool || view.stroke) {
+            view.stroke  = {};
+            surface_tool = {};
+            refresh();
+        }
+    });
+    action("shortcuts", "<Control>question", [this] {
+        auto dialog  = adw_shortcuts_dialog_new();
+        auto section = [&](const char* name, std::initializer_list<std::pair<const char*, const char*>> shortcuts) {
+            auto group = adw_shortcuts_section_new(name);
+            for (auto& [label, action] : shortcuts)
+                adw_shortcuts_section_add(group, adw_shortcuts_item_new_from_action(label, action));
+            adw_shortcuts_dialog_add(ADW_SHORTCUTS_DIALOG(dialog), group);
+        };
+        section(_("Project"), {{_("New Project"), "win.new"},
+                               {_("Open Project or Add Models"), "win.open"},
+                               {_("Save Project"), "win.save"},
+                               {_("Save Project As"), "win.save-as"},
+                               {_("Add Plate"), "win.add-plate"},
+                               {_("Undo"), "win.undo"},
+                               {_("Redo"), "win.redo"}});
+        section(_("Models"), {{_("Duplicate"), "win.duplicate"},
+                              {_("Remove"), "win.delete"},
+                              {_("Rotate Model 90° Around Z"), "win.rotate"},
+                              {_("Arrange"), "win.arrange"}});
+        section(_("View"), {{_("Toggle Sidebar"), "win.sidebar"},
+                            {_("Reset View"), "win.home"},
+                            {_("Fit Models"), "win.fit"},
+                            {_("Zoom In"), "win.zoom-in"},
+                            {_("Zoom Out"), "win.zoom-out"}});
+        section(_("Printing"), {{_("Advanced Settings"), "win.advanced"},
+                                {_("Slice Plate"), "win.slice"},
+                                {_("Cancel Slice"), "win.cancel"},
+                                {_("Export G-code"), "win.export"}});
+        adw_dialog_present(dialog, GTK_WIDGET(window()));
+    });
+    action("about", nullptr, [this] {
+        auto dialog = ADW_ABOUT_DIALOG(adw_about_dialog_new());
+        adw_about_dialog_set_application_name(dialog, "Anycubic Slicer");
+        adw_about_dialog_set_application_icon(dialog, "io.github.anycubic.Slicer");
+        adw_about_dialog_set_comments(dialog, _("GNOME frontend for AnycubicSlicerNext. Slicing runs locally."));
+        adw_about_dialog_add_link(dialog, _("Anycubic Slicer Next source code"), "https://github.com/ANYCUBIC-3D/AnycubicSlicerNext");
+        adw_about_dialog_set_license_type(dialog, GTK_LICENSE_GPL_3_0);
+        adw_dialog_present(ADW_DIALOG(dialog), GTK_WIDGET(window()));
+    });
+}
+
+void Window::info(const char* title, const std::string& text)
+{
+    auto dialog = adw_alert_dialog_new(title, text.c_str());
+    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(dialog), "close", _("Close"));
+    adw_dialog_present(dialog, GTK_WIDGET(window()));
+}
+void Window::toast(const std::string& text)
+{
+    auto message = adw_toast_new(text.c_str());
+    adw_toast_set_timeout(message, 2);
+    adw_toast_set_use_markup(message, false);
+    adw_toast_overlay_add_toast(ADW_TOAST_OVERLAY(get("toasts")), message);
+}
+void Window::edit(Project next)
+{
+    if (busy)
+        return;
+    for (auto& pl : next.plates) {
+        auto count = pl.slots();
+        for (auto key : {"support_filament", "support_interface_filament"})
+            if (next.overrides.count(key))
+                count = std::max(count, unsigned(std::stoul(next.overrides.at(key))));
+        if ((!pl.first_order.empty() && pl.first_order.size() != count) ||
+            std::any_of(pl.layer_orders.begin(), pl.layer_orders.end(), [count](auto& range) { return range.slots.size() != count; })) {
+            pl.first_order.clear();
+            pl.layer_orders.clear();
+            toast(_("Filament order reset for the new slot count"));
+        }
+    }
+    try {
+        profiles->validate(next);
+    } catch (const std::exception& e) {
+        refresh();
+        info(_("Check Print Settings"), e.what());
+        return;
+    }
+    for (auto it = results.begin(); it != results.end();) {
+        if (!next.same_slice(project(), it->first))
+            it = results.erase(it);
+        else
+            ++it;
+    }
+    history.commit(std::move(next));
+    surface_tool = {};
+    view.stroke  = {};
+    auto it      = results.find(project().active);
+    auto current = it == results.end() ? nullptr : it->second;
+    if (current != result)
+        plate_result(current);
+    else
+        refresh();
+}
+void Window::select(int index, bool extend)
+{
+    if (busy)
+        return;
+    history.project.plate().choose(index, extend);
+    refresh();
+    adw_toggle_group_set_active(ADW_TOGGLE_GROUP(get("panel")), 1);
+    adw_overlay_split_view_set_show_sidebar(ADW_OVERLAY_SPLIT_VIEW(get("split")), true);
+}
+void Window::add(std::vector<Part> parts)
+{
+    if (project().plate().locked) {
+        toast(_("Unlock this plate before adding models"));
+        return;
+    }
+    auto p = project();
+    for (auto& part : parts)
+        p.plate().parts.push_back(std::move(part));
+    p.plate().choose(int(p.plate().parts.size()) - 1);
+    p.plate().arrange(profiles->machine(p).bed, spacing, auto_rotate);
+    edit(std::move(p));
+    view.fit();
+}
+void Window::invalidate()
+{
+    surface_tool = {};
+    view.stroke  = {};
+    results.clear();
+    result.reset();
+    if (!history.dirty()) {
+        std::error_code ec;
+        fs::remove(recovery, ec);
+    }
+    refresh();
+}
+void Window::update_layer()
+{
+    if (!result)
+        return;
+    int n = int(gtk_range_get_value(GTK_RANGE(get("layers"))));
+    if (n < 1 || size_t(n) > result->layers.size())
+        return;
+    auto text = std::string(_("Layer")) + " " + std::to_string(n) + " · " + decimal(result->layers[n - 1].z) + " mm";
+    gtk_label_set_text(GTK_LABEL(get("layer-text")), text.c_str());
+    trace_move(n);
+    view.layer(n, gtk_check_button_get_active(GTK_CHECK_BUTTON(get("isolate"))));
+}
+
+void Window::refresh()
+{
+    syncing       = true;
+    auto& p       = project();
+    auto& plate   = p.plate();
+    auto& machine = profiles->machine(p);
+    auto  mode    = ADW_TOGGLE_GROUP(get("mode"));
+    // A pending Preview request returns to Prepare if slicing fails or is cancelled.
+    if (!busy && !result)
+        adw_toggle_group_set_active(mode, 0);
+    bool empty = plate.parts.empty(), preview = result && adw_toggle_group_get_active(mode) == 1;
+    auto title = (file.empty() ? std::string(_("Untitled")) : file.filename().string()) + " — Anycubic Slicer";
+    if (history.dirty())
+        title = "• " + title;
+    gtk_window_set_title(window(), title.c_str());
+    sync_settings();
+    auto plates = GTK_DROP_DOWN(get("plates"));
+    auto model  = gtk_drop_down_get_model(plates);
+    bool same   = model && g_list_model_get_n_items(model) == p.plates.size();
+    for (size_t i = 0; same && i < p.plates.size(); ++i)
+        same = p.plates[i].name == gtk_string_list_get_string(GTK_STRING_LIST(model), i);
+    if (!same) {
+        g_autoptr(GtkStringList) names = gtk_string_list_new(nullptr);
+        for (auto& pl : p.plates)
+            gtk_string_list_append(names, pl.name.c_str());
+        gtk_drop_down_set_model(plates, G_LIST_MODEL(names));
+    }
+    gtk_drop_down_set_selected(plates, p.active);
+    auto issue = plate.issue(machine.bed);
+    if (!g_file_test(engine.c_str(), G_FILE_TEST_IS_EXECUTABLE))
+        issue = _("Install AnycubicSlicerNext to slice this plate.");
+    if (result && !result->warning.empty())
+        issue = result->warning;
+    adw_banner_set_title(ADW_BANNER(get("notice")), issue.c_str());
+    adw_banner_set_revealed(ADW_BANNER(get("notice")), !issue.empty());
+    gtk_stack_set_visible_child(GTK_STACK(get("pages")), widget(empty ? "empty" : "scene"));
+    gtk_widget_set_visible(widget("model-toolbar"), !preview);
+    gtk_widget_set_visible(widget("rotation"), plate.selected >= 0);
+    if (plate.selected >= 0) {
+        auto             angle = decimal(plate.parts[plate.selected].rotation.z());
+        g_autofree char* text  = g_strdup_printf(_("Z rotation %s°"), angle.c_str());
+        gtk_label_set_text(GTK_LABEL(get("rotation")), text);
+    }
+    show_key(preview);
+    if (!preview) {
+        gtk_widget_set_visible(widget("trace-bar"), false);
+        view.move_limit = 0;
+        trace_layer     = 0;
+    }
+    gtk_widget_set_visible(widget("layer-bar"), preview);
+    const bool can_slice      = !empty && issue.empty();
+    auto       preview_toggle = ADW_TOGGLE(get("preview-toggle"));
+    adw_toggle_set_enabled(preview_toggle, result || can_slice);
+    adw_toggle_set_tooltip(preview_toggle, result    ? _("Show sliced layers") :
+                                           empty     ? _("Add a model to preview layers") :
+                                           can_slice ? _("Slice this plate and preview the layers") :
+                                                       issue.c_str());
+    view.colors = p.colors;
+    view.show(plate, machine.bed, preview ? result : nullptr);
+    if (preview)
+        update_layer();
+    for (auto key : {"open", "new", "save", "save-as", "save-setup", "advanced", "add-plate", "sample"})
+        enable(key, !busy);
+    for (auto key : {"duplicate", "delete", "rotate", "center", "arrange"})
+        enable(key, !busy && plate.selected >= 0);
+    enable("remove-plate", !busy && p.plates.size() > 1);
+    enable("undo", !busy && history.can_undo());
+    enable("redo", !busy && history.can_redo());
+    enable("reset", !busy && !p.overrides.empty());
+    enable("slice", !busy && can_slice);
+    enable("process-copy", !busy && result != nullptr);
+    enable("export-package", !busy && result && result->package);
+    enable("export", !busy && result != nullptr);
+    enable("cancel", busy && cancel != nullptr);
+    for (auto id : {"panels", "plates", "mode"})
+        gtk_widget_set_sensitive(widget(id), !busy);
+    sync_editor(preview);
+    enable("labels", !preview && !empty);
+    enable("handles", !preview && !plate.locked && plate.selected >= 0);
+    for (auto key : {"statistics", "diagnostics", "trace", "toolpaths"})
+        enable(key, !busy && preview);
+    enable("layer-action", !busy && preview && !plate.locked);
+    auto primary = GTK_BUTTON(get("primary"));
+    gtk_widget_set_visible(GTK_WIDGET(primary), !busy || cancel != nullptr);
+    gtk_button_set_label(primary, busy ? _("Cancel") : preview ? _("Export G-code") : _("Slice Plate"));
+    gtk_actionable_set_action_name(GTK_ACTIONABLE(primary), busy ? "win.cancel" : preview ? "win.export" : "win.slice");
+    gtk_spinner_set_spinning(GTK_SPINNER(get("spinner")), busy);
+    gtk_widget_set_visible(widget("spinner"), busy);
+    std::string summary;
+    if (result) {
+        summary = result->duration + "  ·  " + result->grams + " g  ·  " + std::to_string(result->layers.size()) + _(" layers");
+    } else if (!empty) {
+        summary = std::to_string(plate.parts.size()) + (plate.parts.size() == 1 ? _(" model") : _(" models"));
+        if (plate.selected >= 0)
+            summary += "  ·  " + plate.parts[plate.selected].name;
+    } else
+        summary = _("No models on this plate");
+    if (!busy)
+        gtk_label_set_text(GTK_LABEL(get("summary")), summary.c_str());
+    gtk_widget_set_tooltip_text(widget("summary"), busy ? nullptr : summary.c_str());
+    syncing = false;
+}
+} // namespace Slic3r::Gnome
+
+namespace Slic3r::Gnome {
+using namespace App;
+
+void Window::job(const char* status, std::function<Action()> run)
+{
+    if (busy)
+        return;
+    busy = true;
+    refresh();
+    gtk_label_set_text(GTK_LABEL(get("summary")), status);
+    struct Task
+    {
+        Window*                 window;
+        std::function<Action()> work;
+        Action                  finish;
+        std::string             error;
+    };
+    auto data             = new Task{this, std::move(run), {}, {}};
+    g_autoptr(GTask) task = g_task_new(
+        nullptr, nullptr,
+        [](GObject*, GAsyncResult*, gpointer ptr) {
+            std::unique_ptr<Task> task(static_cast<Task*>(ptr));
+            auto                  self      = task->window;
+            bool                  cancelled = self->cancel && self->cancel->load();
+            self->cancel.reset();
+            self->busy = false;
+            self->refresh();
+            if (cancelled)
+                self->toast(_("Slicing cancelled"));
+            else if (!task->error.empty())
+                self->info(_("Could Not Complete the Operation"), task->error);
+            else {
+                try {
+                    task->finish();
+                } catch (const std::exception& e) {
+                    self->info(_("Operation Failed"), e.what());
+                }
+            }
+            if (self->closing && gtk_window_get_application(self->window())) {
+                self->closing = false;
+                gtk_window_close(self->window());
+            }
+        },
+        data);
+    g_task_set_task_data(task, data, nullptr);
+    g_task_run_in_thread(task, [](GTask* task, gpointer, gpointer data, GCancellable*) {
+        auto t = static_cast<Task*>(data);
+        try {
+            t->finish = t->work();
+        } catch (const std::exception& e) {
+            t->error = e.what();
+        }
+        g_task_return_boolean(task, true);
+    });
+}
+
+void Window::slice()
+{
+    cancel        = std::make_shared<std::atomic_bool>(false);
+    auto snapshot = project();
+    job(_("Slicing plate…"), [this, snapshot, flag = cancel, catalog = profiles, binary = engine] {
+        auto output = std::make_shared<Result>(App::slice(*catalog, snapshot, binary, *flag, progress()));
+        return [this, output] {
+            results[project().active] = output;
+            plate_result(output);
+            view.fit(true);
+        };
+    });
+}
+
+void Window::open(std::vector<fs::path> paths)
+{
+    if (busy || paths.empty())
+        return;
+    if (paths.size() == 1 && extension(paths.front()) == ".gcode") {
+        inspect(paths.front());
+        return;
+    }
+    auto project_file = std::find_if(paths.begin(), paths.end(), [](auto& path) { return extension(path) == ".3mf"; });
+    if (project_file != paths.end()) {
+        if (paths.size() != 1) {
+            info(_("Open One Project"), _("Open a 3MF project separately from other models."));
+            return;
+        }
+        ask_to_save([this, path = *project_file] {
+            auto defaults = profiles->defaults(project().machine);
+            job(_("Opening project…"), [this, path, defaults, catalog = profiles] {
+                auto doc = open_project(path, defaults, catalog.get());
+                catalog->validate(doc.project);
+                return [this, doc = std::move(doc), path]() mutable {
+                    std::error_code ec;
+                    fs::remove(recovery, ec);
+                    history.open(std::move(doc.project));
+                    bool native = doc.format == ProjectFormat::Native;
+                    // Use Save As for external projects to protect metadata owned by other slicers.
+                    bool backup = path == recovering;
+                    file        = native && !backup ? path : fs::path{};
+                    if (backup) {
+                        history.commit(project());
+                        recovering.clear();
+                    } else
+                        remember(path);
+                    invalidate();
+                    view.fit();
+                    if (doc.format == ProjectFormat::Presets)
+                        info(_("Imported 3MF Presets"),
+                             _("Matched the printer, filament and print profile. Review the imported settings and placement. Custom "
+                               "G-code, split-triangle paint and unsupported options were omitted."));
+                    else if (!native)
+                        info(_("Imported 3MF Models"), _("Only model geometry was imported. Review placement, printer and material before "
+                                                         "slicing. Save a new project to keep your settings."));
+                };
+            });
+        });
+        return;
+    }
+    job(_("Loading models…"), [this, paths] {
+        std::vector<Part> parts;
+        for (auto& path : paths) {
+            for (auto& part : import_models(path))
+                parts.push_back(std::move(part));
+        }
+        return [this, paths, parts = std::move(parts)]() mutable {
+            add(std::move(parts));
+            for (auto& path : paths)
+                remember(path);
+        };
+    });
+}
+
+void Window::save(fs::path path, Action after)
+{
+    if (extension(path) != ".3mf") {
+        info(_("Check the File Name"), _("Use the .3mf extension for projects."));
+        return;
+    }
+    job(_("Saving project…"), [this, path, after, snapshot = project()] {
+        save_project(path, snapshot);
+        return [this, path, after] {
+            file = path;
+            remember(path);
+            std::error_code ec;
+            fs::remove(recovery, ec);
+            history.mark_saved();
+            refresh();
+            toast(_("Project saved"));
+            if (after)
+                after();
+        };
+    });
+}
+
+void Window::choose(FileAction operation, Action after)
+{
+    bool saving                     = operation != FileAction::Open;
+    bool gcode                      = operation == FileAction::Gcode;
+    bool package                    = operation == FileAction::Package;
+    g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog, !saving ? _("Open Project or Add Models") :
+                                      package ? _("Export Sliced 3MF") :
+                                      gcode   ? _("Export G-code") :
+                                                _("Save Project"));
+    g_autoptr(GtkFileFilter) types = gtk_file_filter_new();
+    gtk_file_filter_set_name(types, package ? _("Sliced 3MF") :
+                                    gcode   ? _("G-code") :
+                                    saving  ? _("3MF project") :
+                                              _("Models, projects, ZIP and G-code files"));
+    gtk_file_filter_add_suffix(types, gcode ? "gcode" : "3mf");
+    if (!saving) {
+        gtk_file_filter_add_suffix(types, "stl");
+        for (auto suffix : {"obj", "stp", "step", "amf", "svg", "zip"})
+            gtk_file_filter_add_suffix(types, suffix);
+        gtk_file_filter_add_suffix(types, "gcode");
+    }
+    g_autoptr(GListStore) filters = g_list_store_new(GTK_TYPE_FILE_FILTER);
+    g_list_store_append(filters, types);
+    gtk_file_dialog_set_filters(dialog, G_LIST_MODEL(filters));
+    if (!saving) {
+        gtk_file_dialog_open_multiple(
+            dialog, window(), nullptr,
+            [](GObject* object, GAsyncResult* r, gpointer ptr) {
+                auto self                   = static_cast<Window*>(ptr);
+                g_autoptr(GError) error     = nullptr;
+                g_autoptr(GListModel) files = gtk_file_dialog_open_multiple_finish(GTK_FILE_DIALOG(object), r, &error);
+                if (files)
+                    self->open(paths_for(files));
+                else if (!g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
+                    self->info(_("Could Not Open"), error->message);
+            },
+            this);
+        return;
+    }
+    auto name = file.empty() ? project().plate().name : file.stem().string();
+    if ((gcode || package) && !file.empty() && project().plates.size() > 1)
+        name += "-" + project().plate().name;
+    if ((package || gcode) && !filename_pattern.empty())
+        name = export_stem(project(), file.empty() ? _("Untitled") : file.stem().string(), filename_pattern);
+    if (package)
+        name += ".gcode";
+    for (char& c : name)
+        if (c == '/' || c == '\\')
+            c = '-';
+    gtk_file_dialog_set_initial_name(dialog, (name + (gcode ? ".gcode" : ".3mf")).c_str());
+    struct Save
+    {
+        Window*                 self;
+        std::shared_ptr<Result> output;
+        Action                  after;
+        bool                    package;
+    };
+    gtk_file_dialog_save(
+        dialog, window(), nullptr,
+        [](GObject* object, GAsyncResult* r, gpointer ptr) {
+            std::unique_ptr<Save> request(static_cast<Save*>(ptr));
+            auto                  self = request->self;
+            g_autoptr(GError) error    = nullptr;
+            g_autoptr(GFile) file      = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(object), r, &error);
+            if (!file) {
+                if (!g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
+                    self->info(_("Could Not Save"), error->message);
+                return;
+            }
+            g_autofree char* path = g_file_get_path(file);
+            if (!path) {
+                self->info(_("Could Not Save"), _("Choose a local folder."));
+                return;
+            }
+            if (!request->output) {
+                self->save(path, request->after);
+                return;
+            }
+            if (self->result != request->output) {
+                self->info(_("Slice Again"), _("The project changed before export."));
+                return;
+            }
+            if (extension(path) != (request->package ? ".3mf" : ".gcode")) {
+                self->info(_("Check the File Name"), request->package ? _("Use the .3mf extension.") : _("Use the .gcode extension."));
+                return;
+            }
+            self->export_result(path);
+        },
+        new Save{this, (gcode || package) ? result : nullptr, std::move(after), package});
+}
+
+void Window::export_result(const fs::path& path)
+{
+    if (!result || busy)
+        return;
+    bool package = extension(path) == ".3mf";
+    if (!package && extension(path) != ".gcode")
+        return;
+    if (package && !file.empty()) {
+        std::error_code ec;
+        if (fs::equivalent(path, file, ec)) {
+            info(_("Choose a Different File"), _("Keep your editable project separate from the sliced 3MF."));
+            return;
+        }
+    }
+    job(_("Exporting…"), [this, path, output = result, package] {
+        if (package)
+            export_package(path, *output);
+        else
+            export_gcode(path, *output);
+        return [this, package] { toast(package ? _("Sliced 3MF exported") : _("G-code exported")); };
+    });
+}
+
+void Window::ask_to_save(Action next)
+{
+    if (!history.dirty()) {
+        next();
+        return;
+    }
+    auto confirm = ADW_ALERT_DIALOG(
+        adw_alert_dialog_new(_("Save Changes?"), _("Save the project to keep your models and print settings.")));
+    adw_alert_dialog_add_responses(confirm, "cancel", _("Cancel"), "discard", _("Discard"), "save", _("Save"), nullptr);
+    adw_alert_dialog_set_close_response(confirm, "cancel");
+    adw_alert_dialog_set_default_response(confirm, "save");
+    adw_alert_dialog_set_response_appearance(confirm, "discard", ADW_RESPONSE_DESTRUCTIVE);
+    adw_alert_dialog_set_response_appearance(confirm, "save", ADW_RESPONSE_SUGGESTED);
+    auto save_next = [this, next] {
+        if (file.empty())
+            choose(FileAction::Save, next);
+        else
+            save(file, next);
+    };
+    for (auto& [key, fn] : std::map<std::string, Action>{{"discard", next}, {"save", save_next}}) {
+        g_signal_connect_data(confirm, ("response::" + key).c_str(),
+                              G_CALLBACK(+[](AdwAlertDialog*, const char*, Action* fn) { invoke(fn); }), new Action(fn), destroy_action,
+                              G_CONNECT_DEFAULT);
+    }
+    adw_dialog_present(ADW_DIALOG(confirm), GTK_WIDGET(window()));
+}
+
+bool Window::close()
+{
+    if (busy) {
+        closing = true;
+        if (cancel)
+            cancel->store(true);
+        return true;
+    }
+    if (!history.dirty())
+        return false;
+    ask_to_save([this] { gtk_window_destroy(window()); });
+    return true;
+}
+} // namespace Slic3r::Gnome

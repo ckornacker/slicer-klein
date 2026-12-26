@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Anycubic Slicer
+Comment=Prepare models and preview print layers
+Exec=anycubic-gnome %F
+Icon=io.github.anycubic.Slicer
+Categories=Graphics;3DGraphics;Engineering;
+MimeType=model/stl;model/obj;model/3mf;text/x-gcode;
+StartupNotify=true
