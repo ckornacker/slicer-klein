@@ -1,0 +1,52 @@
+#pragma once
+#include "Workspace.hpp"
+
+namespace Slic3r::App {
+struct Machine
+{
+    std::string              name, model, nozzle, process, filament;
+    Vec                      bed;
+    double                   minimum, maximum;
+    std::vector<std::string> processes, filaments;
+};
+
+struct Field
+{
+    std::string                                      group, key, label, tip;
+    double                                           minimum = 0, maximum = 1, step = 1;
+    std::vector<std::pair<std::string, std::string>> options{};
+    bool boolean() const { return options.empty() && minimum == 0 && maximum == 1 && step == 1; }
+    bool accepts(const std::string& value) const;
+};
+
+class Profiles
+{
+public:
+    explicit Profiles(const fs::path& directory);
+    fs::path                              resources() const { return resource_root; }
+    const std::map<std::string, Machine>& machines() const { return printers; }
+    const Machine&                        machine(const Project& project) const;
+    Project                               defaults(const std::string& name = "Anycubic Kobra 4 0.4 nozzle") const;
+    std::vector<Field>                    fields(const Project& project) const;
+    std::string                           value(const Project& project, const std::string& key) const;
+    static bool                           object_field(const std::string& key);
+    static bool                           material_field(const std::string& key);
+    void                                  save_setup(const Project& project, const fs::path& path) const;
+    Project                               load_setup(const fs::path& path) const;
+    bool                                  import_settings(Project& project, const std::string& text) const;
+    bool                                  supports_slots(const Project& project) const;
+    std::set<std::string>                 adapt_settings(Project& next, const Project& previous) const;
+    void                                  validate(const Project& project) const;
+    std::string                           vendor_settings(const Project& p) const;
+    std::vector<std::string>              compatible_slots(const Project& p) const;
+    unsigned                              slot_count(const Project& p) const;
+    void                                  prepare(const Project& project, const fs::path& dir) const;
+
+private:
+    fs::path resource_root;
+    struct Data;
+    std::shared_ptr<Data>          data;
+    std::map<std::string, Machine> printers;
+};
+std::string decimal(double number);
+} // namespace Slic3r::App

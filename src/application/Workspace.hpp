@@ -145,5 +145,14 @@ std::vector<Part> import_models(const fs::path& path);
 Part              load_mesh(const fs::path& path);
 Part              sample_part();
 void              write_stl(const fs::path& file, const Part& part, const std::atomic_bool* cancel = nullptr);
-std::string       slot_color(const Project& p, unsigned slot);
+class Profiles;
+void        save_project(const fs::path& path, const Project& project, bool generic = false, const Profiles* vendor = nullptr);
+std::string slot_color(const Project& p, unsigned slot);
+enum class ProjectFormat { Native, Presets, Geometry };
+struct Document
+{
+    Project       project;
+    ProjectFormat format = ProjectFormat::Geometry;
+};
+Document open_project(const fs::path& path, const Project& defaults, const Profiles* profiles = nullptr);
 } // namespace Slic3r::App

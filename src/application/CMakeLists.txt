@@ -40,6 +40,8 @@ install(TARGETS anycubic-step RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 add_library(slicer_application
     Workspace.cpp Workspace.hpp
     Geometry.cpp Geometry.hpp Import.cpp
+    ProjectFile.cpp
+    Profiles.cpp Profiles.hpp
 )
 add_dependencies(slicer_application anycubic-step)
 

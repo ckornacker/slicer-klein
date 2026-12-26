@@ -1,6 +1,6 @@
 #define CATCH_CONFIG_RUNNER
 #include <catch2/catch.hpp>
-#include "application/Workspace.hpp"
+#include "application/Profiles.hpp"
 #include <fstream>
 
 using namespace Slic3r::App;
@@ -22,10 +22,20 @@ struct Temp
         fs::remove_all(path, ec);
     }
 };
-const fs::path cube = fs::path(TEST_DATA_DIR) / "20mm_cube.obj";
+const fs::path cube   = fs::path(TEST_DATA_DIR) / "20mm_cube.obj";
+const fs::path vendor = std::getenv("ANYCUBIC_PROFILES") ? std::getenv("ANYCUBIC_PROFILES") :
+                                                           "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic";
+const fs::path engine = std::getenv("ANYCUBIC_ENGINE") ? std::getenv("ANYCUBIC_ENGINE") : "/usr/bin/AnycubicSlicerNext";
 } // namespace
 
-int main(int argc, char** argv) { return Catch::Session().run(argc, argv); }
+int main(int argc, char** argv)
+{
+    if (argc == 2 && std::string(argv[1]) == "[installed]" && (!fs::exists(vendor) || !fs::exists(engine))) {
+        std::cerr << "Set ANYCUBIC_PROFILES and ANYCUBIC_ENGINE to run the installed profile checks.\n";
+        return 77;
+    }
+    return Catch::Session().run(argc, argv);
+}
 
 TEST_CASE("Positions, scale, history and saved revision")
 {
@@ -49,6 +59,51 @@ TEST_CASE("Positions, scale, history and saved revision")
     h.redo();
     REQUIRE_FALSE(h.dirty());
     REQUIRE(h.project.plate().parts.size() == 2);
+}
+
+TEST_CASE("Round trip two plates and transforms through 3MF and binary STL")
+{
+    Temp    temp;
+    Project p;
+    auto    part = load_mesh(cube);
+    part.place(80, 50);
+    part.rotation.z() = 35;
+    part.scale        = 0.75;
+    p.plate().parts.push_back(part);
+    p.plates.push_back({"Other", {sample_part()}, 0});
+    p.active                  = 1;
+    p.overrides["wall_loops"] = "4";
+    save_project(temp.path / "test.3mf", p);
+    auto copy = open_project(temp.path / "test.3mf", {}).project;
+    REQUIRE(copy.active == 1);
+    REQUIRE(copy.plate().name == "Other");
+    REQUIRE(copy.overrides == p.overrides);
+    REQUIRE(copy.plates[0].parts[0].transform().isApprox(part.transform()));
+    write_stl(temp.path / "test.stl", part);
+    auto loaded = load_mesh(temp.path / "test.stl");
+    REQUIRE(loaded.bounds().sizes().isApprox(part.bounds().sizes()));
+}
+
+TEST_CASE("External project metadata can only set recognized profile controls", "[installed]")
+{
+    Profiles profiles(vendor);
+    Project  p = profiles.defaults();
+    REQUIRE(profiles.import_settings(p, R"json({
+        "printer_settings_id":"Anycubic Kobra 4 0.4 nozzle",
+        "filament_settings_id":["Anycubic PLA @Anycubic Kobra 4 0.4 nozzle"],
+        "print_settings_id":"0.20mm Standard @Anycubic Kobra 4 0.4 nozzle",
+        "nozzle_diameter":["0.4"],
+        "wall_loops":"4",
+        "sparse_infill_density":"27%",
+        "post_process":"external",
+        "machine_start_gcode":"external",
+        "outer_wall_speed":"-2"
+    })json"));
+    REQUIRE(p.overrides.size() == 2);
+    REQUIRE(p.overrides.at("sparse_infill_density") == "27");
+    REQUIRE(p.overrides.at("wall_loops") == "4");
+    REQUIRE_FALSE(profiles.import_settings(p, R"({"printer_settings_id":"unknown"})"));
+    REQUIRE(p.overrides.at("wall_loops") == "4");
 }
 
 #include "application/Geometry.hpp"
@@ -118,6 +173,64 @@ TEST_CASE("New geometry imports check dimensions and reject external XML")
     REQUIRE_THROWS(import_models(zip));
 }
 
+TEST_CASE("Selection toggles and overflow are stable through a native project")
+{
+    Temp    temp;
+    Project p;
+    auto&   pl = p.plate();
+    pl.parts.assign(5, primitive(Shape::Box, 15, 12));
+    pl.choose(0);
+    pl.choose(2, true);
+    pl.choose(4, true);
+    REQUIRE(pl.chosen().size() == 3);
+    pl.choose(2, true);
+    REQUIRE(pl.chosen().size() == 2);
+    p.distribute({34, 34, 40}, 3, false);
+    REQUIRE(p.plates.size() == 2);
+    p.colors[8]                           = "#FEDCBA";
+    p.materials[8]                        = "test";
+    p.plate().locked                      = true;
+    p.plate().changes[1.2]                = 0;
+    p.plate().overrides["print_sequence"] = "by object";
+    auto& part                            = p.plate().parts.front();
+    part.slot                             = 8;
+    part.printable                        = false;
+    part.ranges                           = {{1, 2, {{"layer_height", "0.1"}}}};
+    part.overrides                        = {{"wall_loops", "4"}};
+    part.facets[3]                        = {8, 1, 2, 1};
+    save_project(temp.path / "native.3mf", p);
+    auto restored = open_project(temp.path / "native.3mf", {}).project;
+    REQUIRE(restored.colors == p.colors);
+    REQUIRE(restored.materials == p.materials);
+    REQUIRE(restored.plate().locked);
+    REQUIRE(restored.plate().changes == p.plate().changes);
+    REQUIRE(restored.plate().overrides == p.plate().overrides);
+    auto& restored_part = restored.plate().parts.front();
+    REQUIRE_FALSE(restored_part.printable);
+    REQUIRE(restored_part.facets == part.facets);
+    REQUIRE(restored_part.overrides == part.overrides);
+    REQUIRE(restored_part.ranges.at(0).settings == part.ranges.at(0).settings);
+    save_project(temp.path / "generic.3mf", p, true);
+    REQUIRE(open_project(temp.path / "generic.3mf", {}).format == ProjectFormat::Geometry);
+}
+
+TEST_CASE("Vendor calibration models can be trimmed into test specimens", "[installed]")
+{
+    auto folder = vendor.parent_path().parent_path() / "calib";
+    for (auto [file, z] : std::initializer_list<std::pair<const char*, float>>{{"temperature_tower/temperature_tower.stl", 270.001f},
+                                                                               {"pressure_advance/tower_with_seam.stl", 12.f},
+                                                                               {"vfa/VFA.stl", 10.01f},
+                                                                               {"retraction/retraction_tower.stl", 15.4f}}) {
+        DYNAMIC_SECTION(file)
+        {
+            auto part = cut(load_mesh(folder / file), 2, z)[0];
+            REQUIRE(part.bounds().sizes().z() == Approx(z).margin(.01));
+            if (z > 200)
+                REQUIRE(cut(part, 2, z - 10)[1].bounds().sizes().z() == Approx(10).margin(.01));
+        }
+    }
+}
+
 TEST_CASE("Cache keys include every plate and model setting but ignore selection")
 {
     Project p;
@@ -138,6 +251,38 @@ TEST_CASE("Cache keys include every plate and model setting but ignore selection
     REQUIRE(q.same_slice(p, 1));
     q.colors[2] = "#ff7700";
     REQUIRE_FALSE(q.same_slice(p, 1));
+}
+
+TEST_CASE("A new material drops incompatible assignments only after review", "[installed]")
+{
+    Profiles catalog(vendor);
+    auto     p            = catalog.defaults();
+    auto     part         = load_mesh(cube);
+    part.slot             = 3;
+    part.facets[0]        = {3, 1, 0, 0};
+    part.overrides        = {{"wall_loops", "4"}, {"flush_into_objects", "1"}};
+    part.curve            = {{0, .1}, {1, .1}};
+    p.plate().parts       = {part};
+    p.plate().changes     = {{2, 0}, {4, 3}};
+    p.plate().overrides   = {{"filament_flow_ratio", "1.02"}};
+    p.plate().first_order = {3, 2, 1};
+    catalog.validate(p);
+    auto next     = p;
+    next.filament = "Anycubic PETG @" + p.machine;
+    REQUIRE_THROWS(catalog.validate(next));
+    REQUIRE_FALSE(catalog.adapt_settings(next, p).empty());
+    catalog.validate(next);
+    REQUIRE(next.plate().parts[0].slot == 1);
+    REQUIRE(next.plate().parts[0].facets.at(0) == Paint{0, 1, 0, 0});
+    REQUIRE(next.plate().parts[0].overrides == Properties{{"wall_loops", "4"}});
+    REQUIRE(next.plate().changes.size() == 1);
+    REQUIRE(next.plate().overrides.empty());
+    REQUIRE(p.plate().parts[0].slot == 3);
+    auto wide   = catalog.defaults("Anycubic Kobra 4 0.8 nozzle");
+    wide.plates = p.plates;
+    REQUIRE_FALSE(catalog.adapt_settings(wide, p).empty());
+    REQUIRE(wide.plate().parts[0].curve.empty());
+    catalog.validate(wide);
 }
 
 TEST_CASE("Subdivision preserves closed volume, face marks and assembly boundaries")
