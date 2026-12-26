@@ -1,0 +1,6 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GNOME REQUIRED IMPORTED_TARGET gtk4>=4.14 libadwaita-1>=1.8 epoxy)
+add_library(gnome_ui OBJECT Guides.cpp Viewport.cpp Viewport.hpp)
+target_link_libraries(gnome_ui PUBLIC slicer_application PkgConfig::GNOME)
+target_include_directories(gnome_ui SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/deps_src)
+target_compile_options(gnome_ui PRIVATE -Wall -Wextra)
