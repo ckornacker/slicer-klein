@@ -35,6 +35,8 @@ Solid rounded(double w, double l, double h, double r)
 manifold::vec3 coords(const Vec& v) { return {v.x(), v.y(), v.z()}; }
 } // namespace
 
+Part sample_part() { return make_structure(KEY_TAG); }
+
 Part make_structure(const Dimensions& d)
 {
     const double w = d.width, l = d.length, h = d.height, t = d.wall;

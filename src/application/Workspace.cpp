@@ -348,31 +348,6 @@ Part load_mesh(const fs::path& path)
     return part;
 }
 
-// A hollow, fluted pencil cup. This sample also exercises curved walls and a solid floor.
-Part sample_part()
-{
-    auto mesh = std::make_shared<Mesh>();
-    auto ring = [](int i, float radius, float z) -> Vec {
-        float a = float(2 * M_PI * (i % 192) / 192);
-        return Vec(radius * std::cos(a), radius * std::sin(a), z);
-    };
-    for (int i = 0; i < 192; ++i) {
-        auto profile = [&](int n) {
-            float flute = 2.2f * std::cos(float(n * M_PI / 4));
-            return Mesh{Vec::Zero(),     ring(n, 33, 0),  ring(n, 35 + flute, 4), ring(n, 42 + flute, 86),
-                        ring(n, 41, 90), ring(n, 37, 90), ring(n, 30, 4),         Vec(0, 0, 4)};
-        };
-        auto a = profile(i), b = profile(i + 1);
-        for (size_t j = 1; j < a.size(); ++j) {
-            if (j > 1)
-                mesh->insert(mesh->end(), {a[j - 1], b[j - 1], b[j]});
-            if (j + 1 < a.size())
-                mesh->insert(mesh->end(), {a[j - 1], b[j], a[j]});
-        }
-    }
-    return {"Fluted cup", mesh};
-}
-
 void write_stl(const fs::path& file, const Part& part, const std::atomic_bool* cancel)
 {
     std::ofstream out(file, std::ios::binary);

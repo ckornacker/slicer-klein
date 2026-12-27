@@ -273,7 +273,10 @@ void Window::bind_actions()
     action("save-as", "<Control><Shift>s", [this] { choose(FileAction::Save); });
     action("export-package", nullptr, [this] { choose(FileAction::Package); });
     action("export", "<Control>e", [this] { choose(FileAction::Gcode); });
-    action("sample", nullptr, [this] { add({sample_part()}); });
+    action("sample", nullptr, [this] {
+        add({sample_part()});
+        view.fit(true);
+    });
     action("undo", "<Control>z", [this] {
         history.undo();
         invalidate();

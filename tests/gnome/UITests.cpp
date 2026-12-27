@@ -174,7 +174,9 @@ void exercise(Window& w)
     act("undo");
     require(w.project().machine == "Anycubic Kobra 4 0.4 nozzle", "Nozzle undo failed");
     sidebar(false);
-    act("sample");
+    activate_at(w.widget("sample"), .5, "Try a Key Tag is not clickable");
+    require(w.project().plate().parts.size() == 1 && w.project().plate().parts.front().bounds().sizes().isApprox(App::Vec(60, 18, 3)),
+            "The starter should be a 60 × 18 × 3 mm key tag");
     auto check_angle = [&](int degrees) {
         auto expected = "Z rotation " + std::to_string(degrees) + "°";
         require(gtk_widget_get_mapped(w.widget("rotation")) && gtk_label_get_text(GTK_LABEL(w.get("rotation"))) == expected,
@@ -189,7 +191,7 @@ void exercise(Window& w)
     g_object_get(settings, "gtk-enable-animations", &animations, nullptr);
     g_object_set(settings, "gtk-enable-animations", false, nullptr);
     rotate();
-    capture(w, "cup-rotated");
+    capture(w, "tag-rotated");
     require(w.project().plate().parts.front().rotation.z() == 90, "Rotate did not turn the sample");
     check_angle(90);
     act("undo");
@@ -224,6 +226,7 @@ void exercise(Window& w)
     require(w.project().plate().parts.back().transform().isApprox(stand.transform()), "Rotate did not undo as one edit");
     act("undo");
     g_object_set(settings, "gtk-enable-animations", animations, nullptr);
+    act("fit");
     auto canvas                       = w.widget("canvas");
     g_autoptr(GListModel) controllers = gtk_widget_observe_controllers(canvas);
     for (unsigned i = 0; i < g_list_model_get_n_items(controllers); ++i) {
@@ -456,7 +459,7 @@ void exercise(Window& w)
     gtk_drop_down_set_selected(plates, 0);
     require(!w.preview() && !g_action_group_get_action_enabled(map, "export") && !g_action_group_get_action_enabled(map, "export-package"),
             "Switching plates kept a stale job");
-    require(w.project().plate().parts.front().name == "Fluted cup", "First plate lost its model");
+    require(w.project().plate().parts.front().name == "Key tag", "First plate lost its model");
     gtk_drop_down_set_selected(plates, 1);
     require(w.project().plate().parts.front().scale == 2, "Second plate lost its transforms");
     gtk_check_button_set_active(GTK_CHECK_BUTTON(w.get("isolate")), false);
@@ -483,10 +486,11 @@ void exercise(Window& w)
     pump(1800);
     activate_preview();
     wait(w);
-    require(w.preview() && !w.preview()->paths.empty(), "Cup slice failed");
+    require(w.preview() && !w.preview()->paths.empty() && w.preview()->layers.back().z == 3, "Key tag slice failed");
     gtk_check_button_set_active(GTK_CHECK_BUTTON(w.get("isolate")), false);
     gtk_range_set_value(GTK_RANGE(w.get("layers")), w.preview()->layers.size() * 0.8);
-    capture(w, "cup-preview");
+    act("fit");
+    capture(w, "tag-preview");
     g_autofree char* folder = g_dir_make_tmp("anycubic-project-XXXXXX", nullptr);
     require(folder, "Cannot create project folder");
     auto project = App::fs::path(folder) / "reopen.3mf";

@@ -144,7 +144,7 @@ void Window::bind_profiles()
         g_autoptr(GDateTime) now = g_date_time_new_now_local();
         f.group(_("Tip of the day"), tips[g_date_time_get_day_of_year(now) % std::size(tips)]);
         f.group(_("First print"));
-        f.detail(_("1. Check your printer"), _("Match your exact nozzle and filament. Open a file or try the example cup."));
+        f.detail(_("1. Check your printer"), _("Match your exact nozzle and filament. Open a file or try the key tag."));
         f.detail(_("2. Prepare the plate"),
                  _("Drag to move. Ctrl-click to select more models. Find editing tools beside the rotation button."));
         f.detail(_("3. Check every layer"),

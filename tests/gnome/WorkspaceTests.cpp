@@ -206,7 +206,7 @@ TEST_CASE("External project metadata can only set recognized profile controls", 
     REQUIRE(p.overrides.at("wall_loops") == "4");
 }
 
-#include "application/Geometry.hpp"
+#include "application/Design.hpp"
 
 TEST_CASE("Solid tools preserve physical dimensions and winding")
 {
@@ -648,4 +648,37 @@ TEST_CASE("Subdivision preserves closed volume, face marks and assembly boundari
     REQUIRE(fixed.mesh->size() == 36);
     REQUIRE(analyze(fixed).degenerate == 0);
     REQUIRE(analyze(fixed).nonmanifold == 0);
+}
+
+TEST_CASE("The starter key tag keeps its open hole and raised text through 3MF and real slicing", "[installed][design]")
+{
+    Profiles profiles(vendor);
+    Project  p   = profiles.defaults();
+    auto     tag = sample_part();
+    REQUIRE(tag.bounds().sizes().isApprox(Vec(60, 18, 3)));
+    REQUIRE(has_flat_base(tag));
+    REQUIRE(analyze(tag).volume == Approx(3 * (42 * 18 + M_PI * (9 * 9 - 2.5 * 2.5))).epsilon(.001));
+    tag.place(130, 130);
+    auto label      = apply_tool(tag, lettering("K4", 8, 1), {Relief::Raise, face_plane(tag, Side::Top), 5});
+    p.plate().parts = {label};
+    Temp temp;
+    save_project(temp.path / "tag.3mf", p);
+    auto saved = open_project(temp.path / "tag.3mf", {}).project;
+    REQUIRE(saved.plate().parts.front().bounds().sizes().isApprox(Vec(60, 18, 4)));
+    auto result = slice(profiles, saved, engine, false);
+    REQUIRE(result.layers.back().z == Approx(4));
+    bool raised = false, rim = false;
+    for (auto& path : result.paths) {
+        if (path.end.z() > 3.01 && std::abs(path.end.x() - 135) < 9)
+            raised = true;
+        if (path.end.z() > .5 && path.end.z() < 2.9) {
+            float radius = std::hypot(path.end.x() - 109, path.end.y() - 130);
+            if (radius < 2.35)
+                FAIL("The slicer filled the key ring hole");
+            if (radius < 3)
+                rim = true;
+        }
+    }
+    REQUIRE(raised);
+    REQUIRE(rim);
 }
