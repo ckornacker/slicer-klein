@@ -1,0 +1,162 @@
+# GNOME migration
+
+This guide covers `src/application`, `src/gnome` and `tests/gnome`. Read
+[build and usage](../GNOME.md), the [workflow inventory](../GNOME-FEATURE-GAPS.md)
+and [installed engine evidence](installed-anycubic.md) before assuming that
+a feature, printer or profile from the public tree exists in a package.
+
+## How a job reaches the printer file
+
+1. [Main.cpp](../src/gnome/Main.cpp) configures gettext and creates an
+   AdwApplication. [Window.cpp](../src/gnome/Window.cpp) binds GActions to
+   the compiled [Window.ui](../src/gnome/Window.ui) resource. The GNOME CMake
+   preset exits the root build before configuring wxWidgets.
+2. [Settings.cpp](../src/gnome/Settings.cpp) and
+   [Presets.cpp](../src/gnome/Presets.cpp) use [Profiles](../src/application/Profiles.cpp)
+   to resolve preset inheritance and exact printer compatibility. Profile names
+   and serialized keys are identifiers. Translate labels separately. Check a
+   field's units, scope, range, underlying scalar or array, installed default,
+   JSON emitted by prepare and actual output in G-code.
+3. [Editor.cpp](../src/gnome/Editor.cpp) edits a copy of the active project.
+   [Workspace](../src/application/Workspace.hpp) shares immutable triangle
+   meshes between history snapshots. A Part's position is its XY center and
+   bottom Z. Rotation is in degrees. Its volumes are consecutive triangle spans
+   with roles, materials and overrides. Facet IDs are zero-based, filament
+   IDs are one-based and volume slot zero inherits. Any topology change must
+   remap marks and spans or explicitly handle the loss.
+4. [Import.cpp](../src/application/Import.cpp) accepts mesh, CAD, vector and
+   archive inputs. The separate [STEP helper](../src/application/Step.cpp)
+   owns the Gmsh session. [Geometry.cpp](../src/application/Geometry.cpp)
+   implements manifold operations, adaptive layers, paint and mesh analysis.
+   Check dimensions, transforms, open edges, volume, winding and preserved
+   settings with small deterministic meshes.
+5. [Slicing.cpp](../src/application/Slicing.cpp) runs the matching installed
+   Anycubic CLI in a private directory. Simple jobs use transformed STLs.
+   Scoped jobs use a generated 3MF with material arrays, assembly metadata,
+   painting and layer profiles. Layer actions use the CLI's custom G-code
+   JSON. Exclude disabled models. Leave engine arrangement and orientation
+   off. Inspect the report, emitted machine, filament IDs, nozzle and G-code
+   before accepting a result. Verify the packaged bytes against the preview.
+6. [Preview.cpp](../src/gnome/Preview.cpp) owns the plate results, trace,
+   estimates, display filters and layer actions. [Viewport.cpp](../src/gnome/Viewport.cpp)
+   uses GtkGLArea, OpenGL 3.3 and instanced extrusion paths. Mesh vertices
+   remain in local space. Use the same transform as the engine input.
+   [Guides.cpp](../src/gnome/Guides.cpp) projects labels and handles into
+   logical GTK coordinates. Its transparent overlay must never intercept
+   clicks. [Viewer.cpp](../src/gnome/Viewer.cpp) keeps external jobs separate
+   from the project's exportable slice.
+
+## Rules for edits and debugging
+
+- Use [Forms.hpp](../src/gnome/Forms.hpp) for native Adwaita dialogs.
+  Use AdwComboRow for choices, AdwSpinRow for numbers and entry rows only
+  for editable text. Set combo subtitle mode before installing its model.
+  Keep advanced edits in a draft. Apply, keyboard shortcuts and pointer
+  actions should commit through the same command. Check narrow windows,
+  focus, accessible roles, dismissal, lock state and undo.
+- Call `Window::edit` for one validated undoable change. View selection,
+  camera, display filters and layer position are transient. Revisit
+  `Project::same_slice` whenever adding a print input. It deliberately
+  compares immutable mesh identity. Ordinary local edits retain other
+  plate caches. History traversal and opening a file invalidate all results.
+- Run slow work through `Window::job` on snapshots. Only its completion
+  action should touch GTK. Respect cancellation, avoid committing partial
+  batches and test closing while a job runs. Prepare can have a cached
+  result. Test actual Preview visibility before disabling paint or picking.
+- For a failed quarter turn, inspect the transform and the Z readout with
+  `tests/data/tablet-stand.obj`. The round sample cup can look unchanged.
+  Check Preview via a hit test on the visible button, including at 480 px.
+- [ProjectFile.cpp](../src/application/ProjectFile.cpp) reads archive entries
+  in memory and rejects oversized input. Native v3 stores editable state in
+  `Metadata/gnome-slicer.json` and marks on model triangles. Read v1/v2
+  defaults and newer fields with round-trip tests. Keep unknown commands,
+  executable paths and approvals out of foreign imports. Native command
+  text needs fresh approval after reopening. [Files.cpp](../src/gnome/Files.cpp)
+  owns recent paths, recovery and geometry exports. Open foreign documents
+  as copies to protect their original metadata.
+- For 2.0.0.7, omit `--load-filaments` on multicolor projects. It can remap
+  every tool to slot one. Avoid trailing spaces in transform matrices and
+  keep the CLI's `plater_name` empty. Validate the highest emitted tool
+  (slot eight uses T7), flush matrix, tower and selected material arrays.
+  Verify actual layer counts across a variable-height band and pause or
+  custom command positions. Keep the vendor adapter separate from native saves.
+
+## Local network printing
+
+- [Printers.cpp](../src/gnome/Printers.cpp) owns discovery, review, status
+  and history. Only Preview with a current Kobra 4 result enables `win.print`.
+  Preserve the readiness switch, one explicit Start Print and Cancel as the
+  default for controls. A saved address never authorizes a command.
+- [LanClient.cpp](../src/gnome/LanClient.cpp) launches the adjacent
+  [helper](../src/application/lan.py) after a user action. Requests are JSON
+  lines on stdin. Only start adds the exact preview bytes. Run blocking
+  calls in `Window::job`. The monitor owns one async stream, including video
+  requested with `camera` and stopped with `close`. End it before issuing a
+  control or refresh. Some printers only allow one client. Closing a dialog
+  must leave no callback that can touch its disposed widgets.
+- The helper limits handshakes and downloads to private IPv4 addresses.
+  Discovery uses the sender's address. Keep credentials, raw reports, signed
+  URLs and exception text out of GTK, saved projects and logs. Camera data
+  stays in memory. An FFmpeg process reads FLV from a pipe.
+- Follow the [community protocol, section 7.3](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
+  The helper checks model ID 20028, identity, idle state, nozzle metadata and
+  the G-code's zero-based `paint_info`. Match one external spool or distinct
+  slots on ACE box 0. Check fresh reports before issuing a command. Treat
+  reused LAN task ID -1 as insufficient on its own.
+- The printer fetches one HTTP URL from the selected local interface.
+  A matching active job and a completed download are both required for
+  confirmation. Never automatically repeat a command after connection loss.
+  For hardware validation use authorized equipment with a clear bed and
+  supervision. Record firmware, feeder, nozzle, transfer result and observed
+  first layer separately from simulation results.
+
+## Validation
+
+From the repository root with the dependencies in [GNOME.md](../GNOME.md)
+installed, use the following commands. For a local SDK, source its environment
+first. Keep CMake dependency overrides in the build tree.
+
+```sh
+cmake --preset gnome
+cmake --build --preset gnome --parallel 3
+ctest --preset gnome -R '^gnome-(workspace|kobra|lan|lan-print)$' --output-on-failure
+SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh
+WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh
+cmake --build --preset gnome --target gnome-pot
+cmake --install build-gnome --prefix "$PWD/build-gnome/staged"
+```
+
+| Suite | Coverage and dependencies |
+| --- | --- |
+| gnome-workspace | [Catch2](../tests/gnome/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
+| gnome-kobra | Same binary with the installed tag. Uses real CLI slices and profiles. Check all four nozzle variants, materials, layer actions and negative geometry. |
+| gnome-ui | [UITests.cpp](../tests/gnome/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
+| gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |
+| gnome-lan | [Offline tests](../tests/gnome/LanTests.py) with community library data classes and mock failures. Configure Python 3.13+ and the pinned dependency as described in [LAN setup](../GNOME.md#local-network-printing). |
+| gnome-lan-print | [Simulated printer](../tests/gnome/LanPrintTests.py) checks transfer, spool mapping, job controls and network boundaries. Requires loopback sockets. The camera test generates FLV if FFmpeg is installed. |
+
+Keep [MockPrinter.py](../tests/gnome/MockPrinter.py) beside the test binary
+as `anycubic-lan.py` and the production helper beside the app. Verify the
+staged helper against `src/application/lan.py`. The GTK suite exercises
+discovery, manual entry, review, byte-identical transfer, display, camera
+and job controls without access to printer hardware.
+
+The headless script uses a private Weston compositor, disposable XDG paths,
+software GL and a memory GSettings backend. Check for skipped suites when
+running CTest without the engine, Wayland or the LAN dependency. Inspect a
+staged install with `ldd` on the frontend and STEP helper and convert a STEP
+fixture before distributing it.
+
+The `anycubic-gnome` translation domain is independent of wx. Register
+source files in [CMake](../src/gnome/CMakeLists.txt), extract strings via
+`gnome-pot` and check [German translations](../localization/gnome/de.po)
+with `msgfmt --check`. [Language.cpp](../src/gnome/Language.cpp) resolves
+build and installed catalogs. Keep serialized numbers locale-independent.
+
+## Remaining work
+
+Use the numbered [feature comparison](../GNOME-FEATURE-GAPS.md) as the
+migration backlog. Preserve the existing application for unsupported
+projects, hardware and account workflows. Update the inventory only when
+the corresponding UI path, persistence, real output and applicable hardware
+checks have evidence.

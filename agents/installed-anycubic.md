@@ -1,0 +1,91 @@
+# What the Linux installation tells us
+
+The official public source for **Anycubic Slicer Next** is
+[ANYCUBIC-3D/AnycubicSlicerNext](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext).
+The similarly named [AnycubicSlicer](https://github.com/ANYCUBIC-3D/AnycubicSlicer)
+repository contains only a license and a Git ignore file on its main branch.
+Use the Next repository for this frontend. The notes
+below use revision `6103ed8b5` from February 2, 2026.
+
+The public `develop` and `feat/plugin` trees also contain
+`src/slic3r/Anycubic/plugins/`, including update, downloader and home dialog
+code. This helps locate the host side of plugin interactions. Neither tree
+inspection nor exported Workbench entry points establish a complete API for
+authenticated printer operations. Recheck upstream branches when investigating
+a newer package.
+
+## Versions and coverage
+
+The Linux installation inspected on December 26, 2026 was Debian package
+`anycubicslicernext` version `1:2.0.0.7`. Its resources report `2.0.0.7`,
+build timestamp `20261126040754` and Anycubic profile bundle
+`1.3.2611.15`. These identifiers describe three different things. I found
+no public tag establishing the corresponding source revision. In particular,
+a matching Git branch head does not establish a matching binary.
+
+| Entries in the Anycubic manifest | Checkout | Installed | Installed for Kobra 4 |
+| --- | ---: | ---: | ---: |
+| Printer models | 15 | 16 | 1 |
+| Machine profiles | 19 | 40 | 4 |
+| Filament profiles | 45 | 405 | 56 |
+| Process profiles | 42 | 211 | 24 |
+
+Counts include inheritance bases where listed. For Kobra 4 the machine, process
+and filament files referenced by those entries were present. The checkout
+contains no Kobra 4 entries. A filament profile is specific to its nozzle,
+so 56 entries do not imply 56 distinct materials.
+
+## Evidence by question
+
+| Question | Reliable source | Limits |
+| --- | --- | --- |
+| What can we print? | Installed `profiles/Anycubic.json` and individual machine, filament and process files. Resolve inheritance and check exact compatibility. | Profiles describe a configuration. They cannot detect the physical nozzle, loaded spool, bed or installed ACE units. |
+| What will the engine generate? | Isolated CLI jobs, report, G-code and sliced 3MF. [Integration tests](../tests/gnome/WorkspaceTests.cpp) check exact output properties. | Test results cover the selected jobs. Physical fit, temperatures, motion and print quality still require hardware. |
+| How does the desktop frontend work? | The checkout uses C++ wxWidgets. The installed ELF links GTK 3, WebKitGTK and JavaScriptCore. Inspect installed `web/`, shaders, images, localizations and calibration assets. | UI strings, web assets and libraries indicate possible workflows. They do not prove a feature is enabled on a particular model. |
+| Can we implement Workbench from the package? | The package includes Workbench, MQTT, discovery and cloud libraries. [Anycubic's LAN guide](https://wiki.anycubic.com/en/fdm-3d-printer/kobra-4-combo/lan-connection-guide) describes the user workflow. | We have no verified public contract for pairing, transfers, camera or firmware. The installed executable is stripped. Library names alone cannot specify protocol semantics or server behavior. |
+
+The [GTK LAN workflow](../GNOME.md#local-network-printing) uses a separate
+community library and [LAN protocol observations](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
+The GTK app uses the installed engine to generate the reviewed G-code and
+its own helper to transfer it. Simulation tests exercise this path. The
+vendor Workbench and cloud APIs remain unverified.
+
+One actionable discrepancy is the Kobra 4 **0.8 mm** default process referencing
+a Kobra X. [Profiles.cpp](../src/application/Profiles.cpp) checks for an exact
+compatible Kobra 4 equivalent. The 0.25 mm profile uses brass temperature
+fields. The other three use hardened-steel fields. Each profile was sliced
+against the installed binary with assertions on the resulting G-code.
+
+## Recheck after a package update
+
+The GTK menu **Installation and Updates** reads the local APT index. It does
+not refresh that index or install software. These commands inspect package
+files without reading a user's configuration, job history or account data.
+
+```sh
+dpkg-query -W anycubicslicernext
+apt-cache policy anycubicslicernext
+root=/usr/share/AnycubicSlicerNext/resources
+for item in build-version.txt build-timestamp.txt; do
+    cat "$root/$item"
+    printf '\n'
+done
+readelf -d /usr/bin/AnycubicSlicerNext | grep NEEDED
+python3 - "$root" <<'PY'
+import json
+import pathlib
+import sys
+for root in ("resources", sys.argv[1]):
+    profiles = pathlib.Path(root) / "profiles"
+    manifest = json.loads((profiles / "Anycubic.json").read_text())
+    print(root, manifest["version"])
+    for key in ("machine_model_list", "machine_list", "filament_list", "process_list"):
+        rows = manifest[key]
+        target = [x for x in rows if "Kobra 4" in x["name"]]
+        missing = [x["sub_path"] for x in target if not (profiles / "Anycubic" / x["sub_path"]).is_file()]
+        print(key, len(rows), "Kobra 4", len(target), "missing", missing)
+PY
+ctest --preset gnome -R '^gnome-kobra$' --output-on-failure
+```
+
+See [GNOME validation](gnome.md#validation) for display and offline tests.
