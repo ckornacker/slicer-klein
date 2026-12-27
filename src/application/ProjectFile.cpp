@@ -1,4 +1,5 @@
 #include "Workspace.hpp"
+#include "Geometry.hpp"
 #include "Profiles.hpp"
 #include <archive.h>
 #include <archive_entry.h>
@@ -640,7 +641,10 @@ void save_project(const fs::path& path, const Project& project, bool generic, co
             }
         }
         ++plate_id;
-        for (auto& part : plate.parts) {
+        std::vector<Part> stacks;
+        if (vendor && std::any_of(plate.parts.begin(), plate.parts.end(), [](const Part& p) { return p.printable && p.position.z() > 0; }))
+            stacks = print_stacks(plate);
+        for (auto& part : stacks.empty() ? plate.parts : stacks) {
             vertices += part.mesh->size();
             if (++id > 10000 || vertices > 15000000)
                 throw std::runtime_error("Project exceeds the 3MF geometry limit.");

@@ -5,6 +5,7 @@
 #include <array>
 #include <fstream>
 #include <glib/gi18n.h>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #define NANOSVG_IMPLEMENTATION
@@ -21,17 +22,22 @@ using detail::solid;
 using detail::model;
 using detail::inherit;
 
-Solid detail::solid(const Part& part)
+static Solid solid_span(const Part& part, size_t start, size_t count, const std::set<float>& contacts = {})
 {
-    if (!part.volumes.empty())
-        throw std::runtime_error(_("Separate the assembly before editing its individual solids."));
     auto                      t = part.transform();
     manifold::MeshGL          m;
     std::map<Point, unsigned> index;
-    for (const Vec& v : *part.mesh) {
+    for (size_t i = start; i < start + count; ++i) {
+        const Vec& v     = part.mesh->at(i);
         auto [it, added] = index.emplace(point(v), index.size());
         if (added) {
             Vec p = t * v;
+            // Rotations and translations in float can leave a submicron gap
+            // between coplanar faces. Align only the temporary validation mesh.
+            constexpr float tolerance = .0002f;
+            auto            level     = contacts.lower_bound(p.z() - tolerance);
+            if (level != contacts.end() && *level <= p.z() + tolerance)
+                p.z() = *level;
             m.vertProperties.insert(m.vertProperties.end(), p.data(), p.data() + 3);
         }
         m.triVerts.push_back(it->second);
@@ -40,6 +46,130 @@ Solid detail::solid(const Part& part)
     if (obj.Status() != Solid::Error::NoError)
         throw std::runtime_error(_("This operation needs a closed mesh. Check for open edges in Model Details."));
     return obj;
+}
+
+Solid detail::solid(const Part& part)
+{
+    if (!part.volumes.empty())
+        throw std::runtime_error(_("Separate the assembly before editing its individual solids."));
+    return solid_span(part, 0, part.mesh->size());
+}
+
+namespace {
+Solid printable_solid(const Part& part, const std::set<float>& contacts)
+{
+    if (part.volumes.empty())
+        return solid_span(part, 0, part.mesh->size(), contacts);
+    part.check_volumes();
+    auto   levels = contacts;
+    auto   t      = part.transform();
+    size_t offset = 0;
+    for (auto& v : part.volumes) {
+        if (v.role == Role::Solid) {
+            float bottom = std::numeric_limits<float>::max();
+            for (size_t i = offset; i < offset + v.triangles * 3; ++i)
+                bottom = std::min(bottom, (t * part.mesh->at(i)).z());
+            levels.insert(bottom);
+        }
+        offset += v.triangles * 3;
+    }
+    Solid  body, holes;
+    size_t start = 0;
+    for (auto& v : part.volumes) {
+        if (v.role == Role::Solid)
+            body += solid_span(part, start, v.triangles * 3, levels);
+        else if (v.role == Role::Negative)
+            holes += solid_span(part, start, v.triangles * 3, levels);
+        start += v.triangles * 3;
+    }
+    return body - holes;
+}
+
+void check_grounded(const Solid& shape)
+{
+    if (shape.Status() != Solid::Error::NoError || shape.IsEmpty())
+        throw std::runtime_error(_("No printable solid remains."));
+    for (auto& piece : shape.Decompose())
+        if (piece.Volume() > 0 && piece.BoundingBox().min.z > .001)
+            throw std::runtime_error(_("A part is floating. Move it onto a flat surface or lower it to the bed."));
+}
+
+void check_overlap(const Solid& a, const Solid& b)
+{
+    if ((a ^ b).Volume() > 1.e-6)
+        throw std::runtime_error(_("The models intersect. Change the position or use Combine Models to join them."));
+}
+} // namespace
+
+void check_contact(const Part& base, const Part& upper)
+{
+    auto a = printable_solid(base, {upper.position.z()}), b = printable_solid(upper, {upper.position.z()});
+    check_overlap(a, b);
+    // Two surfaces disappear at a joint. A shared point or edge is not a footprint.
+    auto joined = a + b;
+    if (joined.Status() != Solid::Error::NoError || a.SurfaceArea() + b.SurfaceArea() - joined.SurfaceArea() < .0001)
+        throw std::runtime_error(_("No flat contact with the base. Pick a flat top face or change the offsets."));
+}
+
+void check_assembly_support(const Part& part)
+{
+    if (!part.volumes.empty())
+        check_grounded(printable_solid(part, {}));
+}
+
+std::vector<Part> print_stacks(const Plate& plate)
+{
+    std::vector<Part> output;
+    for (auto& group : plate.placement_groups()) {
+        if (group.size() == 1) {
+            const auto& part = plate.parts[group.front()];
+            if (part.printable && part.position.z() > 0)
+                throw std::runtime_error(_("A model is floating. Use Drop to Bed or Place on Model in Transform."));
+            output.push_back(part);
+            continue;
+        }
+        std::stable_sort(group.begin(), group.end(),
+                         [&](size_t i, size_t j) { return plate.parts[i].position.z() < plate.parts[j].position.z(); });
+        std::vector<Part> parts;
+        Solid             body;
+        std::set<float>   contacts;
+        for (auto i : group)
+            contacts.insert(plate.parts[i].position.z());
+        for (auto i : group) {
+            auto& part = plate.parts[i];
+            if (!part.ranges.empty() || !part.curve.empty())
+                throw std::runtime_error(_("Remove height settings from the models before stacking them."));
+            if (part.has_modifiers())
+                throw std::runtime_error(_("Separate parts with modifiers before stacking them."));
+            auto shape = printable_solid(part, contacts);
+            if (!parts.empty())
+                check_overlap(body, shape);
+            body += shape;
+            parts.push_back(part);
+        }
+        check_grounded(body);
+        // Keep materials, paint and local overrides on their original triangle spans.
+        auto stack = merged_mesh(parts);
+        stack.name = parts.front().name;
+        stack.overrides.clear();
+        size_t start = 0;
+        for (auto& part : parts) {
+            if (part.volumes.empty())
+                part.volumes.push_back({part.name, part.mesh->size() / 3});
+            for (auto v : part.volumes) {
+                if (!v.slot)
+                    v.slot = part.slot;
+                v.overrides.insert(part.overrides.begin(), part.overrides.end());
+                stack.volumes.push_back(std::move(v));
+            }
+            for (auto& [face, paint] : part.facets)
+                stack.facets[start + face] = paint;
+            start += part.mesh->size() / 3;
+        }
+        stack.check_volumes();
+        output.push_back(std::move(stack));
+    }
+    return output;
 }
 
 static Part from_mesh(std::string name, std::shared_ptr<Mesh> mesh, unsigned slot = 1)
@@ -416,7 +546,7 @@ void translate_volume(Part& p, size_t index, Vec offset)
     p.mesh  = mesh;
     p.scale = 1;
     p.rotation.setZero();
-    p.place(bounds.center().x(), bounds.center().y());
+    p.position.head<2>() = bounds.center().head<2>();
 }
 Part merged_mesh(const std::vector<Part>& parts)
 {
@@ -484,7 +614,8 @@ std::vector<Part> split_shells(const Part& part)
 }
 Part simplify(const Part& p, float tolerance)
 {
-    auto out = model(solid(p).Simplify(tolerance), p.name, p.slot);
+    auto out         = model(solid(p).Simplify(tolerance), p.name, p.slot);
+    out.position.z() = p.position.z();
     return inherit(std::move(out), p);
 }
 Part resize_model(const Part& p, Vec factors)

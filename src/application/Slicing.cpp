@@ -1,4 +1,5 @@
 #include "Slicing.hpp"
+#include "Geometry.hpp"
 #include <gio/gio.h>
 #include <archive.h>
 #include <archive_entry.h>
@@ -584,9 +585,21 @@ Result slice(const Profiles&                       profiles,
     input.active = 0;
     auto& parts  = input.plate().parts;
     parts.erase(std::remove_if(parts.begin(), parts.end(), [](auto& p) { return !p.printable; }), parts.end());
-    bool scoped = slots > 1 || !snapshot.colors.empty() || plate.bed_type != "Textured PEI Plate" || !plate.changes.empty();
-    for (auto& part : parts)
-        scoped |= !part.volumes.empty() || !part.overrides.empty() || !part.curve.empty() || !part.ranges.empty() || !part.facets.empty();
+    bool scoped   = slots > 1 || !snapshot.colors.empty() || plate.bed_type != "Textured PEI Plate" || !plate.changes.empty();
+    auto supports = [&](const Properties& settings, bool fallback) {
+        auto it = settings.find("enable_support");
+        return it == settings.end() ? fallback : it->second == "1";
+    };
+    bool plate_supports = supports(plate.overrides, profiles.value(snapshot, "enable_support") == "1");
+    for (auto& part : parts) {
+        scoped |= part.position.z() > 0 || !part.volumes.empty() || !part.overrides.empty() || !part.curve.empty() ||
+                  !part.ranges.empty() || !part.facets.empty();
+        if (part.position.z() == 0 && !part.volumes.empty() && !supports(part.overrides, plate_supports) &&
+            std::none_of(part.volumes.begin(), part.volumes.end(), [&](auto& v) { return supports(v.overrides, false); })) {
+            check(cancel);
+            check_assembly_support(part);
+        }
+    }
     if (scoped) {
         save_project(job.path / "input.3mf", input, false, &profiles);
         args.push_back("input.3mf");

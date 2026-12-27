@@ -79,27 +79,29 @@ struct LayerOrder
 
 struct Plate
 {
-    std::string                   name;
-    std::vector<Part>             parts;
-    int                           selected = -1;
-    std::set<int>                 additional{};
-    bool                          locked = false;
-    Properties                    overrides{};
-    std::map<double, unsigned>    changes{};
-    std::map<double, std::string> custom{};
-    std::vector<unsigned>         first_order{};
-    std::vector<LayerOrder>       layer_orders{};
-    std::map<unsigned, unsigned>  purge{};
-    float                         tower_x = 15, tower_y = 220;
-    std::string                   bed_type = "Textured PEI Plate";
-    void                          choose(int index, bool extend = false);
-    bool                          includes(int index) const { return selected == index || additional.count(index); }
-    std::vector<Part>             chosen() const;
-    void                          remove_selected();
-    Part*                         selection();
-    void                          arrange(const Vec& bed, float gap = 6, bool rotate = false);
-    unsigned                      slots() const;
-    std::string                   issue(const Vec& bed) const;
+    std::string                      name;
+    std::vector<Part>                parts;
+    int                              selected = -1;
+    std::set<int>                    additional{};
+    bool                             locked = false;
+    Properties                       overrides{};
+    std::map<double, unsigned>       changes{};
+    std::map<double, std::string>    custom{};
+    std::vector<unsigned>            first_order{};
+    std::vector<LayerOrder>          layer_orders{};
+    std::map<unsigned, unsigned>     purge{};
+    float                            tower_x = 15, tower_y = 220;
+    std::string                      bed_type = "Textured PEI Plate";
+    void                             choose(int index, bool extend = false);
+    bool                             includes(int index) const { return selected == index || additional.count(index); }
+    std::vector<Part>                chosen() const;
+    void                             remove_selected();
+    Part*                            selection();
+    void                             move_selection(Vec delta);
+    std::vector<std::vector<size_t>> placement_groups(size_t first_added = 0) const;
+    void                             arrange(const Vec& bed, float gap = 6, bool rotate = false, size_t first_added = 0);
+    unsigned                         slots() const;
+    std::string                      issue(const Vec& bed) const;
 };
 
 struct Project

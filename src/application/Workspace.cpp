@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <glib/gi18n.h>
+#include <numeric>
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
@@ -106,23 +108,95 @@ void Plate::remove_selected()
             parts.erase(parts.begin() + i);
     choose(std::min(selected, int(parts.size()) - 1));
 }
-void Plate::arrange(const Vec& bed, float gap, bool rotate)
+void Plate::move_selection(Vec delta)
+{
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (includes(i))
+            delta.z() = std::max(delta.z(), -parts[i].position.z());
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (includes(i))
+            parts[i].position += delta;
+}
+
+namespace {
+bool possible_base(const Bounds& base, const Bounds& top)
+{
+    return base.min().z() < top.min().z() && base.max().z() + .001f >= top.min().z() &&
+           (base.min().head<2>().array() < top.max().head<2>().array()).all() &&
+           (base.max().head<2>().array() > top.min().head<2>().array()).all();
+}
+} // namespace
+
+// Keep stacks together during packing without linking the models in the project.
+std::vector<std::vector<size_t>> Plate::placement_groups(size_t first_added) const
+{
+    std::vector<size_t> root(parts.size());
+    std::iota(root.begin(), root.end(), 0);
+    auto find = [&](size_t i) {
+        while (root[i] != i) {
+            root[i] = root[root[i]];
+            i       = root[i];
+        }
+        return i;
+    };
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (!parts[i].printable || parts[i].position.z() == 0)
+            continue;
+        auto top = parts[i].bounds();
+        // A pasted stack starts at the same coordinates as the original.
+        // Only group models from the same side of the insertion boundary.
+        for (size_t j = 0; j < parts.size(); ++j) {
+            if ((i < first_added) != (j < first_added) || !parts[j].printable || i == j)
+                continue;
+            auto other = parts[j].bounds();
+            if (possible_base(other, top) || (other.min().z() == top.min().z() && other.intersects(top)))
+                root[find(i)] = find(j);
+        }
+    }
+    std::vector<std::vector<size_t>> groups;
+    std::vector<size_t>              group(parts.size(), parts.size());
+    for (size_t i = 0; i < parts.size(); ++i) {
+        auto& id = group[find(i)];
+        if (id == parts.size()) {
+            id = groups.size();
+            groups.emplace_back();
+        }
+        groups[id].push_back(i);
+    }
+    return groups;
+}
+
+void Plate::arrange(const Vec& bed, float gap, bool rotate, size_t first_added)
 {
     float  x = 0, y = 0, row = 0;
     Bounds used;
-    for (Part& p : parts) {
-        Vec size = p.bounds().sizes();
+    for (auto& group : placement_groups(first_added)) {
+        Bounds box;
+        for (auto i : group)
+            box.extend(parts[i].bounds());
+        Vec size = box.sizes();
         if (rotate && ((x + size.x() > bed.x() && x + size.y() <= bed.x()) || (size.y() > size.x() && x + size.y() <= bed.x()))) {
-            p.rotation.z() = std::fmod(p.rotation.z() + 90, 360.f);
-            size           = p.bounds().sizes();
+            auto center = box.center().eval();
+            box.setEmpty();
+            for (auto i : group) {
+                auto& p        = parts[i];
+                Vec   delta    = p.position - center;
+                p.position.x() = center.x() - delta.y();
+                p.position.y() = center.y() + delta.x();
+                p.rotation.z() = std::fmod(p.rotation.z() + 90, 360.f);
+                box.extend(p.bounds());
+            }
+            size = box.sizes();
         }
         if (x > 0 && x + size.x() > bed.x()) {
             x = 0;
             y += row + gap;
             row = 0;
         }
-        p.place(x + size.x() / 2, y + size.y() / 2);
-        used.extend(p.bounds());
+        for (auto i : group) {
+            parts[i].position.head<2>() += Eigen::Vector2f(x, y) - box.min().head<2>();
+            used.extend(parts[i].bounds());
+        }
         row = std::max(row, size.y());
         x += size.x() + gap;
     }
@@ -170,23 +244,29 @@ bool Project::same_slice(const Project& other, size_t index) const
 
 void Project::distribute(const Vec& bed, float gap, bool rotate)
 {
+    auto   groups = plate().placement_groups();
     auto   models = plate().parts;
     size_t target = active;
     plate().parts.clear();
     plate().choose(-1);
-    for (auto& part : models) {
+    for (auto& group : groups) {
         auto& current = plates[target];
-        current.parts.push_back(part);
-        current.arrange(bed, gap, rotate);
-        if (!current.issue(bed).empty() && current.parts.size() > 1) {
-            current.parts.pop_back();
+        auto  append  = [&](Plate& destination) {
+            size_t first = destination.parts.size();
+            for (auto i : group)
+                destination.parts.push_back(models[i]);
+            destination.arrange(bed, gap, rotate, first);
+        };
+        append(current);
+        if (!current.issue(bed).empty() && current.parts.size() > group.size()) {
+            current.parts.erase(current.parts.end() - group.size(), current.parts.end());
             current.arrange(bed, gap, rotate);
             if (plates.size() >= 256)
                 throw std::runtime_error("Too many plates.");
             target = plates.size();
-            plates.push_back({"Plate " + std::to_string(target + 1), {part}, 0});
+            plates.push_back({"Plate " + std::to_string(target + 1), {}, -1});
             plates.back().overrides = plates[active].overrides;
-            plates.back().arrange(bed, gap, rotate);
+            append(plates.back());
         }
         if (!plates[target].issue(bed).empty())
             throw std::runtime_error("A model does not fit on the bed.");
@@ -211,20 +291,28 @@ unsigned Plate::slots() const
 
 std::string Plate::issue(const Vec& bed) const
 {
-    std::vector<Bounds> others;
+    std::vector<Bounds> boxes;
     for (const auto& part : parts) {
         if (!part.printable)
             continue;
         auto box = part.bounds();
-        if (!box.sizes().allFinite() || (box.min().array() < -0.001f).any() || (box.max().array() > bed.array() + 0.001f).any())
-            return "A model extends beyond the print volume. Move it, scale it down or use another plate.";
-        for (auto& other : others)
-            if (box.intersects(other))
-                return "Model bounds overlap. Arrange the plate or move the models apart.";
-        others.push_back(box);
+        if (!box.sizes().allFinite() || box.min().z() < 0 || (box.min().array() < -0.001f).any() ||
+            (box.max().array() > bed.array() + 0.001f).any())
+            return _("A model extends beyond the print volume. Move it, scale it down or use another plate.");
+        if (box.min().z() == 0)
+            for (auto& other : boxes)
+                if (other.min().z() == 0 && box.intersects(other))
+                    return _("Model bounds overlap. Arrange the plate or move the models apart.");
+        boxes.push_back(box);
     }
-    if (!parts.empty() && others.empty())
+    if (!parts.empty() && boxes.empty())
         return "Enable printing for at least one model.";
+    // Keep interactive checks cheap. The slicing worker checks actual surface
+    // contact, including holes and steps inside a candidate base's bounds.
+    for (auto& box : boxes) {
+        if (box.min().z() > 0 && std::none_of(boxes.begin(), boxes.end(), [&](auto& other) { return possible_base(other, box); }))
+            return _("A model is floating. Use Drop to Bed or Place on Model in Transform.");
+    }
     return {};
 }
 

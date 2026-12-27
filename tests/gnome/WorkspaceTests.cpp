@@ -154,6 +154,36 @@ TEST_CASE("Invalid files, oversized settings and empty exports fail before writi
     REQUIRE(count.accepts("7"));
 }
 
+TEST_CASE("A stack of independent models keeps its height through 3MF and slicing", "[installed][placement]")
+{
+    Profiles profiles(vendor);
+    auto     p    = profiles.defaults();
+    auto     base = load_mesh(cube), top = base;
+    base.place(130, 130);
+    top.scale       = .5f;
+    top.position    = Vec(133, 130, 20);
+    p.plate().parts = {top, base};
+    Temp temp;
+    save_project(temp.path / "stack.3mf", p);
+    auto copy = open_project(temp.path / "stack.3mf", {}).project;
+    REQUIRE(copy.plate().parts.size() == 2);
+    REQUIRE(copy.plate().parts.front().position == top.position);
+    REQUIRE(copy.plate().issue(profiles.machine(copy).bed).empty());
+    auto result = slice(profiles, copy, engine, false);
+    REQUIRE(result.layers.back().z == Approx(30));
+    auto upper_wall = [](const Path& path) {
+        return path.feature == Feature::Wall && path.end.z() > 25 && path.end.y() > 124 && path.end.y() < 136;
+    };
+    REQUIRE(std::any_of(result.paths.begin(), result.paths.end(),
+                        [&](auto& path) { return upper_wall(path) && path.end.x() > 137 && path.end.x() < 138; }));
+    REQUIRE(copy.plate().parts.size() == 2);
+    copy.plate().parts.front().slot = 2;
+    auto colored                    = slice(profiles, copy, engine, false);
+    REQUIRE(std::any_of(colored.paths.begin(), colored.paths.end(), [&](auto& path) { return upper_wall(path) && path.slot == 2; }));
+    copy.plate().parts.front().position.z() -= 1;
+    REQUIRE_THROWS_WITH(slice(profiles, copy, engine, false), Catch::Matchers::Contains("intersect"));
+}
+
 TEST_CASE("Distinct slots, placement and settings survive reopening and slicing", "[installed]")
 {
     Profiles profiles(vendor);

@@ -15,6 +15,109 @@ void require_closed(const Part& p)
 }
 } // namespace
 
+TEST_CASE("Stacks preserve placement, materials and paint without modifying the project", "[design][placement]")
+{
+    auto base = primitive(Shape::Box, 24, 6);
+    base.place(130, 130);
+    base.overrides["wall_loops"] = "3";
+    auto upper                   = primitive(Shape::Box, 8, 8);
+    upper.position               = Vec(134, 130, 6);
+    upper.slot                   = 2;
+    upper.facets[0]              = {3, 0, 0, 0};
+    auto cap                     = primitive(Shape::Cylinder, 4, 2);
+    cap.position                 = Vec(134, 130, 14);
+    auto other                   = base;
+    other.place(50, 50);
+    const Vec bed(260, 260, 260);
+    Plate     plate{"Stack", {cap, base, upper, other}, 0};
+    REQUIRE(plate.issue(bed).empty());
+    REQUIRE_NOTHROW(check_contact(base, upper));
+    auto stack = print_stacks(plate);
+    REQUIRE(stack.size() == 2);
+    REQUIRE(stack[0].bounds().sizes().isApprox(Vec(24, 24, 16)));
+    REQUIRE(stack[0].volumes.size() == 3);
+    REQUIRE(stack[0].volumes[0].overrides == base.overrides);
+    REQUIRE(stack[0].volumes[1].overrides.empty());
+    REQUIRE(stack[0].volumes[1].slot == 2);
+    REQUIRE(stack[0].facets.at(base.mesh->size() / 3) == upper.facets.at(0));
+    REQUIRE(plate.parts.size() == 4);
+    REQUIRE(plate.parts[2].volumes.empty());
+    plate.arrange(bed);
+    REQUIRE(plate.issue(bed).empty());
+    REQUIRE((plate.parts[2].position - plate.parts[1].position).isApprox(Vec(4, 0, 6)));
+    plate.choose(1, true);
+    plate.choose(2, true);
+    plate.move_selection(Vec(7, -3, -10));
+    REQUIRE(plate.parts[1].position.z() == 0);
+    REQUIRE(plate.parts[0].position.z() == 14);
+    REQUIRE(print_stacks(plate).size() == 2);
+    auto copies = plate;
+    copies.parts.insert(copies.parts.end(), plate.parts.begin(), plate.parts.end());
+    copies.arrange(bed, 6, false, plate.parts.size());
+    REQUIRE(copies.issue(bed).empty());
+    REQUIRE(print_stacks(copies).size() == 4);
+    Project p;
+    p.plate() = plate;
+    p.distribute(Vec(30, 30, 30), 6, false);
+    REQUIRE(p.plates.size() == 2);
+    REQUIRE(p.plate().parts.size() == 3);
+    REQUIRE(print_stacks(p.plate()).size() == 1);
+}
+
+TEST_CASE("Quarter turns preserve contact on fractional layer heights", "[design][placement]")
+{
+    auto top = primitive(Shape::Box, 6, 3.2f);
+    for (float height : {.4f, 1.2f, 3.8f, 10.f, 18.75f}) {
+        auto base = primitive(Shape::Box, 20, height);
+        base.place(130, 130);
+        for (float scale : {1.f, .7f, 1.3f}) {
+            base.scale = scale;
+            for (float angle : {0.f, 90.f, 180.f, 270.f}) {
+                CAPTURE(height, scale, angle);
+                top.rotation.x() = angle;
+                top.position     = face_plane(base, Side::Top).origin;
+                REQUIRE_NOTHROW(check_contact(base, top));
+                REQUIRE(print_stacks(Plate{"Stack", {base, top}}).size() == 1);
+                top.position.z() += .01f;
+                REQUIRE_THROWS(check_contact(base, top));
+            }
+        }
+    }
+}
+
+TEST_CASE("An overlapping bounding box alone cannot support a model", "[design][placement]")
+{
+    auto tray = make_structure({Structure::Tray, 36, 24, 8, 3, 2});
+    tray.place(100, 100);
+    auto block     = primitive(Shape::Box, 8, 4);
+    block.position = Vec(100, 100, 8);
+    Plate     plate{"Tray", {tray, block}, 1};
+    const Vec bed(260, 260, 260);
+    auto&     top = plate.parts[1];
+    REQUIRE_THROWS(check_contact(tray, top));
+    REQUIRE_THROWS(print_stacks(plate));
+    top.position.z() = 2;
+    REQUIRE_NOTHROW(check_contact(tray, top));
+    REQUIRE(print_stacks(plate).size() == 1);
+    top.position.z() = 1;
+    REQUIRE_THROWS(check_contact(tray, top));
+    REQUIRE_THROWS(print_stacks(plate));
+    top.position.z() = 8.01f;
+    REQUIRE_FALSE(plate.issue(bed).empty());
+    top.position.z()         = 2;
+    plate.parts[0].printable = false;
+    REQUIRE_FALSE(plate.issue(bed).empty());
+    REQUIRE_THROWS(print_stacks(plate));
+    top.position.z() = -1;
+    REQUIRE_FALSE(plate.issue(bed).empty());
+    top.position.z() = 258;
+    REQUIRE_FALSE(plate.issue(bed).empty());
+    auto assembly = assemble({tray, block});
+    REQUIRE_THROWS(check_assembly_support(assembly));
+    translate_volume(assembly, 1, Vec(0, 0, -6));
+    REQUIRE_NOTHROW(check_assembly_support(assembly));
+}
+
 TEST_CASE("Common structures are closed solids in millimetres", "[design]")
 {
     for (auto type : {Structure::Box, Structure::RoundBox, Structure::Cylinder, Structure::Tube, Structure::Hexagon, Structure::Slot,
