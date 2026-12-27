@@ -13,6 +13,13 @@ add_test(NAME gnome-ui COMMAND gnome_ui_tests)
 set_tests_properties(gnome-kobra gnome-ui PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)
 set_tests_properties(gnome-ui PROPERTIES ENVIRONMENT "GSETTINGS_BACKEND=memory;GDK_BACKEND=wayland;LC_ALL=C.UTF-8;LANGUAGE=en")
 
+find_program(GNOME_LAN_PYTHON NAMES python3)
+if(GNOME_LAN_PYTHON)
+    add_test(NAME gnome-lan COMMAND "${GNOME_LAN_PYTHON}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/LanTests.py")
+    add_test(NAME gnome-lan-print COMMAND "${GNOME_LAN_PYTHON}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/LanPrintTests.py")
+    set_tests_properties(gnome-lan gnome-lan-print PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 35)
+endif()
+
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_custom_command(OUTPUT shapes.zip saved.3mf
     COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/MakeFixtures.py" "${CMAKE_CURRENT_BINARY_DIR}"

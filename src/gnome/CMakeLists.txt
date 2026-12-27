@@ -19,3 +19,6 @@ install(TARGETS anycubic-gnome RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES io.github.anycubic.Slicer.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES ${PROJECT_SOURCE_DIR}/resources/images/AnycubicSlicer.png
     DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps RENAME io.github.anycubic.Slicer.png)
+
+configure_file(../application/lan.py anycubic-lan.py COPYONLY)
+install(FILES ../application/lan.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME anycubic-lan.py)
