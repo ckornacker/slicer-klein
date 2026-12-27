@@ -67,6 +67,12 @@ void Window::bind_profiles()
     std::ifstream(preferences) >> view.reverse_zoom >> view.swap_buttons >> view.perspective;
     action("preferences", "<Control>comma", [=] {
         Form f(_("Preferences"), 450);
+        auto previous = preferred_language();
+        f.group(_("Language"), _("Restart the application to use a different language."));
+        auto language = f.choice(_("Interface language"), {_("System default"), "English", "Deutsch"},
+                                 previous == "de" ? 2 :
+                                 previous == "en" ? 1 :
+                                                    0);
         f.group(_("3D view"));
         auto zoom        = f.toggle(_("Reverse scroll to zoom"), view.reverse_zoom);
         auto buttons     = f.toggle(_("Swap orbit and pan buttons"), view.swap_buttons);
@@ -90,6 +96,13 @@ void Window::bind_profiles()
             out.exceptions(std::ios::failbit | std::ios::badbit);
             out << active(zoom) << ' ' << active(buttons) << ' ' << active(perspective);
             out.close();
+            std::string choice = index_of(language) == 2 ? "de" : index_of(language) == 1 ? "en" : "";
+            if (previous != choice) {
+                if (!g_file_set_contents_full((folder / "language").c_str(), choice.data(), choice.size(), G_FILE_SET_CONTENTS_CONSISTENT,
+                                              0600, nullptr))
+                    throw std::runtime_error(_("Cannot save language preference."));
+                toast(_("Restart to change the language"));
+            }
             view.reverse_zoom = active(zoom);
             view.swap_buttons = active(buttons);
             view.perspective  = active(perspective);

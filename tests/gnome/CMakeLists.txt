@@ -12,6 +12,9 @@ add_test(NAME gnome-kobra COMMAND gnome_tests "[installed]")
 add_test(NAME gnome-ui COMMAND gnome_ui_tests)
 set_tests_properties(gnome-kobra gnome-ui PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)
 set_tests_properties(gnome-ui PROPERTIES ENVIRONMENT "GSETTINGS_BACKEND=memory;GDK_BACKEND=wayland;LC_ALL=C.UTF-8;LANGUAGE=en")
+add_test(NAME gnome-locale COMMAND gnome_ui_tests)
+set_tests_properties(gnome-locale PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77
+    ENVIRONMENT "GSETTINGS_BACKEND=memory;GDK_BACKEND=wayland;LC_ALL=C.UTF-8;LANGUAGE=en;SLICER_TEST_GERMAN=1")
 
 find_program(GNOME_LAN_PYTHON NAMES python3)
 if(GNOME_LAN_PYTHON)

@@ -5,6 +5,8 @@
 #include <memory>
 
 namespace Slic3r::Gnome {
+void        setup_language();
+std::string preferred_language();
 using Action = std::function<void()>;
 void clicked(GtkWidget* widget, Action action);
 void changed(gpointer object, const char* property, Action action);

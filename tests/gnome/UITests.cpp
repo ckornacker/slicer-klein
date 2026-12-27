@@ -733,7 +733,13 @@ int main()
     if (!config)
         return 1;
     g_setenv("XDG_CONFIG_HOME", config, true);
+    if (g_getenv("SLICER_TEST_GERMAN")) {
+        App::fs::path folder = App::fs::path(config) / "anycubic-gnome";
+        App::fs::create_directories(folder);
+        std::ofstream(folder / "language") << "de";
+    }
     g_setenv("ANYCUBIC_LAN_PYTHON", "python3", true);
+    Gnome::setup_language();
     if (!g_getenv("WAYLAND_DISPLAY") || !gtk_init_check()) {
         std::cerr << "No Wayland display. Run scripts/test-gnome-wayland.sh for headless testing.\n";
         return 77;
@@ -751,7 +757,14 @@ int main()
         Window w(GTK_APPLICATION(app));
         w.present();
         pump(450);
-        exercise(w);
+        if (g_getenv("SLICER_TEST_GERMAN")) {
+            require(row(w.widget("setup"), "Druckermodell"), "Missing German C++ translation");
+            require(g_strcmp0(adw_toggle_get_label(ADW_TOGGLE(w.get("preview-toggle"))), "Vorschau") == 0,
+                    "Missing German builder translation");
+            g_action_group_activate_action(G_ACTION_GROUP(w.window()), "sample", nullptr);
+            capture(w, "de");
+        } else
+            exercise(w);
         gtk_window_destroy(w.window());
         App::fs::remove_all(config);
     } catch (const std::exception& e) {

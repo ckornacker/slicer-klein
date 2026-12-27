@@ -33,9 +33,7 @@ void activate(GtkApplication* app, Session* session)
 
 int main(int argc, char** argv)
 {
-    gtk_disable_setlocale();
-    std::setlocale(LC_ALL, "");
-    std::setlocale(LC_NUMERIC, "C");
+    Slic3r::Gnome::setup_language();
     g_set_application_name("Anycubic Slicer");
     g_autoptr(AdwApplication)
         app = adw_application_new("io.github.anycubic.Slicer", GApplicationFlags(G_APPLICATION_HANDLES_OPEN | G_APPLICATION_NON_UNIQUE));

@@ -1,0 +1,1467 @@
+# German translations for Anycubic Slicer for GNOME.
+msgid ""
+msgstr ""
+"Project-Id-Version: anycubic-gnome 1\n"
+"PO-Revision-Date: 2026-12-26 20:00+0000\n"
+"Last-Translator: Anycubic Slicer contributors\n"
+"Language-Team: German\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Printer"
+msgstr "Drucker"
+
+msgid "Printer model"
+msgstr "Druckermodell"
+
+msgid "Nozzle"
+msgstr "Düse"
+
+msgid "Material and Quality"
+msgstr "Material und Qualität"
+
+msgid "Filament"
+msgstr "Filament"
+
+msgid "Print profile"
+msgstr "Druckprofil"
+
+msgid "Filament Slots…"
+msgstr "Filamentplätze…"
+
+msgid "Print Options"
+msgstr "Druckoptionen"
+
+msgid "Infill (%)"
+msgstr "Füllung (%)"
+
+msgid "Generate support"
+msgstr "Stützstrukturen erzeugen"
+
+msgid "Fills the inside of the model"
+msgstr "Füllt das Modell von innen"
+
+msgid "Holds up overhangs during printing"
+msgstr "Stützt Überhänge beim Drucken"
+
+msgid "Advanced Settings…"
+msgstr "Erweiterte Einstellungen…"
+
+msgid "Restore Profile Settings"
+msgstr "Profileinstellungen wiederherstellen"
+
+msgid "Build Plate"
+msgstr "Druckplatte"
+
+msgid "Plate name"
+msgstr "Plattenname"
+
+msgid "Selected model"
+msgstr "Ausgewähltes Modell"
+
+msgid "Filament slot"
+msgstr "Filamentplatz"
+
+msgid "Match the color to your loaded PLA"
+msgstr "Farbe des eingelegten PLA wählen"
+
+msgid "Models on This Plate…"
+msgstr "Modelle auf dieser Platte…"
+
+msgid "Add Models…"
+msgstr "Modelle hinzufügen…"
+
+msgid "Transform"
+msgstr "Transformieren"
+
+msgid "Scale (%)"
+msgstr "Skalierung (%)"
+
+msgid "Rotate "
+msgstr "Drehung "
+
+msgid "Center "
+msgstr "Mitte "
+
+msgid "Center on Plate"
+msgstr "Auf der Platte zentrieren"
+
+msgid "Arrange All Models"
+msgstr "Alle Modelle anordnen"
+
+msgid "Fine layers for more detail"
+msgstr "Feine Schichten für mehr Details"
+
+msgid "Thicker layers for faster prints"
+msgstr "Dickere Schichten für schnellere Drucke"
+
+msgid "Balanced detail and print time"
+msgstr "Ausgewogenes Verhältnis von Details und Druckzeit"
+
+msgid "Advanced Settings"
+msgstr "Erweiterte Einstellungen"
+
+msgid "Apply"
+msgstr "Anwenden"
+
+msgid "Search settings"
+msgstr "Einstellungen durchsuchen"
+
+msgid "No matching settings"
+msgstr "Keine passenden Einstellungen"
+
+msgid "Check your settings"
+msgstr "Einstellungen überprüfen"
+
+msgid "Add Models"
+msgstr "Modelle hinzufügen"
+
+msgid "Duplicate Model"
+msgstr "Modell duplizieren"
+
+msgid "Rotate Model 90° Counterclockwise Around Z (Ctrl+R)"
+msgstr "Modell um 90° gegen den Uhrzeigersinn um Z drehen (Strg+R)"
+
+msgid "Arrange Models"
+msgstr "Modelle anordnen"
+
+msgid "Remove Model"
+msgstr "Modell entfernen"
+
+msgid "Zoom Out"
+msgstr "Verkleinern"
+
+msgid "Zoom In"
+msgstr "Vergrößern"
+
+msgid "Fit Models"
+msgstr "Modelle einpassen"
+
+msgid "Reset View"
+msgstr "Ansicht zurücksetzen"
+
+msgid "View from Above"
+msgstr "Ansicht von oben"
+
+msgid "Model Tools"
+msgstr "Modellwerkzeuge"
+
+msgid "View Options"
+msgstr "Ansichtsoptionen"
+
+msgid "Model Tool"
+msgstr "Modellwerkzeug"
+
+msgid "3D View Unavailable"
+msgstr "3D-Ansicht nicht verfügbar"
+
+msgid "Action Failed"
+msgstr "Aktion fehlgeschlagen"
+
+msgid "New projects will use this print setup"
+msgstr "Neue Projekte verwenden diese Druckeinstellungen"
+
+msgid "Plate"
+msgstr "Platte"
+
+msgid "Project"
+msgstr "Projekt"
+
+msgid "New Project"
+msgstr "Neues Projekt"
+
+msgid "Open Project or Add Models"
+msgstr "Projekt öffnen oder Modelle hinzufügen"
+
+msgid "Save Project"
+msgstr "Projekt speichern"
+
+msgid "Save Project As"
+msgstr "Projekt speichern unter"
+
+msgid "Add Plate"
+msgstr "Platte hinzufügen"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Redo"
+msgstr "Wiederholen"
+
+msgid "Models"
+msgstr "Modelle"
+
+msgid "Duplicate"
+msgstr "Duplizieren"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Rotate Model 90° Around Z"
+msgstr "Modell um 90° um Z drehen"
+
+msgid "Arrange"
+msgstr "Anordnen"
+
+msgid "View"
+msgstr "Ansicht"
+
+msgid "Toggle Sidebar"
+msgstr "Seitenleiste ein- oder ausblenden"
+
+msgid "Printing"
+msgstr "Drucken"
+
+msgid "Slice Plate"
+msgstr "Slicen"
+
+msgid "Cancel Slice"
+msgstr "Slicen abbrechen"
+
+msgid "Export G-code"
+msgstr "G-Code exportieren"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Unlock this plate before adding models"
+msgstr "Vor dem Hinzufügen von Modellen die Platte entsperren"
+
+msgid "Layer"
+msgstr "Schicht"
+
+msgid "Untitled"
+msgstr "Unbenannt"
+
+msgid "Install AnycubicSlicerNext to slice this plate."
+msgstr "Zum Slicen dieser Platte AnycubicSlicerNext installieren."
+
+msgid "Z rotation %s°"
+msgstr "Z-Drehung %s°"
+
+msgid "Show sliced layers"
+msgstr "Berechnete Schichten anzeigen"
+
+msgid "Add a model to preview layers"
+msgstr "Für die Vorschau ein Modell hinzufügen"
+
+msgid "Slice this plate and preview the layers"
+msgstr "Platte slicen und Schichtvorschau anzeigen"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid " layers"
+msgstr " Schichten"
+
+msgid " model"
+msgstr " Modell"
+
+msgid " models"
+msgstr " Modelle"
+
+msgid "No models on this plate"
+msgstr "Keine Modelle auf dieser Platte"
+
+msgid "Slicing cancelled"
+msgstr "Slicen abgebrochen"
+
+msgid "Could Not Complete the Operation"
+msgstr "Vorgang konnte nicht abgeschlossen werden"
+
+msgid "Operation Failed"
+msgstr "Vorgang fehlgeschlagen"
+
+msgid "Slicing plate…"
+msgstr "Platte wird geslict…"
+
+msgid "Opening project…"
+msgstr "Projekt wird geöffnet…"
+
+msgid "Loading models…"
+msgstr "Modelle werden geladen…"
+
+msgid "Saving project…"
+msgstr "Projekt wird gespeichert…"
+
+msgid "Project saved"
+msgstr "Projekt gespeichert"
+
+msgid "Export Sliced 3MF"
+msgstr "Geslicte 3MF-Datei exportieren"
+
+msgid "Sliced 3MF"
+msgstr "Geslicte 3MF-Datei"
+
+msgid "G-code"
+msgstr "G-Code"
+
+msgid "3MF project"
+msgstr "3MF-Projekt"
+
+msgid "Models, projects, ZIP and G-code files"
+msgstr "Modelle, Projekte, ZIP- und G-Code-Dateien"
+
+msgid "Could Not Open"
+msgstr "Öffnen fehlgeschlagen"
+
+msgid "Could Not Save"
+msgstr "Speichern fehlgeschlagen"
+
+msgid "Choose a local folder."
+msgstr "Lokalen Ordner auswählen."
+
+msgid "Slice Again"
+msgstr "Erneut slicen"
+
+msgid "Exporting…"
+msgstr "Export läuft…"
+
+msgid "Sliced 3MF exported"
+msgstr "Geslicte 3MF-Datei exportiert"
+
+msgid "G-code exported"
+msgstr "G-Code exportiert"
+
+msgid "Save Changes?"
+msgstr "Änderungen speichern?"
+
+msgid "Save the project to keep your models and print settings."
+msgstr "Speichern Sie das Projekt, um Ihre Modelle und Druckeinstellungen zu behalten."
+
+msgid "Discard"
+msgstr "Verwerfen"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Open…"
+msgstr "Öffnen…"
+
+msgid "Open Recent…"
+msgstr "Zuletzt geöffnet…"
+
+msgid "Save Project As…"
+msgstr "Projekt speichern unter…"
+
+msgid "Create"
+msgstr "Erstellen"
+
+msgid "Add Shape…"
+msgstr "Form hinzufügen…"
+
+msgid "Add Text…"
+msgstr "Text hinzufügen…"
+
+msgid "Add Example Model"
+msgstr "Beispielmodell hinzufügen"
+
+msgid "Export"
+msgstr "Exportieren"
+
+msgid "G-code…"
+msgstr "G-Code…"
+
+msgid "Post-process a Copy…"
+msgstr "Kopie nachbearbeiten…"
+
+msgid "Sliced 3MF…"
+msgstr "Geslicte 3MF-Datei…"
+
+msgid "All Sliced Plates…"
+msgstr "Alle geslicten Platten…"
+
+msgid "Generic 3MF…"
+msgstr "Standard-3MF…"
+
+msgid "Anycubic Project…"
+msgstr "Anycubic-Projekt…"
+
+msgid "Plate as STL…"
+msgstr "Platte als STL…"
+
+msgid "Selection as STL…"
+msgstr "Auswahl als STL…"
+
+msgid "Separate STLs…"
+msgstr "Einzelne STL-Dateien…"
+
+msgid "Inspect G-code or Sliced 3MF…"
+msgstr "G-Code oder geslicte 3MF-Datei prüfen…"
+
+msgid "LAN Printers…"
+msgstr "LAN-Drucker…"
+
+msgid "Calibration…"
+msgstr "Kalibrierung…"
+
+msgid "Output Settings…"
+msgstr "Ausgabeeinstellungen…"
+
+msgid "Print Setups"
+msgstr "Druckeinstellungen"
+
+msgid "Use for New Projects"
+msgstr "Für neue Projekte verwenden"
+
+msgid "Save Setup As…"
+msgstr "Einstellungen speichern unter…"
+
+msgid "Manage Setups…"
+msgstr "Einstellungen verwalten…"
+
+msgid "Import…"
+msgstr "Importieren…"
+
+msgid "Export…"
+msgstr "Exportieren…"
+
+msgid "Preferences"
+msgstr "Einstellungen"
+
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgid "Help and Diagnostics"
+msgstr "Hilfe und Diagnose"
+
+msgid "About Anycubic Slicer"
+msgstr "Info zu Anycubic Slicer"
+
+msgid "Select All"
+msgstr "Alles auswählen"
+
+msgid "Print This Model First"
+msgstr "Dieses Modell zuerst drucken"
+
+msgid "Copies and Fill…"
+msgstr "Kopien und Platte füllen…"
+
+msgid "Edit"
+msgstr "Bearbeiten"
+
+msgid "Cut"
+msgstr "Ausschneiden"
+
+msgid "Copy"
+msgstr "Kopieren"
+
+msgid "Paste"
+msgstr "Einfügen"
+
+msgid "Replace Model…"
+msgstr "Modell ersetzen…"
+
+msgid "Reload from Disk"
+msgstr "Datei neu laden"
+
+msgid "Geometry"
+msgstr "Geometrie"
+
+msgid "Resize or Mirror…"
+msgstr "Größe ändern oder spiegeln…"
+
+msgid "Cut Model…"
+msgstr "Modell zerschneiden…"
+
+msgid "Split into Objects"
+msgstr "In Objekte aufteilen"
+
+msgid "Assemble Models…"
+msgstr "Modelle zusammensetzen…"
+
+msgid "Edit Parts and Modifiers…"
+msgstr "Teile und Modifikatoren bearbeiten…"
+
+msgid "Separate Parts"
+msgstr "Teile trennen"
+
+msgid "Combine Models…"
+msgstr "Modelle kombinieren…"
+
+msgid "Simplify…"
+msgstr "Vereinfachen…"
+
+msgid "Orientation"
+msgstr "Ausrichtung"
+
+msgid "Place Face on Bed"
+msgstr "Fläche auf Druckbett legen"
+
+msgid "Auto-Orient"
+msgstr "Automatisch ausrichten"
+
+msgid "Paint Surface…"
+msgstr "Oberfläche bemalen…"
+
+msgid "Place Adhesion Ear"
+msgstr "Haftlasche platzieren"
+
+msgid "Local Print Settings…"
+msgstr "Lokale Druckeinstellungen…"
+
+msgid "Variable Layer Height…"
+msgstr "Variable Schichthöhe…"
+
+msgid "Measure Distance"
+msgstr "Abstand messen"
+
+msgid "Model Details…"
+msgstr "Modelldetails…"
+
+msgid "Duplicate Plate"
+msgstr "Platte duplizieren"
+
+msgid "Move to Front"
+msgstr "An den Anfang verschieben"
+
+msgid "Lock or Unlock Plate"
+msgstr "Platte sperren oder entsperren"
+
+msgid "Remove Plate"
+msgstr "Platte entfernen"
+
+msgid "Arrange Options…"
+msgstr "Anordnung…"
+
+msgid "Plate Settings…"
+msgstr "Platteneinstellungen…"
+
+msgid "Filament Order…"
+msgstr "Filamentreihenfolge…"
+
+msgid "Purging and Tower…"
+msgstr "Spülen und Reinigungsturm…"
+
+msgid "Slice All Plates"
+msgstr "Alle Platten slicen"
+
+msgid "Export Sliced Plates…"
+msgstr "Geslicte Platten exportieren…"
+
+msgid "Front"
+msgstr "Vorne"
+
+msgid "Back"
+msgstr "Hinten"
+
+msgid "Left"
+msgstr "Links"
+
+msgid "Right"
+msgstr "Rechts"
+
+msgid "Top"
+msgstr "Oben"
+
+msgid "Bottom"
+msgstr "Unten"
+
+msgid "Model Labels"
+msgstr "Modellnamen"
+
+msgid "X and Y Move Handles"
+msgstr "Griffe zum Verschieben entlang X und Y"
+
+msgid "Toggle Perspective"
+msgstr "Perspektive umschalten"
+
+msgid "Preview Options…"
+msgstr "Vorschauoptionen…"
+
+msgid "Trace Extrusion"
+msgstr "Extrusion verfolgen"
+
+msgid "Print Estimate…"
+msgstr "Druckschätzung…"
+
+msgid "Layer Actions…"
+msgstr "Schichtaktionen…"
+
+msgid "Export Paths as OBJ…"
+msgstr "Pfade als OBJ exportieren…"
+
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgid "Search Print Settings (Ctrl+F)"
+msgstr "Druckeinstellungen durchsuchen (Strg+F)"
+
+msgid "Print Setup"
+msgstr "Druckeinstellungen"
+
+msgid "Toggle Sidebar (F9)"
+msgstr "Seitenleiste ein- oder ausblenden (F9)"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Open Project or Add Models (Ctrl+O)"
+msgstr "Projekt öffnen oder Modelle hinzufügen (Strg+O)"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Rückgängig (Strg+Z)"
+
+msgid "Redo (Ctrl+Shift+Z)"
+msgstr "Wiederholen (Strg+Umschalt+Z)"
+
+msgid "Prepare"
+msgstr "Vorbereiten"
+
+msgid "Preview"
+msgstr "Vorschau"
+
+msgid "Add Your First Model"
+msgstr "Erstes Modell hinzufügen"
+
+msgid "Drop a model or 3MF project here, or try a sample print."
+msgstr "Modell oder 3MF-Projekt hier ablegen oder einen Beispieldruck ausprobieren."
+
+msgid "Open File…"
+msgstr "Datei öffnen…"
+
+msgid "Try a Fluted Cup"
+msgstr "Geriffelten Becher ausprobieren"
+
+msgid "Drag a model to move it · Drag the background to orbit · Right-drag to pan · Scroll to zoom"
+msgstr "Modell ziehen zum Verschieben · Hintergrund ziehen zum Drehen · Rechts ziehen zum Schwenken · Scrollen zum Zoomen"
+
+msgid "Trace extrusion moves with the arrow keys"
+msgstr "Extrusion mit den Pfeiltasten verfolgen"
+
+msgid "Close Trace"
+msgstr "Verfolgung schließen"
+
+msgid "Inspect Layers"
+msgstr "Schichten prüfen"
+
+msgid "Single layer"
+msgstr "Einzelne Schicht"
+
+msgid "Active Plate"
+msgstr "Aktive Platte"
+
+msgid "Plate Options"
+msgstr "Plattenoptionen"
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "Interface language"
+msgstr "Sprache der Oberfläche"
+
+msgid "System default"
+msgstr "Systemvorgabe"
+
+msgid "Restart the application to use a different language."
+msgstr "Die Sprachänderung wird nach einem Neustart wirksam."
+
+msgid "Restart to change the language"
+msgstr "Zum Sprachwechsel neu starten"
+
+msgid "3D view"
+msgstr "3D-Ansicht"
+
+msgid "Reverse scroll to zoom"
+msgstr "Zoomrichtung umkehren"
+
+msgid "Swap orbit and pan buttons"
+msgstr "Tasten zum Drehen und Schwenken vertauschen"
+
+msgid "Perspective projection"
+msgstr "Perspektivische Projektion"
+
+msgid "Storage"
+msgstr "Speicher"
+
+msgid "Open configuration folder"
+msgstr "Konfigurationsordner öffnen"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "On"
+msgstr "Ein"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Layer height (mm)"
+msgstr "Schichthöhe (mm)"
+
+msgid "First layer (mm)"
+msgstr "Erste Schicht (mm)"
+
+msgid "Quality"
+msgstr "Qualität"
+
+msgid "Strength"
+msgstr "Festigkeit"
+
+msgid "Basics"
+msgstr "Grundlagen"
+
+msgid "Speed"
+msgstr "Geschwindigkeit"
+
+msgid "Support"
+msgstr "Stützstrukturen"
+
+msgid "Adhesion"
+msgstr "Haftung"
+
+msgid "Cooling"
+msgstr "Kühlung"
+
+msgid "Wall loops"
+msgstr "Wandlinien"
+
+msgid "Top layers"
+msgstr "Obere Schichten"
+
+msgid "Bottom layers"
+msgstr "Untere Schichten"
+
+msgid "Infill pattern"
+msgstr "Füllmuster"
+
+msgid "Check Your Choices"
+msgstr "Auswahl überprüfen"
+
+msgid "Clean Mesh…"
+msgstr "Netz bereinigen…"
+
+msgid "Refine Painting Mesh…"
+msgstr "Netz zum Bemalen verfeinern…"
+
+msgid "Compare Model Settings…"
+msgstr "Modelleinstellungen vergleichen…"
+
+msgid "Installation and Updates"
+msgstr "Installation und Aktualisierungen"
+
+msgid "Slicing engine"
+msgstr "Slicing-Engine"
+
+msgid "Profile bundle"
+msgstr "Profilpaket"
+
+msgid "Executable"
+msgstr "Programm"
+
+msgid "Local package index"
+msgstr "Lokaler Paketindex"
+
+msgid "Installed package"
+msgstr "Installiertes Paket"
+
+msgid "Available package"
+msgstr "Verfügbares Paket"
+
+msgid "The GTK app uses the profiles and engine from Anycubic Slicer Next. Restart after updating them together."
+msgstr "Die GTK-App nutzt die Profile und die Engine von Anycubic Slicer Next. Aktualisieren Sie beide gemeinsam und starten Sie die App neu."
+
+msgid "The index may be out of date. Use the system software updater to refresh it and install updates."
+msgstr "Der Index ist möglicherweise veraltet. Verwenden Sie die Softwareverwaltung Ihres Systems zum Aktualisieren des Index und der Pakete."
+
+msgid "LAN Printers"
+msgstr "LAN-Drucker"
+
+msgid "Check printer status"
+msgstr "Druckerstatus prüfen"
+
+msgid "Printer IP addresses"
+msgstr "IP-Adressen der Drucker"
+
+msgid "Experimental"
+msgstr "Experimentell"
+
+msgid "Check"
+msgstr "Prüfen"
+
+msgid "Filament Order"
+msgstr "Filamentreihenfolge"
+
+msgid "Printing sequence"
+msgstr "Druckreihenfolge"
+
+msgid "First layer"
+msgstr "Erste Schicht"
+
+msgid "Layer range "
+msgstr "Schichtbereich "
+
+msgid "From layer"
+msgstr "Ab Schicht"
+
+msgid "Through layer"
+msgstr "Bis einschließlich Schicht"
+
+msgid "Slot order"
+msgstr "Reihenfolge der Plätze"
+
+msgid "Add Layer Range"
+msgstr "Schichtbereich hinzufügen"
+
+msgid "Compare Model Settings"
+msgstr "Modelleinstellungen vergleichen"
+
+msgid "Settings on this plate"
+msgstr "Einstellungen auf dieser Platte"
+
+msgid "Setting"
+msgstr "Einstellung"
+
+msgid "Inherited"
+msgstr "Geerbt"
+
+msgid "Model override"
+msgstr "Eigener Wert"
+
+msgid "Use inherited value"
+msgstr "Geerbten Wert verwenden"
+
+msgid "Model Details"
+msgstr "Modelldetails"
+
+msgid "Triangles"
+msgstr "Dreiecke"
+
+msgid "Open edges"
+msgstr "Offene Kanten"
+
+msgid "Non-manifold edges"
+msgstr "Nicht-mannigfaltige Kanten"
+
+msgid "Degenerate triangles"
+msgstr "Entartete Dreiecke"
+
+msgid "Surface area"
+msgstr "Oberfläche"
+
+msgid "Enclosed volume"
+msgstr "Eingeschlossenes Volumen"
+
+msgid "Preview Options"
+msgstr "Vorschauoptionen"
+
+msgid "Feature"
+msgstr "Strukturtyp"
+
+msgid "Color by"
+msgstr "Färben nach"
+
+msgid "Color"
+msgstr "Farbe"
+
+msgid "Show"
+msgstr "Anzeigen"
+
+msgid "All filaments"
+msgstr "Alle Filamente"
+
+msgid "Layer interval"
+msgstr "Schichtbereich"
+
+msgid "Features"
+msgstr "Strukturtypen"
+
+msgid "Walls"
+msgstr "Wände"
+
+msgid "Infill"
+msgstr "Füllung"
+
+msgid "Surfaces"
+msgstr "Oberflächen"
+
+msgid "Other"
+msgstr "Sonstiges"
+
+msgid "Movement"
+msgstr "Bewegung"
+
+msgid "Print Estimate"
+msgstr "Druckschätzung"
+
+msgid "Total weight"
+msgstr "Gesamtgewicht"
+
+msgid "Print time"
+msgstr "Druckzeit"
+
+msgid "Estimated cost"
+msgstr "Geschätzte Kosten"
+
+msgid "Filament changes"
+msgstr "Filamentwechsel"
+
+msgid "Extrusion time"
+msgstr "Extrusionsdauer"
+
+msgid "Flow"
+msgstr "Volumenstrom"
+
+msgid "Width"
+msgstr "Breite"
+
+msgid "Layer height"
+msgstr "Schichthöhe"
+
+msgid "Layer time"
+msgstr "Schichtdauer"
+
+msgid "Temperature"
+msgstr "Temperatur"
+
+msgid "Fan"
+msgstr "Lüfter"
+
+msgid "Calibration"
+msgstr "Kalibrierung"
+
+msgid "Compare test prints"
+msgstr "Testdrucke vergleichen"
+
+msgid "Test"
+msgstr "Test"
+
+msgid "What to look for"
+msgstr "Worauf Sie achten sollten"
+
+msgid "Middle value"
+msgstr "Mittlerer Wert"
+
+msgid "Step each way"
+msgstr "Schrittweite"
+
+msgid "Create Plates"
+msgstr "Platten erstellen"
+
+msgid "Filament Slots"
+msgstr "Filamentplätze"
+
+msgid "Spools"
+msgstr "Spulen"
+
+msgid "Slot "
+msgstr "Platz "
+
+msgid "Color for "
+msgstr "Farbe für "
+
+msgid "Local Print Settings"
+msgstr "Lokale Druckeinstellungen"
+
+msgid "Value"
+msgstr "Wert"
+
+msgid "From (mm)"
+msgstr "Von (mm)"
+
+msgid "To (mm)"
+msgstr "Bis (mm)"
+
+msgid "Apply to"
+msgstr "Anwenden auf"
+
+msgid "Whole model"
+msgstr "Gesamtes Modell"
+
+msgid "New height range"
+msgstr "Neuer Höhenbereich"
+
+msgid "Clear height ranges"
+msgstr "Höhenbereiche löschen"
+
+msgid "New triangle count"
+msgstr "Neue Dreiecksanzahl"
+
+msgid "Refine Painting Mesh"
+msgstr "Netz zum Bemalen verfeinern"
+
+msgid "Refine"
+msgstr "Verfeinern"
+
+msgid "triangles"
+msgstr "Dreiecke"
+
+msgid "Shape"
+msgstr "Form"
+
+msgid "Box"
+msgstr "Quader"
+
+msgid "Cylinder"
+msgstr "Zylinder"
+
+msgid "Sphere"
+msgstr "Kugel"
+
+msgid "Cone"
+msgstr "Kegel"
+
+msgid "Dimensions"
+msgstr "Abmessungen"
+
+msgid "Width or diameter (mm)"
+msgstr "Breite oder Durchmesser (mm)"
+
+msgid "Height (mm)"
+msgstr "Höhe (mm)"
+
+msgid "Add Shape"
+msgstr "Form hinzufügen"
+
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgid "Plate Settings"
+msgstr "Platteneinstellungen"
+
+msgid "Print order"
+msgstr "Druckreihenfolge"
+
+msgid "By layer"
+msgstr "Nach Schicht"
+
+msgid "By object"
+msgstr "Nach Objekt"
+
+msgid "Use print setup"
+msgstr "Druckeinstellungen verwenden"
+
+msgid "Surface"
+msgstr "Oberfläche"
+
+msgid "Spiral vase"
+msgstr "Spiralvasenmodus"
+
+msgid "Open Recent"
+msgstr "Zuletzt geöffnet"
+
+msgid "Recovery copies"
+msgstr "Sicherungskopien"
+
+msgid "Layer Actions"
+msgstr "Schichtaktionen"
+
+msgid "Pause printing"
+msgstr "Druck anhalten"
+
+msgid "Remove action"
+msgstr "Aktion entfernen"
+
+msgid "Printer command"
+msgstr "Druckerbefehl"
+
+msgid "Remove all layer actions"
+msgstr "Alle Schichtaktionen entfernen"
+
+msgid "Action"
+msgstr "Aktion"
+
+msgid "Paint Surface"
+msgstr "Oberfläche bemalen"
+
+msgid "Region"
+msgstr "Bereich"
+
+msgid "Tool"
+msgstr "Werkzeug"
+
+msgid "Single triangle"
+msgstr "Einzelnes Dreieck"
+
+msgid "Round brush"
+msgstr "Runder Pinsel"
+
+msgid "Coplanar faces"
+msgstr "Koplanare Flächen"
+
+msgid "Horizontal band"
+msgstr "Horizontales Band"
+
+msgid "Connected fill"
+msgstr "Verbundene Flächen füllen"
+
+msgid "Fill small gaps"
+msgstr "Kleine Lücken füllen"
+
+msgid "Mark"
+msgstr "Markierung"
+
+msgid "Erase all marks"
+msgstr "Alle Markierungen entfernen"
+
+msgid "Enforce supports"
+msgstr "Stützen erzwingen"
+
+msgid "Block supports"
+msgstr "Stützen verhindern"
+
+msgid "Place seam"
+msgstr "Naht platzieren"
+
+msgid "Avoid seam"
+msgstr "Naht vermeiden"
+
+msgid "Start Painting"
+msgstr "Bemalen beginnen"
+
+msgid "Click or drag to paint · Esc to finish"
+msgstr "Zum Bemalen klicken oder ziehen · Esc zum Beenden"
+
+msgid "<span foreground=\"#f76921\">●</span>  Walls"
+msgstr "<span foreground=\"#f76921\">●</span>  Wände"
+
+msgid "<span foreground=\"#2e8ceb\">●</span>  Infill"
+msgstr "<span foreground=\"#2e8ceb\">●</span>  Füllung"
+
+msgid "<span foreground=\"#29b56b\">●</span>  Support"
+msgstr "<span foreground=\"#29b56b\">●</span>  Stützen"
+
+msgid "<span foreground=\"#ffba30\">●</span>  Surfaces"
+msgstr "<span foreground=\"#ffba30\">●</span>  Oberflächen"
+
+msgid "<span foreground=\"#9961d6\">●</span>  Other"
+msgstr "<span foreground=\"#9961d6\">●</span>  Sonstiges"
+
+msgid "Send to Printer"
+msgstr "An Drucker senden"
+
+msgid "Export G-code (Ctrl+E)"
+msgstr "G-Code exportieren (Strg+E)"
+
+msgid "LAN Mode is off"
+msgstr "LAN-Modus ist ausgeschaltet"
+
+msgid "No response"
+msgstr "Keine Antwort"
+
+msgid "Printer error "
+msgstr "Druckerfehler "
+
+msgid "Idle"
+msgstr "Bereit"
+
+msgid "Paused"
+msgstr "Pausiert"
+
+msgid "Busy"
+msgstr "Beschäftigt"
+
+msgid "Unknown state"
+msgstr "Unbekannter Status"
+
+msgid "Enter private IPv4 addresses separated by spaces."
+msgstr "Geben Sie private IPv4-Adressen durch Leerzeichen getrennt ein."
+
+msgid "Enter up to 16 local printer addresses."
+msgstr "Geben Sie bis zu 16 lokale Druckeradressen ein."
+
+msgid "Could not save printer preferences."
+msgstr "Die Druckereinstellungen konnten nicht gespeichert werden."
+
+msgid "Local network"
+msgstr "Lokales Netzwerk"
+
+msgid "On the printer, turn on Settings → Network → LAN Mode. This disconnects Anycubic cloud services. Use a trusted network."
+msgstr "Aktivieren Sie am Drucker Einstellungen → Netzwerk → LAN-Modus. Dadurch wird die Verbindung zur Anycubic-Cloud getrennt. Verwenden Sie ein vertrauenswürdiges Netzwerk."
+
+msgid "Find Printers"
+msgstr "Drucker suchen"
+
+msgid "Look for nearby printers on this network"
+msgstr "Nach Druckern in diesem Netzwerk suchen"
+
+msgid "Connect by IP"
+msgstr "Über IP-Adresse verbinden"
+
+msgid "For several printers, separate their addresses with spaces."
+msgstr "Trennen Sie die Adressen mehrerer Drucker durch Leerzeichen."
+
+msgid "Print History"
+msgstr "Druckverlauf"
+
+msgid "Jobs accepted from this computer"
+msgstr "Angenommene Aufträge von diesem Computer"
+
+msgid "Enter a local printer address."
+msgstr "Geben Sie eine lokale Druckeradresse ein."
+
+msgid "Check the Address"
+msgstr "Adresse prüfen"
+
+msgid "Finding printers…"
+msgstr "Drucker werden gesucht…"
+
+msgid "Checking LAN printers…"
+msgstr "LAN-Drucker werden geprüft…"
+
+msgid "Slice again before sending."
+msgstr "Slicen Sie die Platte vor dem Senden erneut."
+
+msgid "No Printers Found"
+msgstr "Keine Drucker gefunden"
+
+msgid "Check LAN mode and enter the IP address shown on the printer."
+msgstr "Prüfen Sie den LAN-Modus und geben Sie die am Drucker angezeigte IP-Adresse ein."
+
+msgid "Invalid printer reports."
+msgstr "Ungültige Druckerdaten."
+
+msgid "Choose Printer"
+msgstr "Drucker auswählen"
+
+msgid "Printers on this network"
+msgstr "Drucker in diesem Netzwerk"
+
+msgid "If a printer does not respond, check LAN mode and its IP address."
+msgstr "Falls ein Drucker nicht antwortet, prüfen Sie den LAN-Modus und seine IP-Adresse."
+
+msgid "Check Printer"
+msgstr "Drucker prüfen"
+
+msgid "Change Addresses"
+msgstr "Adressen ändern"
+
+msgid "Printer Mismatch"
+msgstr "Falscher Drucker"
+
+msgid "This plate requires an Anycubic Kobra 4."
+msgstr "Diese Platte erfordert einen Anycubic Kobra 4."
+
+msgid "The printer must be idle before you can send this plate."
+msgstr "Sie können diese Platte erst senden, wenn der Drucker bereit ist."
+
+msgid "No filament information in this slice. Export G-code for USB printing."
+msgstr "Filamentinformationen fehlen. Exportieren Sie den G-Code für den Druck über USB."
+
+msgid "LAN printing supports one external spool or up to four slots on the first ACE. Use USB for other jobs."
+msgstr "Der LAN-Druck unterstützt eine externe Spule oder bis zu vier Plätze im ersten ACE. Verwenden Sie für andere Aufträge USB."
+
+msgid "Load one PLA spool for each color in the first ACE, then check the printer again."
+msgstr "Legen Sie für jede Farbe eine PLA-Spule in das erste ACE ein und prüfen Sie den Drucker erneut."
+
+msgid "Review Print"
+msgstr "Druck prüfen"
+
+msgid "Idle  ·  Kobra 4  ·  Local network"
+msgstr "Bereit  ·  Kobra 4  ·  Lokales Netzwerk"
+
+msgid "Slicing warning"
+msgstr "Warnung beim Slicen"
+
+msgid "Filament source"
+msgstr "Filamentquelle"
+
+msgid "Match each color to a loaded spool. Only slots with the correct material are listed."
+msgstr "Ordnen Sie jeder Farbe eine eingelegte Spule zu. Nur Plätze mit passendem Material werden angezeigt."
+
+msgid "Choose a spool"
+msgstr "Spule auswählen"
+
+msgid "External spool"
+msgstr "Externe Spule"
+
+msgid "Choose different spools"
+msgstr "Verschiedene Spulen auswählen"
+
+msgid "Each filament needs its own ACE slot."
+msgstr "Jedes Filament benötigt einen eigenen ACE-Platz."
+
+msgid "Before starting"
+msgstr "Vor dem Start"
+
+msgid "The printer will download this plate and start heating. Stay nearby to check the first layer."
+msgstr "Der Drucker lädt die Platte herunter und beginnt mit dem Aufheizen. Bleiben Sie in der Nähe und prüfen Sie die erste Schicht."
+
+msgid "Bed clear, nozzle and spools checked"
+msgstr "Druckbett frei, Düse und Spulen geprüft"
+
+msgid "Start Print"
+msgstr "Druck starten"
+
+msgid "Waiting for the printer to start…"
+msgstr "Warten auf den Druckstart…"
+
+msgid "Sending plate… "
+msgstr "Platte wird gesendet… "
+
+msgid "Checking printer and sending plate…"
+msgstr "Drucker wird geprüft und Platte gesendet…"
+
+msgid "Waiting for printer…"
+msgstr "Warten auf den Drucker…"
+
+msgid "Print accepted. Could not save local history."
+msgstr "Druck angenommen. Der lokale Verlauf konnte nicht gespeichert werden."
+
+msgid "Accepted jobs"
+msgstr "Angenommene Aufträge"
+
+msgid "The last 30 starts from this computer. Check the printer for completion."
+msgstr "Die letzten 30 Druckstarts von diesem Computer. Prüfen Sie am Drucker, ob ein Druck abgeschlossen ist."
+
+msgid "No local prints yet"
+msgstr "Noch keine lokalen Drucke"
+
+msgid "Choose Print in Preview to send a plate."
+msgstr "Wählen Sie in der Vorschau „Drucken“, um eine Platte zu senden."
+
+msgid "Printer Camera"
+msgstr "Druckerkamera"
+
+msgid "Connecting to camera…"
+msgstr "Verbindung zur Kamera wird hergestellt…"
+
+msgid "Camera unavailable. Check the printer and your FFmpeg installation."
+msgstr "Kamera nicht verfügbar. Prüfen Sie den Drucker und die FFmpeg-Installation."
+
+msgid "Printer Status"
+msgstr "Druckerstatus"
+
+msgid "Refresh Reports"
+msgstr "Status aktualisieren"
+
+msgid "Progress"
+msgstr "Fortschritt"
+
+msgid "Nozzle and bed"
+msgstr "Düse und Druckbett"
+
+msgid "Last job"
+msgstr "Letzter Auftrag"
+
+msgid "Stop Print…"
+msgstr "Druck abbrechen…"
+
+msgid "Stop This Print?"
+msgstr "Diesen Druck abbrechen?"
+
+msgid "Resume This Print?"
+msgstr "Diesen Druck fortsetzen?"
+
+msgid "Pause This Print?"
+msgstr "Diesen Druck pausieren?"
+
+msgid "Stop Print"
+msgstr "Druck abbrechen"
+
+msgid "Resume"
+msgstr "Fortsetzen"
+
+msgid "Pause"
+msgstr "Pausieren"
+
+msgid "The printer or the active job changed. Check the printer again."
+msgstr "Der Drucker oder der aktive Auftrag hat sich geändert. Prüfen Sie den Drucker erneut."
+
+msgid "Loaded spools"
+msgstr "Eingelegte Spulen"
+
+msgid "Apply reported colors to the project. This will require a new slice."
+msgstr "Übernehmen Sie die gemeldeten Farben ins Projekt. Danach müssen Sie erneut slicen."
+
+msgid "Reported spool"
+msgstr "Gemeldete Spule"
+
+msgid "Keep project colors"
+msgstr "Projektfarben beibehalten"
+
+msgid "Slot 1"
+msgstr "Platz 1"
+
+msgid "Slot 2"
+msgstr "Platz 2"
+
+msgid "Slot 3"
+msgstr "Platz 3"
+
+msgid "Slot 4"
+msgstr "Platz 4"
+
+msgid "Slot 5"
+msgstr "Platz 5"
+
+msgid "Slot 6"
+msgstr "Platz 6"
+
+msgid "Slot 7"
+msgstr "Platz 7"
+
+msgid "Slot 8"
+msgstr "Platz 8"
+
+msgid "Apply Colors"
+msgstr "Farben übernehmen"
+
+msgid "Resume…"
+msgstr "Fortsetzen…"
+
+msgid "Pause…"
+msgstr "Pausieren…"
+
+msgid " min left"
+msgstr " Min. verbleibend"
+
+msgid "Spools changed. Refresh to see the new assignments."
+msgstr "Die Spulen haben sich geändert. Aktualisieren Sie den Status, um die neue Zuordnung zu sehen."
+
+msgid "Assign each color to a different project slot."
+msgstr "Ordnen Sie jede Farbe einem anderen Platz im Projekt zu."
+
+msgid "Connection Lost"
+msgstr "Verbindung verloren"
+
+msgid "Refresh to reconnect."
+msgstr "Aktualisieren Sie den Status, um die Verbindung wiederherzustellen."
+
+msgid "Could not open the LAN helper. Check the Python installation."
+msgstr "Das LAN-Hilfsprogramm konnte nicht gestartet werden. Prüfen Sie die Python-Installation."
+
+msgid "Turn on LAN Mode on the printer, then check its address again."
+msgstr "Aktivieren Sie den LAN-Modus am Drucker und prüfen Sie die Adresse erneut."
+
+msgid "The printer is busy or reports an error. Check its screen before trying again."
+msgstr "Der Drucker ist beschäftigt oder meldet einen Fehler. Prüfen Sie vor einem erneuten Versuch das Druckerdisplay."
+
+msgid "The filament changed or a slot is empty. Check the spools and choose again."
+msgstr "Das Filament hat sich geändert oder ein Platz ist leer. Prüfen Sie die Spulen und wählen Sie erneut."
+
+msgid ". Check the printer screen before sending again."
+msgstr ". Prüfen Sie vor dem erneuten Senden das Druckerdisplay."
+
+msgid "The G-code does not match the reviewed setup. Slice the plate again."
+msgstr "Der G-Code passt nicht zu den geprüften Einstellungen. Slicen Sie die Platte erneut."
+
+msgid "No confirmation from the printer. Check the printer screen before trying again. The job may already be running."
+msgstr "Keine Bestätigung vom Drucker. Prüfen Sie vor einem erneuten Versuch das Druckerdisplay. Der Auftrag läuft möglicherweise bereits."
+
+msgid "Cannot reach the printer. Check its address and LAN mode, then try again."
+msgstr "Drucker nicht erreichbar. Prüfen Sie die Adresse und den LAN-Modus und versuchen Sie es erneut."
+
+msgid "LAN printing needs Python 3.13 or newer with anycubic-lan 0.1.3. See GNOME.md for setup."
+msgstr "Der LAN-Druck benötigt Python ab Version 3.13 mit anycubic-lan 0.1.3. Hinweise zur Einrichtung finden Sie in GNOME.md."
+
+msgid "4. Print the plate"
+msgstr "4. Platte drucken"
+
+msgid "For Kobra 4, choose Print in Preview (Ctrl+P) and review the loaded spools. Use Export G-code (Ctrl+E) for USB."
+msgstr "Wählen Sie für den Kobra 4 in der Vorschau „Drucken“ (Strg+P) und prüfen Sie die eingelegten Spulen. Für USB wählen Sie „G-Code exportieren“ (Strg+E)."
+
+msgid "Send to Printer…"
+msgstr "An Drucker senden…"
+
+msgid "Print…"
+msgstr "Drucken…"
+
+msgid "Send to Printer (Ctrl+P)"
+msgstr "An Drucker senden (Strg+P)"
