@@ -168,6 +168,25 @@ void inspect_menu(Window& w, GtkMenuButton* button, const char* name)
     gtk_popover_set_autohide(menu, true);
 }
 
+// Inspect the transparent overlay alone so the mesh cannot mask missing markers.
+bool marked(Window& w, int x, int y)
+{
+    auto guides                       = w.widget("guides");
+    g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(guides);
+    auto snapshot                     = gtk_snapshot_new();
+    gdk_paintable_snapshot(paintable, snapshot, gtk_widget_get_width(guides), gtk_widget_get_height(guides));
+    g_autoptr(GskRenderNode) node = gtk_snapshot_free_to_node(snapshot);
+    if (!node)
+        return false;
+    auto            renderer = gtk_native_get_renderer(GTK_NATIVE(w.window()));
+    graphene_rect_t spot;
+    graphene_rect_init(&spot, x - 1, y - 1, 3, 3);
+    g_autoptr(GdkTexture) texture = gsk_renderer_render_texture(renderer, node, &spot);
+    guchar pixels[3 * 3 * 4]{};
+    gdk_texture_download(texture, pixels, 3 * 4);
+    return pixels[4 * 4 + 3] > 128;
+}
+
 void exercise_design(Window& w)
 {
     auto map     = G_ACTION_GROUP(w.window());
@@ -329,6 +348,52 @@ void exercise_design(Window& w)
     require(w.preview() && w.preview()->layers.size() == 15, "Tag did not slice");
     adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 0);
     auto preview  = w.preview();
+    auto notice   = ADW_BANNER(w.get("notice"));
+    auto title    = [&] { return std::string(adw_banner_get_title(notice)); };
+    auto canvas   = w.widget("canvas");
+    auto selected = w.project().plate().selected;
+    act("measure");
+    act("fit");
+    act("top");
+    pump(400);
+    require(title().find("point A") != std::string::npos && !gtk_widget_get_can_target(w.widget("guides")), "Missing point A prompt");
+    // On the fitted 60 × 18 × 3 mm tag the two surface hits are 24 mm apart.
+    double x = gtk_widget_get_width(canvas) * .5, y = gtk_widget_get_height(canvas) * .5;
+    double offset = 12 * std::min(2 * x / 1.53, 2 * y / 1.17) / App::Vec(60, 18, 3).norm();
+    click_surface(canvas, x - offset, y);
+    capture(w, "measure-first");
+    require(title().find("point B") != std::string::npos && marked(w, x - offset, y) && !marked(w, x, y), "First marker missing");
+    click_surface(canvas, x, 20);
+    require(title().find("point B") != std::string::npos, "Empty space counted as a point");
+    click_surface(canvas, x + offset, y);
+    capture(w, "measure-pair");
+    auto distance = title();
+    require(!visible() && distance.find("24.00 mm") == 0 && distance.find("X 24.00   Y 0.00   Z 0.00") != std::string::npos,
+            "Bad measurement: " + distance);
+    y = gtk_widget_get_height(canvas) * .5;
+    require(marked(w, x - offset, y) && marked(w, x, y) && marked(w, x + offset, y), "Missing marker or dimension line");
+    act("zoom-in");
+    require(marked(w, x + offset * 1.25, y) && !marked(w, x + offset * 1.25 + 45, y), "Measurement did not follow zoom");
+    act("fit");
+    act("perspective");
+    capture(w, "measure-angle");
+    require(title() == distance, "Camera changed measurement");
+    act("perspective");
+    act("top");
+    click_surface(canvas, x, y);
+    require(title().find("point B") != std::string::npos && !marked(w, x + offset, y), "Third click kept old markers");
+    click_surface(canvas, x + 5, gtk_widget_get_height(canvas) * .5);
+    capture(w, "measure-short");
+    g_signal_emit_by_name(notice, "button-clicked");
+    pump(500);
+    require(!g_action_group_get_action_enabled(map, "cancel") && !marked(w, x, gtk_widget_get_height(canvas) / 2), "Done kept markers");
+    act("measure");
+    click_surface(canvas, x, gtk_widget_get_height(canvas) * .5);
+    adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 1);
+    adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 0);
+    require(!g_action_group_get_action_enabled(map, "cancel"), "Preview kept measurement active");
+    require(w.preview() == preview && w.project().plate().selected == selected && w.project().plate().parts.front().mesh == original,
+            "Measurement changed selection, mesh or slice");
     act("emboss");
     gtk_editable_set_text(GTK_EDITABLE(field("Text")), "Cancelled");
     adw_dialog_close(visible());
@@ -340,6 +405,9 @@ void exercise_design(Window& w)
     act("lock");
     for (auto key : {"shape", "lettering", "emboss", "hole", "plane-cut", "combine"})
         require(!g_action_group_get_action_enabled(map, key), "Design allowed a locked plate edit");
+    act("measure");
+    act("cancel");
+    require(!g_action_group_get_action_enabled(map, "cancel"), "Escape left measurement active on a locked plate");
     std::cout << "CAD checks passed" << std::endl;
 }
 

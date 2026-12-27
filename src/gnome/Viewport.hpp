@@ -6,6 +6,14 @@
 #include <optional>
 
 namespace Slic3r::Gnome {
+// Transient world-space hits. Reproject them on every redraw, including camera changes.
+struct Measurement
+{
+    std::optional<App::Vec> first, second;
+    void                    place(App::Vec point);
+    std::string             distance() const;
+};
+
 class Viewport
 {
 public:
@@ -22,12 +30,13 @@ public:
     void                                                          direction(float azimuth, float inclination);
     unsigned                                                      scheme = 0, tool = 0, features = 31, markers = 0;
     size_t                                                        start_layer = 1, move_limit = 0;
-    bool                                                          model_only = false, picking_surface = false, labels = false, handles = false;
-    void                                                          attach_guides(GtkDrawingArea* overlay);
-    bool                                                          perspective = false, reverse_zoom = false, swap_buttons = false;
-    std::map<unsigned, std::string>                               colors;
-    std::function<void(int, App::Vec)>                            move;
-    std::function<void(std::string)>                              failure;
+    bool                               model_only = false, picking_surface = false, labels = false, handles = false;
+    std::optional<Measurement>         measurement;
+    void                               attach_guides(GtkDrawingArea* overlay);
+    bool                               perspective = false, reverse_zoom = false, swap_buttons = false;
+    std::map<unsigned, std::string>    colors;
+    std::function<void(int, App::Vec)> move;
+    std::function<void(std::string)>   failure;
 
 private:
     GtkGLArea*                                               area;

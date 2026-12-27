@@ -6,8 +6,7 @@ namespace Slic3r::Gnome {
 using namespace App;
 void Window::switch_plate(size_t index)
 {
-    surface_tool           = {};
-    view.stroke            = {};
+    clear_tools();
     history.project.active = index;
     auto it                = results.find(index);
     plate_result(it == results.end() ? nullptr : it->second);

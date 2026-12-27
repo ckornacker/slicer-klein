@@ -119,7 +119,10 @@ Window::Window(GtkApplication* application)
     view.select = [this](int i, bool extend, int face, Vec point) {
         if (busy)
             return;
-        if (surface_tool) {
+        if (view.measurement) {
+            view.measurement->place(point);
+            show_measurement();
+        } else if (surface_tool) {
             auto tool = std::exchange(surface_tool, {});
             refresh();
             gtk_widget_set_cursor_from_name(widget("canvas"), nullptr);
@@ -166,8 +169,7 @@ Window::Window(GtkApplication* application)
             refresh();
     });
     fired(get("notice"), "button-clicked", [this] {
-        surface_tool = {};
-        view.stroke  = {};
+        clear_tools();
         refresh();
     });
     fired(get("layers"), "value-changed", [this] { update_layer(); });
@@ -353,9 +355,8 @@ void Window::bind_actions()
     action("cancel", "Escape", [this] {
         if (cancel)
             cancel->store(true);
-        if (surface_tool || view.stroke) {
-            view.stroke  = {};
-            surface_tool = {};
+        if (surface_tool || view.stroke || view.measurement) {
+            clear_tools();
             refresh();
         }
     });
@@ -444,8 +445,7 @@ void Window::edit(Project next)
             ++it;
     }
     history.commit(std::move(next));
-    surface_tool = {};
-    view.stroke  = {};
+    clear_tools();
     auto it      = results.find(project().active);
     auto current = it == results.end() ? nullptr : it->second;
     if (current != result)
@@ -478,8 +478,7 @@ void Window::add(std::vector<Part> parts)
 }
 void Window::invalidate()
 {
-    surface_tool = {};
-    view.stroke  = {};
+    clear_tools();
     results.clear();
     result.reset();
     if (!history.dirty()) {

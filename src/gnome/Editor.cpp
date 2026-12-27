@@ -258,6 +258,7 @@ void Window::bind_editor()
         });
     });
     action("lay-flat", nullptr, [this] {
+        clear_tools();
         surface_tool = [this](int i, int face, Vec) {
             history.project.plate().choose(i);
             mesh_job([face](Parts p) { return Parts{orient(p.front(), face)}; });
@@ -265,15 +266,8 @@ void Window::bind_editor()
         refresh();
     });
     action("measure", nullptr, [this] {
-        surface_tool = [this](int, int, Vec point) {
-            surface_tool = [this, point](int, int, Vec other) {
-                Vec d = (point - other).cwiseAbs();
-                info(_("Point Distance"),
-                     decimal(d.norm()) + " mm\nX  " + decimal(d.x()) + "   Y  " + decimal(d.y()) + "   Z  " + decimal(d.z()) + " mm");
-            };
-            refresh();
-            toast(_("Choose the second point"));
-        };
+        clear_tools();
+        view.measurement.emplace();
         refresh();
     });
     action("paint", nullptr, [this] {
@@ -296,7 +290,7 @@ void Window::bind_editor()
                 labels.push_back(std::string(_("Filament slot ")) + std::to_string(i));
         auto type = f.choice(_("Mark"), labels, 1);
         f.show(window(), _("Start Painting"), [=] {
-            surface_tool = {};
+            clear_tools();
             view.stroke = [this, m = index_of(mode), a = index_of(type), r = number(radius)](int i, const std::vector<BrushPoint>& points) {
                 if (busy || project().plate().locked || points.empty())
                     return;
@@ -321,6 +315,7 @@ void Window::bind_editor()
         });
     });
     action("ear", nullptr, [this] {
+        clear_tools();
         surface_tool = [this](int i, int, Vec point) {
             auto p = project();
             p.plate().choose(i);
@@ -725,6 +720,28 @@ void Window::bind_editor()
     });
 }
 
+void Window::clear_tools()
+{
+    surface_tool = {};
+    view.stroke  = {};
+    view.measurement.reset();
+}
+
+void Window::show_measurement()
+{
+    const auto& measure = *view.measurement;
+    std::string title   = measure.first ? _("Click a surface to mark point B") : _("Click a surface to mark point A");
+    if (measure.second) {
+        Vec              d    = (*measure.second - *measure.first).cwiseAbs();
+        g_autofree char* axes = g_strdup_printf("X %.2f   Y %.2f   Z %.2f mm", d.x(), d.y(), d.z());
+        title                 = measure.distance() + "  ·  " + axes + "  ·  " + _("Click to measure again");
+    }
+    auto notice = ADW_BANNER(get("notice"));
+    adw_banner_set_title(notice, title.c_str());
+    adw_banner_set_revealed(notice, true);
+    gtk_widget_queue_draw(widget("guides"));
+}
+
 void Window::sync_editor(bool preview)
 {
     auto& pl       = project().plate();
@@ -737,7 +754,7 @@ void Window::sync_editor(bool preview)
         enable(key, editable && selected);
     for (auto key : {"variable-layers", "resize", "split", "simplify", "plane-cut", "replace", "copies"})
         enable(key, single);
-    for (auto key : {"organize", "select-all", "measure", "stl-all"})
+    for (auto key : {"organize", "select-all", "stl-all"})
         enable(key, !busy && !pl.parts.empty());
     for (auto key : {"packing", "arrange", "lay-flat", "ear", "paint", "plate-options"})
         enable(key, editable && !pl.parts.empty());
@@ -774,19 +791,21 @@ void Window::sync_editor(bool preview)
     enable("export-all", !busy && !results.empty());
     for (auto key : {"paint", "lay-flat", "ear"})
         enable(key, !preview && editable && !pl.parts.empty());
-    enable("measure", !preview && !busy && !pl.parts.empty());
-    if (preview)
-        surface_tool = {};
-    if (surface_tool || pl.locked || preview)
-        view.stroke = {};
-    view.picking_surface = bool(surface_tool);
-    enable("cancel", bool(cancel) || bool(surface_tool) || bool(view.stroke));
-    adw_banner_set_button_label(ADW_BANNER(get("notice")), view.stroke || surface_tool ? _("Done") : nullptr);
+    if (preview || pl.parts.empty() || (pl.locked && !view.measurement))
+        clear_tools();
+    enable("measure", !preview && !busy && !pl.parts.empty() && !view.measurement);
+    view.picking_surface = surface_tool || view.measurement;
+    bool active_tool     = view.picking_surface || view.stroke;
+    enable("cancel", cancel || active_tool);
+    adw_banner_set_button_label(ADW_BANNER(get("notice")), active_tool ? _("Done") : nullptr);
     for (auto key : {"name", "slot"})
         gtk_widget_set_sensitive(rows.at(key), !pl.locked);
     gtk_widget_set_sensitive(model_tools, !pl.locked);
-    gtk_widget_set_cursor_from_name(widget("canvas"), surface_tool || view.stroke ? "crosshair" : nullptr);
-    if (view.stroke) {
+    gtk_widget_set_cursor_from_name(widget("canvas"), active_tool ? "crosshair" : nullptr);
+    gtk_widget_set_has_tooltip(widget("canvas"), !active_tool);
+    if (view.measurement) {
+        show_measurement();
+    } else if (view.stroke) {
         adw_banner_set_title(ADW_BANNER(get("notice")), _("Click or drag to paint · Esc to finish"));
         adw_banner_set_revealed(ADW_BANNER(get("notice")), true);
     } else if (surface_tool || pl.locked) {

@@ -61,6 +61,8 @@ private:
     void        bind_editor();
     void        bind_design();
     void        sync_editor(bool preview);
+    void        clear_tools();
+    void        show_measurement();
     void        mesh_job(std::function<std::vector<App::Part>(std::vector<App::Part>)> operation, bool arrange = false);
     void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
     void        bind_files();
