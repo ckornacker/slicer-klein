@@ -83,6 +83,7 @@ Window::Window(GtkApplication* application)
     bind_actions();
     setup();
     bind_editor();
+    bind_design();
     bind_files();
     bind_profiles();
     bind_preview();
@@ -95,9 +96,9 @@ Window::Window(GtkApplication* application)
     adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), narrow);
     auto small = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 580sp"));
     adw_breakpoint_add_setters(small, get("split"), "collapsed", true, get("split"), "show-sidebar", false, get("undo"), "visible", false,
-                               get("redo"), "visible", false, get("open"), "visible", false, get("bed-size"), "visible", false, nullptr);
+                               get("redo"), "visible", false, get("bed-info"), "visible", false, get("mode"), "homogeneous", false,
+                               nullptr);
     adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), small);
-    tool(widget("tools"), "list-add-symbolic", _("Add Models"), "win.open");
     tool(widget("tools"), "edit-copy-symbolic", _("Duplicate Model"), "win.duplicate");
     tool(widget("tools"), "object-rotate-left-symbolic", _("Rotate Model 90° Counterclockwise Around Z (Ctrl+R)"), "win.rotate");
     tool(widget("tools"), "view-grid-symbolic", _("Arrange Models"), "win.arrange");
@@ -106,7 +107,6 @@ Window::Window(GtkApplication* application)
     tool(widget("zoom"), "zoom-in-symbolic", _("Zoom In"), "win.zoom-in");
     tool(widget("zoom"), "zoom-fit-best-symbolic", _("Fit Models"), "win.fit");
     tool(widget("zoom"), "view-restore-symbolic", _("Reset View"), "win.home");
-    tool(widget("zoom"), "view-app-grid-symbolic", _("View from Above"), "win.top");
     auto menu_button = [this](const char* parent, const char* id, const char* label) {
         auto button = gtk_menu_button_new();
         gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(button), G_MENU_MODEL(get(id)));
@@ -537,7 +537,9 @@ void Window::refresh()
     adw_banner_set_title(ADW_BANNER(get("notice")), issue.c_str());
     adw_banner_set_revealed(ADW_BANNER(get("notice")), !issue.empty());
     gtk_stack_set_visible_child(GTK_STACK(get("pages")), widget(empty ? "empty" : "scene"));
+    gtk_widget_set_visible(widget("open"), !empty && !preview);
     gtk_widget_set_visible(widget("model-toolbar"), !preview);
+    gtk_widget_set_visible(widget("design"), !preview);
     gtk_widget_set_visible(widget("rotation"), plate.selected >= 0);
     if (plate.selected >= 0) {
         auto             angle = decimal(plate.parts[plate.selected].rotation.z());
@@ -562,7 +564,7 @@ void Window::refresh()
     view.show(plate, machine.bed, preview ? result : nullptr);
     if (preview)
         update_layer();
-    for (auto key : {"open", "new", "save", "save-as", "save-setup", "advanced", "add-plate", "sample"})
+    for (auto key : {"open", "new", "save", "save-as", "save-setup", "advanced", "add-plate"})
         enable(key, !busy);
     for (auto key : {"duplicate", "delete", "rotate", "center", "arrange"})
         enable(key, !busy && plate.selected >= 0);
@@ -580,8 +582,11 @@ void Window::refresh()
     sync_editor(preview);
     enable("labels", !preview && !empty);
     enable("handles", !preview && !plate.locked && plate.selected >= 0);
-    for (auto key : {"statistics", "diagnostics", "trace", "toolpaths"})
+    for (auto key : {"statistics", "diagnostics", "toolpaths"})
         enable(key, !busy && preview);
+    bool tracing = gtk_widget_get_visible(widget("trace-bar"));
+    enable("trace", !busy && preview && !tracing);
+    enable("close-trace", !busy && preview && tracing);
     enable("layer-action", !busy && preview && !plate.locked);
     auto primary = GTK_BUTTON(get("primary"));
     gtk_widget_set_visible(GTK_WIDGET(primary), !busy || cancel != nullptr);

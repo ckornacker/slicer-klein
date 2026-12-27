@@ -6,7 +6,7 @@ add_custom_command(OUTPUT "${ASSETS}"
     COMMAND "${GLIB_COMPILE_RESOURCES}" --generate-source --target=${ASSETS} resources.xml
     DEPENDS resources.xml Window.ui ../../resources/images/AnycubicSlicer.png
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
-add_library(gnome_ui OBJECT Language.cpp Window.cpp Window.hpp Forms.hpp Printers.cpp LanClient.hpp LanClient.cpp Editor.cpp Files.cpp Presets.cpp Preview.cpp Guides.cpp Viewport.cpp Viewport.hpp Settings.cpp Viewer.cpp "${ASSETS}")
+add_library(gnome_ui OBJECT Language.cpp Window.cpp Window.hpp Forms.hpp Printers.cpp LanClient.hpp LanClient.cpp Design.cpp Editor.cpp Files.cpp Presets.cpp Preview.cpp Guides.cpp Viewport.cpp Viewport.hpp Settings.cpp Viewer.cpp "${ASSETS}")
 target_link_libraries(gnome_ui PUBLIC slicer_application PkgConfig::GNOME)
 target_include_directories(gnome_ui SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/deps_src)
 target_compile_options(gnome_ui PRIVATE -Wall -Wextra)
@@ -36,8 +36,8 @@ if(XGETTEXT)
     add_custom_target(gnome-pot
         COMMAND "${XGETTEXT}" --from-code=UTF-8 --keyword=_ --keyword=N_ --package-name=anycubic-gnome
             --output=${CMAKE_CURRENT_BINARY_DIR}/anycubic-gnome.pot
-            src/gnome/Main.cpp src/gnome/Forms.hpp src/gnome/Settings.cpp src/gnome/Window.cpp src/gnome/Printers.cpp src/gnome/LanClient.cpp src/gnome/Editor.cpp src/gnome/Files.cpp src/gnome/Presets.cpp src/gnome/Preview.cpp src/gnome/Viewer.cpp
-            src/application/Profiles.cpp src/gnome/Window.ui
+            src/gnome/Main.cpp src/gnome/Forms.hpp src/gnome/Settings.cpp src/gnome/Window.cpp src/gnome/Printers.cpp src/gnome/LanClient.cpp src/gnome/Design.cpp src/gnome/Editor.cpp src/gnome/Files.cpp src/gnome/Presets.cpp src/gnome/Preview.cpp src/gnome/Viewer.cpp
+            src/application/Profiles.cpp src/application/Design.cpp src/application/Geometry.cpp src/application/Workspace.cpp src/gnome/Window.ui
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" VERBATIM)
 endif()
 

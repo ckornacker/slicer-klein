@@ -227,7 +227,6 @@ void Window::setup()
     gtk_widget_add_css_class(model_size, "caption");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(plate), model_size);
     button(plate, _("Models on This Plate…"), "win.organize");
-    button(plate, _("Add Models…"), "win.open");
     model_tools = group(page, _("Transform"));
     for (std::string key : {"scale", "x", "y", "rx", "ry", "rz"}) {
         bool        rotation = key[0] == 'r', scale = key == "scale";
@@ -260,7 +259,6 @@ void Window::setup()
         });
     }
     button(model_tools, _("Center on Plate"), "win.center");
-    button(model_tools, _("Arrange All Models"), "win.arrange");
     changed(get("panel"), "active", [this] {
         gtk_stack_set_visible_child(GTK_STACK(get("panels")),
                                     widget(adw_toggle_group_get_active(ADW_TOGGLE_GROUP(get("panel"))) ? "models" : "setup"));

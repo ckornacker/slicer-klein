@@ -231,43 +231,6 @@ void Window::bind_editor()
             edit(std::move(p));
         });
     });
-    action("shape", nullptr, [this] {
-        Form f(_("Add Shape"), 390);
-        f.group(_("Dimensions"));
-        auto type   = f.choice(_("Shape"), {_("Box"), _("Cylinder"), _("Sphere"), _("Cone")});
-        auto width  = f.number(_("Width or diameter (mm)"), .1, 1000, .1, 20);
-        auto height = f.number(_("Height (mm)"), .1, 1000, .1, 20);
-        changed(type, "selected", [=] { gtk_widget_set_sensitive(height, index_of(type) != 2); });
-        f.show(window(), _("Add"), [=] { add({primitive(Shape(index_of(type)), number(width), number(height))}); });
-    });
-    action("lettering", nullptr, [this] {
-        Form f(_("Add Text"), 450);
-        f.group(_("Raised lettering"), _("Place text on its own or center it on the top surface of a solid model."));
-        auto text   = f.text(_("Text"), "");
-        auto height = f.number(_("Letter height (mm)"), 1, 200, .1, 10);
-        auto depth  = f.number(_("Thickness (mm)"), .1, 50, .1, 1);
-        auto mode   = f.choice(_("Placement"), {_("New model"), _("Emboss"), _("Engrave")});
-        gtk_widget_set_sensitive(mode, project().plate().selected >= 0 && project().plate().additional.empty());
-        f.show(window(), _("Add"), [=] {
-            auto  word = content(text);
-            float h = number(height), d = number(depth);
-            auto  choice = index_of(mode);
-            if (!choice) {
-                job(_("Creating text…"), [=] {
-                    auto part = lettering(word, h, d);
-                    return [this, part] { add({part}); };
-                });
-                return;
-            }
-            mesh_job([=](Parts parts) {
-                auto  letter        = lettering(word, h, d + .05f);
-                auto& p             = parts.front();
-                letter.position     = p.position;
-                letter.position.z() = p.bounds().max().z() - (choice == 1 ? .05f : d);
-                return Parts{combine({p, letter}, choice == 1 ? Boolean::Union : Boolean::Subtract)};
-            });
-        });
-    });
     action("resize", nullptr, [this] {
         auto& pl   = project().plate();
         Vec   size = pl.parts.at(pl.selected).bounds().sizes();
@@ -557,43 +520,6 @@ void Window::bind_editor()
             edit(std::move(p));
         });
     });
-    action("combine", nullptr, [this] {
-        auto& pl = project().plate();
-        Form  f(_("Combine Models"), 360);
-        f.group(
-            pl.parts[pl.selected].name,
-            _("Subtraction removes the other selected models from the one named above. Solids must overlap for a cut or intersection."));
-        auto op    = f.choice(_("Operation"), {_("Merge as one mesh"), _("Union"), _("Subtract"), _("Intersect")});
-        auto align = f.toggle(_("Center models together"), false);
-        f.show(window(), _("Combine"), [=] {
-            mesh_job([v = index_of(op), center = active(align)](Parts parts) {
-                if (center)
-                    for (auto& part : parts)
-                        part.position = parts[0].position;
-                return Parts{v ? combine(parts, Boolean(v - 1)) : merged_mesh(parts)};
-            });
-        });
-    });
-    action("plane-cut", nullptr, [this] {
-        auto& pl   = project().plate();
-        Vec   size = pl.parts.at(pl.selected).bounds().sizes();
-        Form  f(_("Cut Model"), 460);
-        f.group(_("Cut plane"), _("Measure from the minimum coordinate. A horizontal cut can include one centered pin and socket."));
-        auto axis   = f.choice(_("Axis"), {"X", "Y", "Z"}, 2);
-        auto offset = f.number(_("Distance (mm)"), .01, 10000, .01, size.z() / 2);
-        changed(axis, "selected", [=] { adw_spin_row_set_value(ADW_SPIN_ROW(offset), size[index_of(axis)] / 2); });
-        auto pin = f.number(_("Pin diameter (mm, 0 to omit)"), 0, 50, .1, 0);
-        changed(axis, "selected", [=] { gtk_widget_set_sensitive(pin, index_of(axis) == 2); });
-        auto keep = f.choice(_("Keep"), {_("Both halves"), _("Lower half"), _("Upper half")});
-        f.show(window(), _("Cut"), [=] {
-            mesh_job(
-                [a = index_of(axis), o = number(offset), d = number(pin), k = index_of(keep)](Parts p) {
-                    auto halves = cut(p.front(), a, o, a == 2 ? d : 0);
-                    return k ? Parts{halves.at(k - 1)} : halves;
-                },
-                true);
-        });
-    });
     action("variable-layers", nullptr, [this] {
         auto& pl      = project().plate();
         auto& part    = pl.parts.at(pl.selected);
@@ -804,7 +730,8 @@ void Window::sync_editor(bool preview)
     auto& pl       = project().plate();
     bool  selected = pl.selected >= 0, editable = !busy && !pl.locked;
     bool  single = editable && selected && pl.additional.empty();
-    for (auto key : {"shape", "lettering", "sample"})
+    enable("sample", editable && pl.parts.empty());
+    for (auto key : {"shape", "lettering"})
         enable(key, editable);
     for (auto key : {"delete", "duplicate", "rotate", "center", "cut-selection", "auto-orient", "object-options"})
         enable(key, editable && selected);
@@ -827,6 +754,8 @@ void Window::sync_editor(bool preview)
         enable(key, assembly);
     for (auto key : {"split", "simplify", "plane-cut", "replace"})
         enable(key, single && !assembly);
+    for (auto key : {"hole", "emboss"})
+        enable(key, single && !assembly && !preview);
     enable("refine", single);
     enable("clean", single && !assembly);
     enable("compare-models", editable && !pl.parts.empty());

@@ -137,7 +137,7 @@ void Window::bind_profiles()
     action("help", "F1", [this] {
         Form        f(_("Help and Diagnostics"), 620);
         const char* tips[]       = {_("Use Ctrl+R for a quarter turn. Check the angle above the plate on symmetric models."),
-                                    _("Ctrl-click two models and choose Assemble Models to create a movable group."),
+                                    _("Ctrl-click two models and choose Design → Assemble Models to create a movable group."),
                                     _("Use Preview Options to check travel moves and retractions."),
                                     _("Try Single layer with the top view to inspect infill."),
                                     _("In Models, assign one PLA slot per object. Check the loaded spools before printing.")};
@@ -146,7 +146,7 @@ void Window::bind_profiles()
         f.group(_("First print"));
         f.detail(_("1. Check your printer"), _("Match your exact nozzle and filament. Open a file or try the key tag."));
         f.detail(_("2. Prepare the plate"),
-                 _("Drag to move. Ctrl-click to select more models. Find editing tools beside the rotation button."));
+                 _("Drag to move. Ctrl-click to select more models. Open Design to add shapes, cut or measure."));
         f.detail(_("3. Check every layer"),
                  _("Choose Preview to slice. Inspect the first layer, support and filament changes before exporting."));
         f.detail(_("4. Print the plate"),

@@ -3,6 +3,7 @@
 #include <adwaita.h>
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace Slic3r::Gnome {
 class Viewport
@@ -21,7 +22,7 @@ public:
     void                                                          direction(float azimuth, float inclination);
     unsigned                                                      scheme = 0, tool = 0, features = 31, markers = 0;
     size_t                                                        start_layer = 1, move_limit = 0;
-    bool                                                          picking_surface = false, labels = false, handles = false;
+    bool                                                          model_only = false, picking_surface = false, labels = false, handles = false;
     void                                                          attach_guides(GtkDrawingArea* overlay);
     bool                                                          perspective = false, reverse_zoom = false, swap_buttons = false;
     std::map<unsigned, std::string>                               colors;
@@ -47,6 +48,7 @@ private:
     bool                                                     isolate = false, dirty = true;
     float                                                    yaw = -0.52f, pitch = 0.92f, scale = 1, initial_scale = 1;
     App::Vec                                                 center = App::Vec::Zero(), origin = App::Vec::Zero();
+    App::Vec                                                 model_size = App::Vec::Ones();
     float                                                    start_yaw = 0, start_pitch = 0;
     unsigned                                                 shader = 0, vao = 0, vbo = 0;
     unsigned                                                 path_shader = 0, path_vao = 0, path_vbo = 0;
@@ -65,6 +67,7 @@ private:
     std::vector<App::BrushPoint>                             points;
     int                                                      painting = -1;
     double                                                   begin_x = 0, begin_y = 0;
+    bool                                                     dragged      = false;
     int                                                      moving       = -1;
     App::Vec                                                 displacement = App::Vec::Zero();
     void                                                     drag(double dx, double dy);

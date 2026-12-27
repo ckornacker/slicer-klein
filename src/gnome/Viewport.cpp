@@ -146,6 +146,7 @@ Viewport::Viewport(GtkGLArea* widget) : area(widget)
                              v->axis    = -1;
                              v->begin_x = x;
                              v->begin_y = y;
+                             v->dragged = false;
                              if (v->stroke && gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(g)) == 1) {
                                  BrushPoint point;
                                  v->points.clear();
@@ -171,6 +172,8 @@ Viewport::Viewport(GtkGLArea* widget) : area(widget)
                          }),
                          this);
         g_signal_connect(drag, "drag-update", G_CALLBACK(+[](GtkGestureDrag* g, double dx, double dy, Viewport* v) {
+                             // GtkGestureClick can still emit released at the end of a camera drag.
+                             v->dragged |= gtk_drag_check_threshold(GTK_WIDGET(v->area), 0, 0, dx, dy);
                              if (v->painting >= 0 && gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(g)) == 1) {
                                  BrushPoint point;
                                  if (v->stroke && v->points.size() < 512 &&
@@ -185,7 +188,7 @@ Viewport::Viewport(GtkGLArea* widget) : area(widget)
                                      return;
                                  }
                                  v->yaw   = v->start_yaw + dx * 0.008;
-                                 v->pitch = std::clamp(float(v->start_pitch + dy * 0.008), 0.f, 1.55f);
+                                 v->pitch = std::clamp(float(v->start_pitch + dy * 0.008), 0.f, v->model_only ? float(M_PI) : 1.55f);
                              } else {
                                  float           w = gtk_widget_get_width(GTK_WIDGET(v->area));
                                  float           h = gtk_widget_get_height(GTK_WIDGET(v->area));
@@ -222,7 +225,7 @@ Viewport::Viewport(GtkGLArea* widget) : area(widget)
     }
     auto click = gtk_gesture_click_new();
     g_signal_connect(click, "released", G_CALLBACK(+[](GtkGestureClick* gesture, int count, double x, double y, Viewport* v) {
-                         if (v->stroke || v->handle_at(x, y) >= 0)
+                         if (v->dragged || v->stroke || v->handle_at(x, y) >= 0)
                              return;
                          if (count == 2 && !v->picking_surface)
                              v->fit(true);
@@ -284,7 +287,13 @@ void Viewport::show(const Plate& next, Vec next_bed, std::shared_ptr<const Resul
     plate    = next;
     result   = std::move(preview);
     number   = result ? result->layers.size() : 0;
-    if (reset)
+    if (model_only && !plate.parts.empty()) {
+        Bounds box;
+        for (auto& part : plate.parts)
+            box.extend(part.bounds());
+        model_size = box.sizes();
+        center     = box.center();
+    } else if (reset)
         fit();
     queue_view();
 }
@@ -335,17 +344,24 @@ void Viewport::fit(bool model)
         for (auto& p : plate.parts)
             box.extend(p.bounds());
         center = box.center();
-        scale  = std::clamp(bed.x() / std::max(box.sizes().norm(), 1.f), 0.5f, 40.f);
+        if (!model_only)
+            scale = std::clamp(bed.x() / std::max(box.sizes().norm(), 1.f), 0.5f, 40.f);
     }
     queue_view();
 }
 
 Eigen::Matrix4f Viewport::camera() const
 {
-    float           w = std::max(1, gtk_widget_get_width(GTK_WIDGET(area))), h = std::max(1, gtk_widget_get_height(GTK_WIDGET(area)));
-    float           unit = scale * std::min(w / 1.53f, h / 1.17f) / std::max(bed.x(), bed.y());
-    Eigen::Affine3f t    = Eigen::Scaling(2 * unit / w, 2 * unit / h, -1.f / 2000) * Eigen::AngleAxisf(-pitch, Vec::UnitX()) *
-                        Eigen::AngleAxisf(yaw, Vec::UnitZ()) * Eigen::Translation3f(-center);
+    float w = std::max(1, gtk_widget_get_width(GTK_WIDGET(area))), h = std::max(1, gtk_widget_get_height(GTK_WIDGET(area)));
+    auto  rotation = Eigen::AngleAxisf(-pitch, Vec::UnitX()) * Eigen::AngleAxisf(yaw, Vec::UnitZ());
+    float unit;
+    if (model_only) {
+        // Fit the projected box in the current allocation, including short, wide previews.
+        Vec span = rotation.toRotationMatrix().cwiseAbs() * model_size;
+        unit     = .86f * scale * std::min(w / std::max(.01f, span.x()), h / std::max(.01f, span.y()));
+    } else
+        unit = scale * std::min(w / 1.53f, h / 1.17f) / std::max(bed.x(), bed.y());
+    Eigen::Affine3f t      = Eigen::Scaling(2 * unit / w, 2 * unit / h, -1.f / 2000) * rotation * Eigen::Translation3f(-center);
     Eigen::Matrix4f matrix = t.matrix();
     if (perspective)
         matrix.row(3) += matrix.row(2) * (2000.f * unit / std::max(w, h) * 0.7f);
@@ -409,7 +425,8 @@ int Viewport::pick(double x, double y, int* face, Vec* point) const
             continue;
         // Intersect in mesh coordinates to avoid selecting empty space inside a bounding box.
         auto& part      = plate.parts[i];
-        auto  transform = part.transform().inverse();
+        auto  world     = part.transform();
+        auto  transform = world.inverse();
         Vec   ray = transform.linear() * dir, origin = transform * start;
         auto& mesh = *part.mesh;
         for (size_t j = 0; j < mesh.size(); j += 3) {
@@ -431,8 +448,10 @@ int Viewport::pick(double x, double y, int* face, Vec* point) const
                 hit     = i;
                 if (face)
                     *face = int(j / 3);
+                // Interpolate on the triangle. Reconstructing from the distant ray
+                // origin amplifies depth error on long, thin faces.
                 if (point)
-                    *point = start + dir * depth;
+                    *point = world * (mesh[j] + a * u + b * v);
             }
         }
     }
@@ -701,9 +720,11 @@ void Viewport::render()
     auto matrix = camera();
     glUniformMatrix4fv(glGetUniformLocation(shader, "camera"), 1, GL_FALSE, matrix.data());
     glUniform1i(glGetUniformLocation(shader, "lit"), GL_FALSE);
-    if (pitch <= M_PI_2)
-        glDrawArrays(GL_TRIANGLES, 0, bed_vertices);
-    glDrawArrays(GL_LINES, bed_vertices, grid_vertices);
+    if (!model_only) {
+        if (pitch <= M_PI_2)
+            glDrawArrays(GL_TRIANGLES, 0, bed_vertices);
+        glDrawArrays(GL_LINES, bed_vertices, grid_vertices);
+    }
     if (!result)
         draw_models();
     else if (number)

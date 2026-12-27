@@ -264,14 +264,15 @@ void Window::bind_preview()
             refresh();
         });
     });
-    action("trace", nullptr, [this] {
-        bool open = !gtk_widget_get_visible(widget("trace-bar"));
+    auto trace = [this](bool open) {
         gtk_widget_set_visible(widget("trace-bar"), open);
         view.move_limit = 0;
         trace_layer     = 0;
-        update_layer();
+        refresh();
         gtk_widget_grab_focus(widget(open ? "moves" : "layers"));
-    });
+    };
+    action("trace", nullptr, [trace] { trace(true); });
+    action("close-trace", nullptr, [trace] { trace(false); });
     fired(get("moves"), "value-changed", [this] {
         if (!syncing && trace_layer)
             update_layer();

@@ -1,4 +1,5 @@
 #include "gnome/Window.hpp"
+#include "application/Design.hpp"
 #include <iostream>
 #include <fstream>
 #include <stdexcept>
@@ -30,16 +31,8 @@ void wait(Window& w)
     pump(350);
 }
 
-void capture(Window& w, const std::string& name, int settle_ms = 400)
+GdkTexture* snapshot_widget(GtkWidget* widget, const std::string& name)
 {
-    pump(settle_ms);
-    auto area  = GTK_GL_AREA(w.get("canvas"));
-    auto error = gtk_gl_area_get_error(area);
-    require(!error, error ? error->message : "OpenGL failed");
-    auto dir = g_getenv("SLICER_SCREENSHOTS");
-    if (!dir)
-        return;
-    auto widget                       = GTK_WIDGET(w.window());
     g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(widget);
     // A dialog transition can temporarily unmap the window's previous render node.
     g_autoptr(GskRenderNode) node = nullptr;
@@ -52,9 +45,23 @@ void capture(Window& w, const std::string& name, int settle_ms = 400)
             pump(100);
         }
     }
-    require(node, "Missing render node for " + name);
-    auto renderer                 = gtk_native_get_renderer(GTK_NATIVE(widget));
-    g_autoptr(GdkTexture) texture = gsk_renderer_render_texture(renderer, node, nullptr);
+    require(node, "Missing render node for " + name + " (" + G_OBJECT_TYPE_NAME(widget) + ", " +
+                      std::to_string(gtk_widget_get_width(widget)) + " × " + std::to_string(gtk_widget_get_height(widget)) +
+                      (gtk_widget_get_mapped(widget) ? ", mapped)" : ", unmapped)"));
+    auto renderer = gtk_native_get_renderer(gtk_widget_get_native(widget));
+    return gsk_renderer_render_texture(renderer, node, nullptr);
+}
+
+void capture(Window& w, const std::string& name, int settle_ms = 400, GtkWidget* target = nullptr)
+{
+    pump(settle_ms);
+    auto area  = GTK_GL_AREA(w.get("canvas"));
+    auto error = gtk_gl_area_get_error(area);
+    require(!error, error ? error->message : "OpenGL failed");
+    auto dir = g_getenv("SLICER_SCREENSHOTS");
+    if (!dir)
+        return;
+    g_autoptr(GdkTexture) texture = snapshot_widget(target ? target : GTK_WIDGET(w.window()), name);
     auto path                     = App::fs::path(dir) / (name + ".png");
     require(gdk_texture_save_to_png(texture, path.c_str()), "Cannot write screenshot");
     std::cout << path << std::endl;
@@ -99,6 +106,241 @@ GtkWidget* icon_button(GtkWidget* root, const char* icon)
         if (auto match = icon_button(child, icon))
             return match;
     return nullptr;
+}
+
+void check_menus(Window& w)
+{
+    std::map<std::string, std::string>            owner;
+    std::function<void(GMenuModel*, const char*)> walk = [&](GMenuModel* menu, const char* name) {
+        for (int i = 0; i < g_menu_model_get_n_items(menu); ++i) {
+            g_autofree char* action = nullptr;
+            if (g_menu_model_get_item_attribute(menu, i, G_MENU_ATTRIBUTE_ACTION, "s", &action)) {
+                require(owner.emplace(action, name).second, std::string("Duplicate menu action: ") + action);
+                if (g_str_equal(action, "win.parts") || g_str_equal(action, "win.separate")) {
+                    g_autofree char* hidden = nullptr;
+                    g_menu_model_get_item_attribute(menu, i, "hidden-when", "s", &hidden);
+                    require(g_strcmp0(hidden, "action-disabled") != 0, std::string("Hidden assembly command: ") + action);
+                }
+            }
+            for (auto link : {G_MENU_LINK_SECTION, G_MENU_LINK_SUBMENU}) {
+                g_autoptr(GMenuModel) child = g_menu_model_get_item_link(menu, i, link);
+                if (child)
+                    walk(child, name);
+            }
+        }
+    };
+    for (auto id : {"menu", "design-menu", "model-menu", "plate-menu", "camera-menu", "preview-menu"})
+        walk(G_MENU_MODEL(w.get(id)), id);
+    for (auto action : {"shape", "lettering", "emboss", "hole", "plane-cut", "combine", "assemble", "parts", "separate", "measure"})
+        require(owner.at(std::string("win.") + action) == "design-menu", std::string("Missing Design action: ") + action);
+    for (auto action : {"win.open", "win.sample", "win.add-plate", "win.print", "win.export", "win.organize", "win.arrange", "win.advanced"})
+        require(!owner.count(action), std::string("Menu duplicates a button: ") + action);
+    auto create                 = gtk_menu_button_get_menu_model(GTK_MENU_BUTTON(w.widget("create-model")));
+    g_autoptr(GMenuModel) first = g_menu_model_get_item_link(G_MENU_MODEL(w.get("design-menu")), 0, G_MENU_LINK_SECTION);
+    require(create && create == first && g_menu_model_get_n_items(create) == 2, "Empty state must reuse Design's creation section");
+}
+
+void click_surface(GtkWidget* area, double x, double y)
+{
+    g_autoptr(GListModel) controllers = gtk_widget_observe_controllers(area);
+    for (unsigned i = 0; i < g_list_model_get_n_items(controllers); ++i) {
+        g_autoptr(GObject) controller = G_OBJECT(g_list_model_get_item(controllers, i));
+        if (GTK_IS_GESTURE_CLICK(controller)) {
+            g_signal_emit_by_name(controller, "released", 1, x, y);
+            pump(200);
+            return;
+        }
+    }
+    throw std::runtime_error("Missing surface click controller");
+}
+
+void inspect_menu(Window& w, GtkMenuButton* button, const char* name)
+{
+    auto menu = gtk_menu_button_get_popover(button);
+    // Headless Weston has no pointer serial for the implicit popup grab.
+    gtk_popover_set_autohide(menu, false);
+    gtk_menu_button_popup(button);
+    pump(350);
+    require(gtk_widget_get_mapped(GTK_WIDGET(menu)), std::string("Menu not mapped: ") + name);
+    capture(w, name, 0, GTK_WIDGET(menu));
+    gtk_menu_button_popdown(button);
+    pump(350);
+    gtk_popover_set_autohide(menu, true);
+}
+
+void exercise_design(Window& w)
+{
+    auto map     = G_ACTION_GROUP(w.window());
+    auto visible = [&] { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window())); };
+    auto act     = [&](const char* key) {
+        require(g_action_group_get_action_enabled(map, key), std::string("Disabled: ") + key);
+        g_action_group_activate_action(map, key, nullptr);
+        pump(150);
+    };
+    auto field = [&](const char* name) {
+        auto widget = row(GTK_WIDGET(visible()), name);
+        require(widget, std::string("Missing field ") + name);
+        return widget;
+    };
+    auto choose = [&](const char* key, unsigned i) {
+        auto widget = field(key);
+        require(ADW_IS_COMBO_ROW(widget) && !GTK_IS_EDITABLE(widget), "Editable design choice");
+        adw_combo_row_set_selected(ADW_COMBO_ROW(widget), i);
+    };
+    auto number = [&](const char* key, double n) { adw_spin_row_set_value(ADW_SPIN_ROW(field(key)), n); };
+    auto ready  = [&] {
+        auto dialog = visible();
+        require(dialog && !ADW_IS_ALERT_DIALOG(dialog), "Expected a design dialog");
+        auto apply = adw_dialog_get_default_widget(dialog);
+        require(apply, "Missing Apply");
+        for (int i = 0; i < 120 && !gtk_widget_get_sensitive(apply); ++i)
+            pump(50);
+        auto area = descendant(GTK_WIDGET(dialog), GTK_TYPE_GL_AREA);
+        require(area && gtk_widget_get_mapped(area) && gtk_widget_get_height(area) > 70 && !gtk_gl_area_get_error(GTK_GL_AREA(area)),
+                 "Missing 3D design preview");
+        if (!gtk_widget_get_sensitive(apply))
+            capture(w, "cad-error");
+        require(gtk_widget_get_sensitive(apply), "Design draft never became ready");
+        return apply;
+    };
+    auto apply = [&] {
+        require(gtk_widget_activate(ready()), "Could not activate Apply");
+        pump(550);
+        wait(w);
+        require(!visible(), "Unexpected dialog after Apply");
+    };
+    check_menus(w);
+    require(!g_action_group_get_action_enabled(map, "hole"), "Hole requires a base");
+    require(!gtk_widget_get_mapped(w.widget("open")) && gtk_widget_get_mapped(w.widget("start")), "Duplicate Open on empty plate");
+    capture(w, "cad-empty");
+    inspect_menu(w, GTK_MENU_BUTTON(w.widget("create-model")), "cad-create-menu");
+    act("shape");
+    pump(550);
+    choose("Shape", unsigned(App::Structure::Sphere));
+    ready();
+    capture(w, "cad-base-warning");
+    choose("Shape", unsigned(App::Structure::Tag));
+    auto width = field("Width (mm)");
+    ready();
+    gtk_editable_set_text(GTK_EDITABLE(width), "0");
+    pump(300);
+    require(!gtk_widget_get_sensitive(adw_dialog_get_default_widget(visible())), "Typed dimensions left a stale draft");
+    gtk_editable_set_text(GTK_EDITABLE(width), "60");
+    ready();
+    capture(w, "cad-tag");
+    require(w.project().plate().parts.empty(), "Preview edited empty plate");
+    apply();
+    auto& plate = w.project().plate();
+    require(plate.parts.size() == 1 && plate.parts.front().bounds().sizes().isApprox(App::Vec(60, 18, 3)), "Key tag dimensions failed");
+    auto original = plate.parts.front().mesh;
+    auto menu     = GTK_MENU_BUTTON(w.widget("design"));
+    require(gtk_widget_get_mapped(GTK_WIDGET(menu)), "Design menu hidden");
+    require(gtk_widget_get_mapped(w.widget("open")) && !gtk_widget_get_mapped(w.widget("start")), "Missing header Open");
+    inspect_menu(w, menu, "cad-menu");
+    for (auto key : {"parts", "separate"})
+        require(!g_action_group_get_action_enabled(map, key), "A single solid enabled assembly commands");
+    act("lettering");
+    ready();
+    require(!row(GTK_WIDGET(visible()), "Operation") && !row(GTK_WIDGET(visible()), "Face"), "Standalone text offers surface edits");
+    adw_dialog_close(visible());
+    pump(450);
+    act("emboss");
+    gtk_editable_set_text(GTK_EDITABLE(field("Text")), "Kobra 4");
+    number("Horizontal offset (mm)", 5);
+    number("Letter height (mm)", 7);
+    ready();
+    capture(w, "cad-emboss");
+    apply();
+    require(w.project().plate().parts.at(0).bounds().sizes().z() == 4, "Emboss height failed");
+    require(w.project().plate().parts.front().volumes.empty() && w.project().plate().parts.front().slot == 1, "Saved preview colors");
+    act("slice");
+    wait(w);
+    require(w.preview() && w.preview()->layers.back().z == 4, "Embossed model did not slice");
+    capture(w, "cad-sliced");
+    adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 0);
+    act("undo");
+    require(w.project().plate().parts.at(0).mesh == original, "Emboss was not a single undo");
+    act("emboss");
+    choose("Operation", 1);
+    gtk_editable_set_text(GTK_EDITABLE(field("Text")), "PLA");
+    number("Horizontal offset (mm)", 5);
+    ready();
+    capture(w, "cad-engrave");
+    apply();
+    require(App::analyze(w.project().plate().parts.front()).volume < App::analyze(App::Part("original", original)).volume,
+            "Engraving did not remove material");
+    act("undo");
+    act("hole");
+    number("Horizontal offset (mm)", 500);
+    pump(600);
+    require(!gtk_widget_get_sensitive(adw_dialog_get_default_widget(visible())), "An invalid draft can be applied");
+    capture(w, "cad-miss");
+    auto pick = button_named(GTK_WIDGET(visible()), "Pick Face");
+    require(pick && gtk_widget_activate(pick), "Cannot pick a face");
+    pump(650);
+    choose("Operation", 1);
+    pump(350);
+    require(!gtk_widget_get_sensitive(adw_dialog_get_default_widget(visible())), "Changing operation silently chose a face");
+    choose("Operation", 0);
+    pump(350);
+    auto area = descendant(GTK_WIDGET(visible()), GTK_TYPE_GL_AREA);
+    click_surface(area, gtk_widget_get_width(area) * .5, gtk_widget_get_height(area) * .5);
+    ready();
+    capture(w, "cad-hole");
+    apply();
+    require(App::analyze(w.project().plate().parts.front()).volume < App::analyze(App::Part("original", original)).volume - 50,
+            "Hole did not go through");
+    act("undo");
+    act("shape");
+    choose("Shape", unsigned(App::Structure::Tube));
+    choose("Operation", 1);
+    number("Diameter (mm)", 9);
+    number("Height (mm)", 6);
+    ready();
+    capture(w, "cad-tube");
+    apply();
+    require(w.project().plate().parts.size() == 1 && w.project().plate().parts.front().bounds().sizes().z() == 9, "Tube not joined");
+    act("undo");
+    act("plane-cut");
+    choose("Direction", 0);
+    choose("Method", 1);
+    number("Number of pieces", 3);
+    ready();
+    capture(w, "cad-slices");
+    apply();
+    require(w.project().plate().parts.size() == 3 && w.project().plate().issue(App::Vec(260, 260, 260)).empty(), "Sections do not fit");
+    act("undo");
+    act("duplicate");
+    act("select-all");
+    act("combine");
+    ready();
+    number("Z (mm)", 2);
+    pump(500);
+    require(!gtk_widget_get_sensitive(adw_dialog_get_default_widget(visible())), "Disconnected join accepted");
+    number("Z (mm)", 0);
+    ready();
+    capture(w, "cad-combine");
+    apply();
+    require(w.project().plate().parts.size() == 1 && w.project().plate().parts.front().bounds().sizes().z() == 6, "Stacked union missing");
+    act("undo");
+    act("undo");
+    act("slice");
+    wait(w);
+    require(w.preview() && w.preview()->layers.size() == 15, "Tag did not slice");
+    adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 0);
+    auto preview  = w.preview();
+    act("emboss");
+    gtk_editable_set_text(GTK_EDITABLE(field("Text")), "Cancelled");
+    adw_dialog_close(visible());
+    pump(650);
+    require(w.preview() == preview && w.project().plate().parts.front().mesh == original, "Cancel invalidated the slice");
+    act("hole");
+    apply();
+    require(!w.preview(), "Design edit left stale G-code");
+    act("lock");
+    for (auto key : {"shape", "lettering", "emboss", "hole", "plane-cut", "combine"})
+        require(!g_action_group_get_action_enabled(map, key), "Design allowed a locked plate edit");
+    std::cout << "CAD checks passed" << std::endl;
 }
 
 void exercise(Window& w)
@@ -565,6 +807,7 @@ void exercise(Window& w)
     act("select-all");
     form("assemble", "assemble", true);
     require(w.project().plate().parts.at(0).volumes.size() == 2, "Assembly lost a part");
+    inspect_menu(w, GTK_MENU_BUTTON(w.widget("design")), "assembly-menu");
     form("parts", "parts", true);
     auto original_triangles = w.project().plate().parts.front().mesh->size();
     form("refine", nullptr, true);
@@ -647,7 +890,8 @@ void exercise(Window& w)
     gtk_range_set_value(GTK_RANGE(w.get("moves")), 2);
     require(*gtk_label_get_text(GTK_LABEL(w.get("move-code"))), "Trace command missing");
     capture(w, "trace");
-    act("trace");
+    require(!g_action_group_get_action_enabled(map, "trace"), "Trace menu command still available while tracing");
+    activate_at(w.widget("close-trace"), .5, "Close Trace is not clickable");
     require(!gtk_widget_get_visible(w.widget("trace-bar")), "Cannot close trace");
     form("statistics", "statistics", false);
     form("layer-action", "actions", true);
@@ -767,7 +1011,9 @@ int main()
                     "Missing German builder translation");
             g_action_group_activate_action(G_ACTION_GROUP(w.window()), "sample", nullptr);
             capture(w, "de");
-        } else
+        } else if (g_getenv("SLICER_TEST_DESIGN"))
+            exercise_design(w);
+        else
             exercise(w);
         gtk_window_destroy(w.window());
         App::fs::remove_all(config);
