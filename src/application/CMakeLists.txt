@@ -39,7 +39,7 @@ install(TARGETS anycubic-step RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 add_library(slicer_application
     Workspace.cpp Workspace.hpp
-    Geometry.cpp Geometry.hpp Import.cpp
+    Geometry.cpp Geometry.hpp Solids.hpp Design.cpp Design.hpp Import.cpp
     ProjectFile.cpp
     Profiles.cpp Profiles.hpp
     Slicing.cpp Slicing.hpp

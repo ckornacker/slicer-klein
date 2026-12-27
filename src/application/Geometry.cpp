@@ -1,9 +1,11 @@
 #include "Geometry.hpp"
-#include <manifold/manifold.h>
+#include "Solids.hpp"
 #include <pango/pangocairo.h>
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <glib/gi18n.h>
+#include <set>
 #include <stdexcept>
 #define NANOSVG_IMPLEMENTATION
 #include <nanosvg/nanosvg.h>
@@ -14,10 +16,15 @@ using Solid = manifold::Manifold;
 using Point = std::array<float, 3>;
 Point point(Vec v) { return {v.x(), v.y(), v.z()}; }
 
-Solid solid(const Part& part)
+} // namespace
+using detail::solid;
+using detail::model;
+using detail::inherit;
+
+Solid detail::solid(const Part& part)
 {
     if (!part.volumes.empty())
-        throw std::runtime_error("Separate the assembly before editing its individual solids.");
+        throw std::runtime_error(_("Separate the assembly before editing its individual solids."));
     auto                      t = part.transform();
     manifold::MeshGL          m;
     std::map<Point, unsigned> index;
@@ -31,18 +38,18 @@ Solid solid(const Part& part)
     }
     Solid obj(m);
     if (obj.Status() != Solid::Error::NoError)
-        throw std::runtime_error("This operation needs a closed mesh. Check for open edges in Model Details.");
+        throw std::runtime_error(_("This operation needs a closed mesh. Check for open edges in Model Details."));
     return obj;
 }
 
-Part from_mesh(std::string name, std::shared_ptr<Mesh> mesh, unsigned slot = 1)
+static Part from_mesh(std::string name, std::shared_ptr<Mesh> mesh, unsigned slot = 1)
 {
     if (mesh->empty() || mesh->size() > 15000000)
-        throw std::runtime_error("The result is empty or too large.");
+        throw std::runtime_error(_("The result is empty or too large."));
     Bounds b;
     for (auto& v : *mesh) {
         if (!v.allFinite() || v.cwiseAbs().maxCoeff() > 1e7)
-            throw std::runtime_error("Invalid geometry.");
+            throw std::runtime_error(_("Invalid geometry."));
         b.extend(v);
     }
     Part out{name, mesh};
@@ -51,11 +58,15 @@ Part from_mesh(std::string name, std::shared_ptr<Mesh> mesh, unsigned slot = 1)
     return out;
 }
 
-Part model(const Solid& s, std::string name, unsigned slot = 1)
+Part detail::model(const Solid& s, std::string name, unsigned slot)
 {
     if (s.Status() != Solid::Error::NoError || s.IsEmpty())
-        throw std::runtime_error("No solid remains. Check the dimensions and overlap.");
-    auto data = s.GetMeshGL();
+        throw std::runtime_error(_("No solid remains. Check the dimensions and overlap."));
+    return model(s.GetMeshGL(), std::move(name), slot);
+}
+
+Part detail::model(const manifold::MeshGL& data, std::string name, unsigned slot)
+{
     auto mesh = std::make_shared<Mesh>();
     mesh->reserve(data.triVerts.size());
     for (auto id : data.triVerts)
@@ -63,6 +74,7 @@ Part model(const Solid& s, std::string name, unsigned slot = 1)
     return from_mesh(name, mesh, slot);
 }
 
+namespace {
 Part extrude(manifold::Polygons contours, float depth, const std::string& name)
 {
     // Put the outermost contour first in counterclockwise winding. Holes retain the opposite order.
@@ -77,7 +89,7 @@ Part extrude(manifold::Polygons contours, float depth, const std::string& name)
             largest = area;
     }
     if (!largest)
-        throw std::runtime_error("No closed outlines to extrude.");
+        throw std::runtime_error(_("No closed outlines to extrude."));
     if (largest < 0)
         for (auto& path : contours)
             std::reverse(path.begin(), path.end());
@@ -87,25 +99,32 @@ Part extrude(manifold::Polygons contours, float depth, const std::string& name)
 Part primitive(Shape shape, float width, float height)
 {
     if (!(width > 0 && height > 0))
-        throw std::invalid_argument("Enter positive dimensions.");
+        throw std::invalid_argument(_("Enter positive dimensions."));
     switch (shape) {
-    case Shape::Box: return model(Solid::Cube({width, width, height}), "Box");
-    case Shape::Cylinder: return model(Solid::Cylinder(height, width / 2, -1, 96), "Cylinder");
-    case Shape::Sphere: return model(Solid::Sphere(width / 2, 64), "Sphere");
-    case Shape::Cone: return model(Solid::Cylinder(height, width / 2, 0, 96), "Cone");
+    case Shape::Box: return model(Solid::Cube({width, width, height}), _("Box"));
+    case Shape::Cylinder: return model(Solid::Cylinder(height, width / 2, -1, 96), _("Cylinder"));
+    case Shape::Sphere: return model(Solid::Sphere(width / 2, 64), _("Sphere"));
+    case Shape::Cone: return model(Solid::Cylinder(height, width / 2, 0, 96), _("Cone"));
     }
-    throw std::invalid_argument("Unknown shape.");
+    throw std::invalid_argument(_("Unknown shape."));
 }
 
-Part lettering(const std::string& text, float height, float depth)
+Part lettering(const std::string& text, float height, float depth, LetterStyle style)
 {
-    if (text.empty() || text.size() > 256)
-        throw std::invalid_argument("Enter a short line of text.");
-    auto surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
-    auto cr      = cairo_create(surface);
+    if (text.empty() || text.size() > 256 || text.find_first_of("\r\n") != std::string::npos ||
+        !g_utf8_validate(text.data(), text.size(), nullptr))
+        throw std::invalid_argument(_("Enter a short line of text."));
+    if (!(height > 0 && height <= 1000 && depth > 0 && depth <= 1000))
+        throw std::invalid_argument(_("Enter positive dimensions."));
+    const char* family  = style == LetterStyle::Serif   ? "Serif Bold" :
+                          style == LetterStyle::Mono    ? "Monospace Bold" :
+                          style == LetterStyle::Regular ? "Sans" :
+                                                          "Sans Bold";
+    auto        surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
+    auto        cr      = cairo_create(surface);
     cairo_surface_destroy(surface);
     auto layout = pango_cairo_create_layout(cr);
-    auto font   = pango_font_description_from_string("Sans Bold");
+    auto font   = pango_font_description_from_string(family);
     pango_font_description_set_absolute_size(font, 100 * PANGO_SCALE);
     pango_layout_set_font_description(layout, font);
     pango_font_description_free(font);
@@ -157,8 +176,7 @@ Part svg_model(const fs::path& file, float depth)
     return extrude(std::move(loops), depth, file.filename().string());
 }
 
-namespace {
-Part inherit(Part out, const Part& original)
+Part detail::inherit(Part out, const Part& original)
 {
     out.printable = original.printable;
     out.overrides = original.overrides;
@@ -166,7 +184,7 @@ Part inherit(Part out, const Part& original)
     out.curve     = original.curve;
     return out;
 }
-} // namespace
+
 void paint_surface(Part& p, const std::vector<BrushPoint>& points, unsigned mode, unsigned mark, float radius)
 {
     auto  t     = p.transform();
@@ -405,12 +423,12 @@ Part merged_mesh(const std::vector<Part>& parts)
     auto mesh = std::make_shared<Mesh>();
     for (auto& part : parts) {
         if (mesh->size() + part.mesh->size() > 15000000)
-            throw std::runtime_error("Combined mesh is too large.");
+            throw std::runtime_error(_("Combined mesh is too large."));
         auto t = part.transform();
         for (auto& v : *part.mesh)
             mesh->push_back(t * v);
     }
-    auto part = inherit(from_mesh("Combined", mesh, parts.at(0).slot), parts.at(0));
+    auto part = inherit(from_mesh(_("Combined"), mesh, parts.at(0).slot), parts.at(0));
     return part;
 }
 Part combine(const std::vector<Part>& parts, Boolean op)
@@ -418,29 +436,37 @@ Part combine(const std::vector<Part>& parts, Boolean op)
     Solid out = solid(parts.at(0));
     for (size_t i = 1; i < parts.size(); i++) {
         auto other = solid(parts[i]);
-        out        = op == Boolean::Union ? out + other : op == Boolean::Subtract ? out - other : out ^ other;
+        if (op == Boolean::Subtract && (out ^ other).Volume() <= 1.e-7)
+            throw std::runtime_error(_("A cutter misses the base. Center it or change the offsets."));
+        out = op == Boolean::Union ? out + other : op == Boolean::Subtract ? out - other : out ^ other;
+    }
+    if (op == Boolean::Union) {
+        auto shells = out.Decompose();
+        if (std::count_if(shells.begin(), shells.end(), [](const Solid& s) { return s.Volume() > 0; }) > 1)
+            throw std::runtime_error(_("The solids do not join. Move them together or choose Group as one mesh."));
     }
     return inherit(model(out, parts.front().name, parts.front().slot), parts.front());
 }
 std::vector<Part> cut(const Part& part, int axis, float offset, float pin)
 {
     auto b = part.bounds();
-    if (axis < 0 || axis > 2 || offset <= 0 || offset >= b.sizes()[axis])
-        throw std::runtime_error("The cut must pass through the model.");
+    if (axis < 0 || axis > 2 || !(offset > 0 && offset < b.sizes()[axis]) || !std::isfinite(pin) || pin < 0)
+        throw std::runtime_error(_("The cut must pass through the model."));
     manifold::vec3 direction(0.0);
     direction[axis]     = 1;
     auto [above, below] = solid(part).SplitByPlane(direction, b.min()[axis] + offset);
     if (pin > 0) {
         if (axis != 2)
-            throw std::runtime_error("Use a horizontal cut to add a connector.");
-        auto c      = b.center();
-        auto peg    = [&](float radius) { return Solid::Cylinder(pin + 0.4f, radius, -1, 48).Translate({c.x(), c.y(), offset - .2f}); };
-        auto male   = peg(pin / 2);
-        auto socket = peg(pin / 2 + .15f);
-        if ((male ^ below).Volume() < .01 || (socket - above).Volume() > socket.Volume() * .25)
-            throw std::runtime_error("The centre of the cut needs more solid material for this pin.");
-        below = below + male;
-        above = above - socket;
+            throw std::runtime_error(_("Use a horizontal cut to add a connector."));
+        auto c        = b.center();
+        auto cylinder = [&](double radius, double start, double end) {
+            return Solid::Cylinder(end - start, radius, -1, 48).Translate({c.x(), c.y(), b.min().z() + offset + start});
+        };
+        // Check the entire joint, including a 0.4 mm wall around the blind socket.
+        if ((cylinder(pin / 2, -.2, 0) - below).Volume() > 1.e-6 || (cylinder(pin / 2 + .55, 0, pin + .8) - above).Volume() > 1.e-6)
+            throw std::runtime_error(_("The center of the cut needs more solid material for this pin."));
+        below = below + cylinder(pin / 2, -.2, pin + .2);
+        above = above - cylinder(pin / 2 + .15, -.2, pin + .4);
     }
     return {inherit(model(below, part.name + " A", part.slot), part), inherit(model(above, part.name + " B", part.slot), part)};
 }

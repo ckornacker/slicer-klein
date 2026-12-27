@@ -1,4 +1,4 @@
-add_executable(gnome_tests WorkspaceTests.cpp)
+add_executable(gnome_tests WorkspaceTests.cpp DesignTests.cpp)
 target_link_libraries(gnome_tests PRIVATE slicer_application)
 add_custom_command(TARGET gnome_tests POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
     $<TARGET_FILE:anycubic-step> $<TARGET_FILE_DIR:gnome_tests> VERBATIM)

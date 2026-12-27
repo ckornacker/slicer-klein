@@ -2,9 +2,10 @@
 #include "Workspace.hpp"
 namespace Slic3r::App {
 enum class Shape { Box, Cylinder, Sphere, Cone };
+enum class LetterStyle { Bold, Regular, Serif, Mono };
 enum class Boolean { Union, Subtract, Intersect };
 Part              primitive(Shape shape, float width, float height);
-Part              lettering(const std::string& text, float height, float depth);
+Part              lettering(const std::string& text, float height, float depth, LetterStyle style = LetterStyle::Bold);
 Part              svg_model(const fs::path& file, float depth = 2);
 Part              combine(const std::vector<Part>& parts, Boolean op);
 void              paint_surface(Part& p, const std::vector<BrushPoint>& points, unsigned mode, unsigned mark, float radius);
