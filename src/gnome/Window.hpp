@@ -62,7 +62,14 @@ private:
     void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
     void        bind_files();
     void        remember(const App::fs::path& path);
-    std::string filename_pattern;
+    std::string printer_addresses, filename_pattern;
+    void        bind_printers();
+    void        printer_setup(bool printing);
+    void        check_printers(bool printing, bool discover);
+    void        show_printer(const std::string& data);
+    void        review_print(const std::string& data);
+    void        printer_command(const std::string& command, std::shared_ptr<App::Result> output = {});
+    void        print_history();
     void        bind_profiles();
     void        bind_preview();
     std::function<void(int, std::string)>          progress(std::string prefix = {});

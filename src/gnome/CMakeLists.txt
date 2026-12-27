@@ -6,7 +6,7 @@ add_custom_command(OUTPUT "${ASSETS}"
     COMMAND "${GLIB_COMPILE_RESOURCES}" --generate-source --target=${ASSETS} resources.xml
     DEPENDS resources.xml Window.ui ../../resources/images/AnycubicSlicer.png
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
-add_library(gnome_ui OBJECT Window.cpp Window.hpp Forms.hpp Editor.cpp Files.cpp Presets.cpp Preview.cpp Guides.cpp Viewport.cpp Viewport.hpp Settings.cpp Viewer.cpp "${ASSETS}")
+add_library(gnome_ui OBJECT Window.cpp Window.hpp Forms.hpp Printers.cpp LanClient.hpp LanClient.cpp Editor.cpp Files.cpp Presets.cpp Preview.cpp Guides.cpp Viewport.cpp Viewport.hpp Settings.cpp Viewer.cpp "${ASSETS}")
 target_link_libraries(gnome_ui PUBLIC slicer_application PkgConfig::GNOME)
 target_include_directories(gnome_ui SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/deps_src)
 target_compile_options(gnome_ui PRIVATE -Wall -Wextra)
@@ -20,5 +20,9 @@ install(FILES io.github.anycubic.Slicer.desktop DESTINATION ${CMAKE_INSTALL_DATA
 install(FILES ${PROJECT_SOURCE_DIR}/resources/images/AnycubicSlicer.png
     DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps RENAME io.github.anycubic.Slicer.png)
 
+find_program(GNOME_LAN_PYTHON NAMES python3)
+if(GNOME_LAN_PYTHON)
+    target_compile_definitions(gnome_ui PRIVATE GNOME_LAN_PYTHON="${GNOME_LAN_PYTHON}")
+endif()
 configure_file(../application/lan.py anycubic-lan.py COPYONLY)
 install(FILES ../application/lan.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME anycubic-lan.py)

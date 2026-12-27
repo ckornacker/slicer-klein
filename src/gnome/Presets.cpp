@@ -136,6 +136,8 @@ void Window::bind_profiles()
                  _("Drag to move. Ctrl-click to select more models. Find editing tools beside the rotation button."));
         f.detail(_("3. Check every layer"),
                  _("Choose Preview to slice. Inspect the first layer, support and filament changes before exporting."));
+        f.detail(_("4. Print the plate"),
+                 _("For Kobra 4, choose Print in Preview (Ctrl+P) and review the loaded spools. Use Export G-code (Ctrl+E) for USB."));
         f.group(_("Local installation"));
         std::string version, stamp;
         std::ifstream(profiles->resources() / "build-version.txt") >> version;

@@ -19,6 +19,8 @@ if(GNOME_LAN_PYTHON)
     add_test(NAME gnome-lan-print COMMAND "${GNOME_LAN_PYTHON}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/LanPrintTests.py")
     set_tests_properties(gnome-lan gnome-lan-print PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 35)
 endif()
+# UI tests cannot access real printers, even if a test activates Start Print.
+configure_file(MockPrinter.py anycubic-lan.py COPYONLY)
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_custom_command(OUTPUT shapes.zip saved.3mf

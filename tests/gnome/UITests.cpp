@@ -80,6 +80,27 @@ GtkWidget* descendant(GtkWidget* root, GType type)
     return nullptr;
 }
 
+std::string content_of(GtkWidget* row) { return gtk_editable_get_text(GTK_EDITABLE(row)); }
+GtkWidget*  button_named(GtkWidget* root, const char* label)
+{
+    if (GTK_IS_BUTTON(root) && g_strcmp0(gtk_button_get_label(GTK_BUTTON(root)), label) == 0)
+        return root;
+    for (GtkWidget* child = gtk_widget_get_first_child(root); child; child = gtk_widget_get_next_sibling(child))
+        if (auto match = button_named(child, label))
+            return match;
+    return nullptr;
+}
+
+GtkWidget* icon_button(GtkWidget* root, const char* icon)
+{
+    if (GTK_IS_BUTTON(root) && g_strcmp0(gtk_button_get_icon_name(GTK_BUTTON(root)), icon) == 0)
+        return root;
+    for (GtkWidget* child = gtk_widget_get_first_child(root); child; child = gtk_widget_get_next_sibling(child))
+        if (auto match = icon_button(child, icon))
+            return match;
+    return nullptr;
+}
+
 void exercise(Window& w)
 {
     auto map = G_ACTION_GROUP(w.window());
@@ -132,6 +153,7 @@ void exercise(Window& w)
     require(gtk_widget_child_focus(w.widget("setup"), GTK_DIR_TAB_FORWARD), "Cannot navigate setup with Tab");
     require(!g_action_group_get_action_enabled(map, "slice"), "Empty plate enabled slicing");
     require(!adw_toggle_get_enabled(preview), "Empty plate enabled Preview");
+    require(!g_action_group_get_action_enabled(map, "print"), "Empty plate enabled LAN print");
     for (auto key : {"Printer model", "Nozzle", "Filament", "Print profile"}) {
         auto choice = row(w.widget("setup"), key);
         require(choice && ADW_IS_COMBO_ROW(choice) && !GTK_IS_EDITABLE(choice), key);
@@ -276,7 +298,128 @@ void exercise(Window& w)
     std::ifstream input(output, std::ios::binary);
     std::string   contents((std::istreambuf_iterator<char>(input)), {});
     require(contents == w.preview()->gcode && contents.find("wall_loops = 3") != std::string::npos, "Wrong G-code export");
-    auto original = w.preview();
+    auto original     = w.preview();
+    auto visible      = [&] { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window())); };
+    auto current_form = [&](const char* title) {
+        pump(440);
+        auto dialog = visible();
+        if (dialog && ADW_IS_ALERT_DIALOG(dialog))
+            throw std::runtime_error(adw_alert_dialog_get_body(ADW_ALERT_DIALOG(dialog)));
+        require(dialog && !g_strcmp0(adw_dialog_get_title(dialog), title), std::string("Expected dialog ") + title);
+        return GTK_WIDGET(dialog);
+    };
+    auto sent            = App::fs::path(g_get_user_config_dir()) / "sent.gcode";
+    auto connect_printer = [&] {
+        activate_at(w.widget("print"), 0.5, "Print action inaccessible");
+        auto setup = current_form("Send to Printer");
+        auto hosts = row(setup, "Printer IP addresses");
+        require(hosts && GTK_IS_EDITABLE(hosts), "Missing IP address field");
+        auto check = adw_dialog_get_default_widget(ADW_DIALOG(setup));
+        if (content_of(hosts).empty()) {
+            require(!gtk_widget_get_sensitive(check), "Empty address is actionable");
+            gtk_editable_set_text(GTK_EDITABLE(hosts), "192.168.10.42");
+            capture(w, "lan-setup");
+        }
+        require(content_of(hosts) == "192.168.10.42", "Did not remember IP");
+        require(gtk_widget_activate(check), "Cannot check address");
+        pump(400);
+        wait(w);
+        return current_form("Review Print");
+    };
+    require(g_action_group_get_action_enabled(map, "print"), "Print disabled after slicing");
+    auto review       = connect_printer();
+    auto start_button = button_named(review, "Start Print");
+    auto ready        = row(review, "Bed clear, nozzle and spools checked");
+    require(start_button && !gtk_widget_is_sensitive(start_button) && ready, "Missing readiness check");
+    capture(w, "lan-review");
+    adw_dialog_close(ADW_DIALOG(review));
+    pump(550);
+    require(!App::fs::exists(sent), "Dismissal printed a plate");
+    act("print");
+    auto find = row(current_form("Send to Printer"), "Find Printers");
+    require(find, "Missing printer discovery");
+    adw_action_row_activate(ADW_ACTION_ROW(find));
+    wait(w);
+    auto chooser = current_form("Choose Printer");
+    auto cloud   = row(chooser, "192.168.10.43");
+    auto studio  = row(chooser, "Studio  ·  192.168.10.42");
+    require(cloud && !gtk_widget_is_sensitive(cloud) && studio, "Incorrect discovery results");
+    capture(w, "lan-chooser");
+    adw_action_row_activate(ADW_ACTION_ROW(studio));
+    review       = current_form("Review Print");
+    start_button = button_named(review, "Start Print");
+    ready        = row(review, "Bed clear, nozzle and spools checked");
+    auto spool   = ADW_COMBO_ROW(descendant(review, ADW_TYPE_COMBO_ROW));
+    require(spool && g_list_model_get_n_items(adw_combo_row_get_model(spool)) == 3, "Incompatible spool offered");
+    adw_combo_row_set_selected(spool, 0);
+    adw_switch_row_set_active(ADW_SWITCH_ROW(ready), true);
+    require(!gtk_widget_is_sensitive(start_button), "Missing spool accepted");
+    adw_combo_row_set_selected(spool, 1);
+    pump(200);
+    require(gtk_widget_is_sensitive(start_button) && gtk_widget_activate(start_button), "Cannot send plate");
+    pump(490);
+    wait(w);
+    auto          monitor = current_form("Printer Status");
+    std::ifstream received(sent, std::ios::binary);
+    require(std::string((std::istreambuf_iterator<char>(received)), {}) == contents, "Network bytes differ from preview");
+    require(row(monitor, "Printing") && row(monitor, "Nozzle and bed"), "Missing active printer status");
+    capture(w, "lan-monitor");
+    auto camera = icon_button(monitor, "camera-video-symbolic");
+    require(camera && gtk_widget_activate(camera), "Camera unavailable");
+    pump(500);
+    auto picture = descendant(current_form("Printer Camera"), GTK_TYPE_PICTURE);
+    require(picture && gtk_picture_get_paintable(GTK_PICTURE(picture)), "No simulated camera frame");
+    adw_dialog_close(visible());
+    pump(570);
+    auto pause = button_named(monitor, "Pause…");
+    require(pause && gtk_widget_activate(pause), "Cannot pause");
+    pump(700);
+    require(ADW_IS_ALERT_DIALOG(visible()), "Pause did not ask for confirmation");
+    adw_dialog_close(visible());
+    pump(570);
+    require(!App::fs::exists(sent.parent_path() / "control"), "Dismissal sent printer command");
+    require(gtk_widget_activate(pause), "Cannot reopen pause");
+    pump(600);
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(visible()), "apply");
+    adw_dialog_close(visible());
+    pump(720);
+    wait(w);
+    monitor = current_form("Printer Status");
+    require(row(monitor, "Paused") && button_named(monitor, "Resume…"), "Missing paused state");
+    auto control = [&](const char* label, const char* state) {
+        auto action = button_named(monitor, label);
+        require(action && gtk_widget_activate(action), "Missing control");
+        pump(650);
+        require(ADW_IS_ALERT_DIALOG(visible()), "Control did not ask for confirmation");
+        auto alert = ADW_ALERT_DIALOG(visible());
+        require(!g_strcmp0(adw_alert_dialog_get_default_response(alert), "cancel"), "Unsafe default response");
+        adw_alert_dialog_set_close_response(alert, "apply");
+        adw_dialog_close(visible());
+        pump(720);
+        wait(w);
+        monitor = current_form("Printer Status");
+        require(row(monitor, state), "Printer state did not change");
+    };
+    control("Resume…", "Printing");
+    control("Stop Print…", "Idle");
+    adw_dialog_close(ADW_DIALOG(monitor));
+    pump(550);
+    require(w.preview() == original, "Printing changed the active slice");
+    act("printers");
+    auto history_link = row(current_form("LAN Printers"), "Print History");
+    require(history_link, "Missing LAN history");
+    adw_action_row_activate(ADW_ACTION_ROW(history_link));
+    auto history_form = current_form("Print History");
+    require(!row(history_form, "No local prints yet"), "Accepted job missing from history");
+    capture(w, "lan-history");
+    adw_dialog_close(ADW_DIALOG(history_form));
+    pump(480);
+    adw_dialog_close(visible());
+    pump(480);
+    review = connect_printer();
+    adw_dialog_close(ADW_DIALOG(review));
+    pump(480);
+
     w.open({output});
     wait(w);
     pump(700);
@@ -300,6 +443,7 @@ void exercise(Window& w)
     gtk_range_set_value(GTK_RANGE(w.get("layers")), 115);
     adw_toggle_group_set_active(mode, 0);
     require(!gtk_widget_get_visible(w.widget("layer-bar")), "Prepare kept the layer controls");
+    require(!g_action_group_get_action_enabled(map, "print"), "Prepare enabled send without review");
     activate_preview();
     require(!w.working() && w.preview() == original && gtk_widget_get_visible(w.widget("layer-bar")) &&
                 gtk_range_get_value(GTK_RANGE(w.get("layers"))) == 115,
@@ -472,6 +616,7 @@ void exercise(Window& w)
     capture(w, "versions");
     adw_dialog_close(versions);
     pump(480);
+    form("printers", "printers", false);
     act("slice-all");
     wait(w);
     require(w.preview() && w.preview()->layers.size() == 100, "Batch slice failed");
@@ -588,6 +733,7 @@ int main()
     if (!config)
         return 1;
     g_setenv("XDG_CONFIG_HOME", config, true);
+    g_setenv("ANYCUBIC_LAN_PYTHON", "python3", true);
     if (!g_getenv("WAYLAND_DISPLAY") || !gtk_init_check()) {
         std::cerr << "No Wayland display. Run scripts/test-gnome-wayland.sh for headless testing.\n";
         return 77;

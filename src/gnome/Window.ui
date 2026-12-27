@@ -38,6 +38,8 @@
     </section>
     <section>
       <item><attribute name="label" translatable="yes">Inspect G-code or Sliced 3MF…</attribute><attribute name="action">win.inspect</attribute></item>
+      <item><attribute name="label" translatable="yes">Send to Printer…</attribute><attribute name="action">win.print</attribute></item>
+      <item><attribute name="label" translatable="yes">LAN Printers…</attribute><attribute name="action">win.printers</attribute></item>
       <item><attribute name="label" translatable="yes">Calibration…</attribute><attribute name="action">win.calibrate</attribute></item>
       <item><attribute name="label" translatable="yes">Output Settings…</attribute><attribute name="action">win.output</attribute></item>
     </section>
@@ -266,6 +268,14 @@
                         <child><object class="AdwToggle" id="preview-toggle"><property name="label" translatable="yes">Preview</property><property name="enabled">false</property></object></child>
                       </object>
                     </property>
+                    <child type="end">
+                      <object class="GtkButton" id="print">
+                        <property name="label" translatable="yes">Print…</property>
+                        <property name="action-name">win.print</property>
+                        <property name="tooltip-text" translatable="yes">Send to Printer (Ctrl+P)</property>
+                        <style><class name="suggested-action"/></style>
+                      </object>
+                    </child>
                     <child type="end">
                       <object class="GtkButton" id="primary">
                         <property name="label" translatable="yes">Slice Plate</property>

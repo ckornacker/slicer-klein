@@ -86,6 +86,7 @@ Window::Window(GtkApplication* application)
     bind_files();
     bind_profiles();
     bind_preview();
+    bind_printers();
     g_object_bind_property(get("split"), "show-sidebar", get("sidebar-toggle"), "active",
                            GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
     auto narrow = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 930sp"));
@@ -382,7 +383,8 @@ void Window::bind_actions()
         section(_("Printing"), {{_("Advanced Settings"), "win.advanced"},
                                 {_("Slice Plate"), "win.slice"},
                                 {_("Cancel Slice"), "win.cancel"},
-                                {_("Export G-code"), "win.export"}});
+                                {_("Export G-code"), "win.export"},
+                                {_("Send to Printer"), "win.print"}});
         adw_dialog_present(dialog, GTK_WIDGET(window()));
     });
     action("about", nullptr, [this] {
@@ -580,7 +582,19 @@ void Window::refresh()
     enable("layer-action", !busy && preview && !plate.locked);
     auto primary = GTK_BUTTON(get("primary"));
     gtk_widget_set_visible(GTK_WIDGET(primary), !busy || cancel != nullptr);
-    gtk_button_set_label(primary, busy ? _("Cancel") : preview ? _("Export G-code") : _("Slice Plate"));
+    bool printable = preview && !busy && machine.model == "Anycubic Kobra 4";
+    enable("print", printable);
+    enable("printers", !busy);
+    gtk_widget_set_visible(widget("print"), printable);
+    if (printable) {
+        gtk_widget_remove_css_class(widget("primary"), "suggested-action");
+        gtk_button_set_icon_name(primary, "document-save-as-symbolic");
+        gtk_widget_set_tooltip_text(widget("primary"), _("Export G-code (Ctrl+E)"));
+    } else {
+        gtk_widget_add_css_class(widget("primary"), "suggested-action");
+        gtk_button_set_label(primary, busy ? _("Cancel") : preview ? _("Export G-code") : _("Slice Plate"));
+        gtk_widget_set_tooltip_text(widget("primary"), nullptr);
+    }
     gtk_actionable_set_action_name(GTK_ACTIONABLE(primary), busy ? "win.cancel" : preview ? "win.export" : "win.slice");
     gtk_spinner_set_spinning(GTK_SPINNER(get("spinner")), busy);
     gtk_widget_set_visible(widget("spinner"), busy);
