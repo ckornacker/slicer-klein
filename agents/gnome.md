@@ -1,7 +1,7 @@
-# GNOME migration
+# Slicer Klein architecture and testing
 
-This guide covers `src/application`, `src/gnome` and `tests/gnome`. Read
-[build and usage](../GNOME.md), the [workflow inventory](../GNOME-FEATURE-GAPS.md)
+This guide covers `src/application`, `src/gnome` and `tests`. Read
+[build and usage](../README.md), the [workflow inventory](../GNOME-FEATURE-GAPS.md)
 and [installed engine evidence](installed-anycubic.md) before assuming that
 a feature, printer or profile from the public tree exists in a package.
 
@@ -9,8 +9,11 @@ a feature, printer or profile from the public tree exists in a package.
 
 1. [Main.cpp](../src/gnome/Main.cpp) configures gettext and creates an
    AdwApplication. [Window.cpp](../src/gnome/Window.cpp) binds GActions to
-   the compiled [Window.ui](../src/gnome/Window.ui) resource. The GNOME CMake
-   preset exits the root build before configuring wxWidgets.
+   the compiled [Window.ui](../src/gnome/Window.ui) resource. The application and
+   the UI test harness link the same `gnome_ui` objects. The production
+   executable lives in `build-gnome/bin`, separate from the test executables
+   in `build-gnome/tests`. [Anycubic.hpp](../src/application/Anycubic.hpp)
+   resolves the external engine and profile paths for both.
 2. [Settings.cpp](../src/gnome/Settings.cpp) and
    [Presets.cpp](../src/gnome/Presets.cpp) use [Profiles](../src/application/Profiles.cpp)
    to resolve preset inheritance and exact printer compatibility. Profile names
@@ -86,7 +89,7 @@ The non-interactive guide overlay projects axis labels from the same
   the placement draft and slicing workers. For a vendor 3MF only,
   `print_stacks` groups independent models into printable volumes to preserve
   Z. Keep the native project and undo history independent. Verify with
-  `build-gnome/tests/gnome/gnome_tests '[placement]'`, including the installed
+  `build-gnome/tests/gnome_tests '[placement]'`, including the installed
   engine test for the upper model's height, X position and filament.
 - Store measurement hits in the viewport in transformed millimetres. Intersect
   the picking ray with the mesh in double precision. Long, narrow triangles
@@ -187,7 +190,7 @@ The non-interactive guide overlay projects axis labels from the same
 
 ## Validation
 
-From the repository root with the dependencies in [GNOME.md](../GNOME.md)
+From the repository root with the dependencies in [README.md](../README.md)
 installed, use the following commands. For a local SDK, source its environment
 first. Keep CMake dependency overrides in the build tree.
 
@@ -196,44 +199,49 @@ cmake --preset gnome
 cmake --build --preset gnome --parallel 3
 ctest --preset gnome -R '^gnome-(workspace|kobra|lan|lan-print)$' --output-on-failure
 SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh
-WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh
+WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(design|locale)$'
 cmake --build --preset gnome --target gnome-pot
 cmake --install build-gnome --prefix "$PWD/build-gnome/staged"
+desktop-file-validate build-gnome/staged/share/applications/*.desktop
+appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 ```
 
 | Suite | Coverage and dependencies |
 | --- | --- |
-| gnome-workspace | [Catch2](../tests/gnome/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
+| gnome-workspace | [Catch2](../tests/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
 | gnome-kobra | Same binary with the installed tag. Uses real CLI slices and profiles. Check all four nozzle variants, materials, layer actions and negative geometry. |
-| gnome-ui | [UITests.cpp](../tests/gnome/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
+| gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
 | gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
-| gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome/gnome_tests '[design]'` for [solid tests](../tests/gnome/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
+| gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks the About dialog, embedded icon, unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome_tests '[design]'` for [solid tests](../tests/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |
-| gnome-lan | [Offline tests](../tests/gnome/LanTests.py) with community library data classes and mock failures. Configure Python 3.13+ and the pinned dependency as described in [LAN setup](../GNOME.md#local-network-printing). |
-| gnome-lan-print | [Simulated printer](../tests/gnome/LanPrintTests.py) checks transfer, spool mapping, job controls and network boundaries. Requires loopback sockets. The camera test generates FLV if FFmpeg is installed. |
+| gnome-lan | [Offline tests](../tests/LanTests.py) with community library data classes and mock failures. Configure Python 3.13+ and the pinned dependency as described in [LAN setup](../README.md#local-network-printing). |
+| gnome-lan-print | [Simulated printer](../tests/LanPrintTests.py) checks transfer, spool mapping, job controls and network boundaries. Requires loopback sockets. The camera test generates FLV if FFmpeg is installed. |
 
-Keep [MockPrinter.py](../tests/gnome/MockPrinter.py) beside the test binary
-as `anycubic-lan.py` and the production helper beside the app. Verify the
+Keep [MockPrinter.py](../tests/MockPrinter.py) beside the test binary
+as `slicer-klein-lan.py` and the production helper beside the app. Verify the
 staged helper against `src/application/lan.py`. The GTK suite exercises
 discovery, manual entry, review, byte-identical transfer, display, camera
 and job controls without access to printer hardware.
 
 The headless script uses a private Weston compositor, disposable XDG paths,
-software GL and a memory GSettings backend. Check for skipped suites when
+software GL and a memory GSettings backend. The optional second argument
+filters test names. The UI tests share a CTest resource lock because Weston
+kiosk mode only renders the foreground window. Check for skipped suites when
 running CTest without the engine, Wayland or the LAN dependency. Inspect a
 staged install with `ldd` on the frontend and STEP helper and convert a STEP
 fixture before distributing it.
 
-The `anycubic-gnome` translation domain is independent of wx. Register
-source files in [CMake](../src/gnome/CMakeLists.txt), extract strings via
-`gnome-pot` and check [German translations](../localization/gnome/de.po)
+The `slicer-klein` translation domain covers the C++ sources and Window.ui.
+[CMake](../src/gnome/CMakeLists.txt) reads the application targets to
+collect translatable files. Extract strings via
+`gnome-pot` and check [German translations](../localization/de.po)
 with `msgfmt --check`. [Language.cpp](../src/gnome/Language.cpp) resolves
 build and installed catalogs. Keep serialized numbers locale-independent.
 
 ## Remaining work
 
 Use the numbered [feature comparison](../GNOME-FEATURE-GAPS.md) as the
-migration backlog. Preserve the existing application for unsupported
-projects, hardware and account workflows. Update the inventory only when
+backlog. Explain when users still need the vendor application for a file,
+printer or account workflow. Update the inventory only when
 the corresponding UI path, persistence, real output and applicable hardware
 checks have evidence.

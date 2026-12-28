@@ -1,0 +1,51 @@
+# Working on Slicer Klein
+
+Slicer Klein is a Linux application built with GTK 4, libadwaita and C++17.
+Its application ID is `io.github.ckornacker.SlicerKlein`. Start with the
+[README](README.md) for dependencies, supported workflows and configuration.
+
+## Where to work
+
+- [Architecture and tests](agents/gnome.md) traces a job from an edit to
+  printer output. Read the relevant section before changing geometry,
+  picking, persistence, rendering, slicing or printer controls.
+- [src/application](src/application) owns the project, history, mesh
+  operations, imports, profiles, 3MF and slicing. Keep this layer independent
+  of GTK widgets. Preserve native project compatibility and undo boundaries.
+- [src/gnome](src/gnome) owns the UI, GL viewport, actions and worker
+  completion handlers. Use native Adwaita controls. Keep one clear route per
+  action and check both wide and compact layouts with stock Adwaita.
+- [Installed engine notes](agents/installed-anycubic.md) explain the external
+  CLI, profiles and printer assets. The Anycubic source tree is not a build
+  dependency. Keep overrides in the environment or local build configuration.
+- [Workflow comparison](GNOME-FEATURE-GAPS.md) records current limitations.
+  Use the Kobra 4, 0.4 mm nozzle and PLA as the reference setup.
+
+## Build and verify
+
+Use out-of-source builds. Source a local SDK environment first when applicable.
+
+```sh
+cmake --preset gnome
+cmake --build --preset gnome --parallel 3
+build-gnome/bin/slicer-klein
+ctest --preset gnome -R '^gnome-workspace$'
+SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh
+```
+
+[Validation](agents/gnome.md#validation) lists dependencies and targeted
+commands. Check for skipped tests. Use the mock helper next to the test
+binary for printer UI work. Keep printer addresses, credentials and user
+projects out of Git. Real prints and printer controls require explicit
+authorization and supervision.
+
+## Change conventions
+
+- Format edited C++ files with `clang-format -i`. Follow [.clang-format](.clang-format)
+  and use `SlicerKlein::App` and `SlicerKlein::Gnome` for their respective layers.
+- Add deterministic tests in [tests](tests). Update [German strings](localization/de.po)
+  alongside UI copy and verify with `msgfmt --check -o /dev/null localization/de.po`.
+- Treat `deps_src/` and `tests/catch2/` as vendor snapshots. Keep their
+  notices intact. When a dependency changes, update [LICENSES](LICENSES).
+- Keep commits focused and run `git diff --check`. Include screenshots for
+  visual changes and distinguish simulated transfers from hardware results.

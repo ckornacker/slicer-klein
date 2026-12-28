@@ -2,10 +2,9 @@
 
 The official public source for **Anycubic Slicer Next** is
 [ANYCUBIC-3D/AnycubicSlicerNext](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext).
-The similarly named [AnycubicSlicer](https://github.com/ANYCUBIC-3D/AnycubicSlicer)
-repository contains only a license and a Git ignore file on its main branch.
-Use the Next repository for this frontend. The notes
-below use revision `6103ed8b5` from February 2, 2026.
+Slicer Klein invokes the installed CLI and reads the matching resources.
+The upstream comparison below uses [revision 6103ed8b5](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/tree/6103ed8b511609658d00d0538cc7f0609cdb57da)
+from February 2, 2026.
 
 The public `develop` and `feat/plugin` trees also contain
 `src/slic3r/Anycubic/plugins/`, including update, downloader and home dialog
@@ -23,7 +22,7 @@ build timestamp `20261126040754` and Anycubic profile bundle
 no public tag establishing the corresponding source revision. In particular,
 a matching Git branch head does not establish a matching binary.
 
-| Entries in the Anycubic manifest | Checkout | Installed | Installed for Kobra 4 |
+| Entries in the Anycubic manifest | Upstream source | Installed | Installed for Kobra 4 |
 | --- | ---: | ---: | ---: |
 | Printer models | 15 | 16 | 1 |
 | Machine profiles | 19 | 40 | 4 |
@@ -31,7 +30,7 @@ a matching Git branch head does not establish a matching binary.
 | Process profiles | 42 | 211 | 24 |
 
 Counts include inheritance bases where listed. For Kobra 4 the machine, process
-and filament files referenced by those entries were present. The checkout
+and filament files referenced by those entries were present. The upstream revision
 contains no Kobra 4 entries. A filament profile is specific to its nozzle,
 so 56 entries do not imply 56 distinct materials.
 
@@ -40,11 +39,11 @@ so 56 entries do not imply 56 distinct materials.
 | Question | Reliable source | Limits |
 | --- | --- | --- |
 | What can we print? | Installed `profiles/Anycubic.json` and individual machine, filament and process files. Resolve inheritance and check exact compatibility. | Profiles describe a configuration. They cannot detect the physical nozzle, loaded spool, bed or installed ACE units. |
-| What will the engine generate? | Isolated CLI jobs, report, G-code and sliced 3MF. [Integration tests](../tests/gnome/WorkspaceTests.cpp) check exact output properties. | Test results cover the selected jobs. Physical fit, temperatures, motion and print quality still require hardware. |
-| How does the desktop frontend work? | The checkout uses C++ wxWidgets. The installed ELF links GTK 3, WebKitGTK and JavaScriptCore. Inspect installed `web/`, shaders, images, localizations and calibration assets. | UI strings, web assets and libraries indicate possible workflows. They do not prove a feature is enabled on a particular model. |
+| What will the engine generate? | Isolated CLI jobs, report, G-code and sliced 3MF. [Integration tests](../tests/WorkspaceTests.cpp) check exact output properties. | Test results cover the selected jobs. Physical fit, temperatures, motion and print quality still require hardware. |
+| How does the desktop frontend work? | The upstream application uses C++ wxWidgets. The installed ELF links GTK 3, WebKitGTK and JavaScriptCore. Inspect installed `web/`, shaders, images, localizations and calibration assets. | UI strings, web assets and libraries indicate possible workflows. They do not prove a feature is enabled on a particular model. |
 | Can we implement Workbench from the package? | The package includes Workbench, MQTT, discovery and cloud libraries. [Anycubic's LAN guide](https://wiki.anycubic.com/en/fdm-3d-printer/kobra-4-combo/lan-connection-guide) describes the user workflow. | We have no verified public contract for pairing, transfers, camera or firmware. The installed executable is stripped. Library names alone cannot specify protocol semantics or server behavior. |
 
-The [GTK LAN workflow](../GNOME.md#local-network-printing) uses a separate
+The [GTK LAN workflow](../README.md#local-network-printing) uses a separate
 community library and [LAN protocol observations](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
 The GTK app uses the installed engine to generate the reviewed G-code and
 its own helper to transfer it. Simulation tests exercise this path. The
@@ -75,7 +74,7 @@ python3 - "$root" <<'PY'
 import json
 import pathlib
 import sys
-for root in ("resources", sys.argv[1]):
+for root in sys.argv[1:]:
     profiles = pathlib.Path(root) / "profiles"
     manifest = json.loads((profiles / "Anycubic.json").read_text())
     print(root, manifest["version"])

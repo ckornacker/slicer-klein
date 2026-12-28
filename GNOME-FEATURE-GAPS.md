@@ -1,8 +1,8 @@
-# GTK 4 workflows compared with Anycubic Slicer Next
+# Slicer Klein workflows compared with Anycubic Slicer Next
 
-This tracks the original 57 workflow groups for the [GNOME app](GNOME.md).
+This tracks the original 57 workflow groups for the [Slicer Klein](README.md).
 Use the last column to find a control or identify the remaining gap. The
-comparison uses [the original wxWidgets application](src/slic3r/GUI),
+comparison uses [the original wxWidgets application](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/tree/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI),
 [Anycubic's release notes][releases] and the Linux 2.0.0.7 package inspected
 on December 26, 2026. See [the installation report](agents/installed-anycubic.md)
 for the source revision, exact profile counts and reproducible commands.
@@ -39,7 +39,7 @@ supports and material assignments before slicing. A modifier or negative part
 can change the printed shape when its role is lost.
 
 Compare [GTK file actions](src/gnome/Files.cpp) and [3MF handling](src/application/ProjectFile.cpp)
-with the [upstream menus](src/slic3r/GUI/MainFrame.cpp), [project loader](src/slic3r/GUI/Plater.cpp)
+with the [upstream menus](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/MainFrame.cpp), [project loader](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/Plater.cpp)
 and [Anycubic quick start][quick-start].
 
 ## Preparing the build plate
@@ -56,9 +56,9 @@ and [Anycubic quick start][quick-start].
 | 16 | Manage plates | Available | Add, rename, duplicate, reorder, lock, switch and remove plates. Set bed type, sequence and spiral vase per plate. |
 
 Compare the [GTK workspace](src/application/Workspace.cpp), [controls](src/gnome/Settings.cpp)
-and [viewport](src/gnome/Viewport.cpp) with the [object list](src/slic3r/GUI/GUI_ObjectList.cpp),
-[clone dialog](src/slic3r/GUI/CloneDialog.cpp), [3D canvas](src/slic3r/GUI/GLCanvas3D.cpp),
-[arrangement](src/slic3r/GUI/Jobs/ArrangeJob.cpp) and [plate settings](src/slic3r/GUI/PlateSettingsDialog.cpp).
+and [viewport](src/gnome/Viewport.cpp) with the [object list](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/GUI_ObjectList.cpp),
+[clone dialog](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/CloneDialog.cpp), [3D canvas](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/GLCanvas3D.cpp),
+[arrangement](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/Jobs/ArrangeJob.cpp) and [plate settings](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/PlateSettingsDialog.cpp).
 
 ## Editing geometry and individual regions
 
@@ -73,10 +73,10 @@ and [viewport](src/gnome/Viewport.cpp) with the [object list](src/slic3r/GUI/GUI
 | 23 | Paint supports and seams | Partial | Paint support, seam or fuzzy-skin marks and add support volumes. Refine Painting Mesh increases detail. The brush still works on whole faces. |
 | 24 | Prevent local warping | Partial | Automatic brim ears and manually placed adhesion discs are available. An ear is a movable assembly part. Adding multiple ears directly to an existing assembly is limited. |
 
-See the [key tag walkthrough](GNOME.md#design-a-key-tag) and [design dialogs](src/gnome/Design.cpp).
+See the [key tag walkthrough](README.md#design-a-key-tag) and [design dialogs](src/gnome/Design.cpp).
 Compare the [GTK project model](src/application/Workspace.hpp) with the
-[upstream tools](src/slic3r/GUI/Gizmos/GLGizmosManager.cpp),
-[object commands](src/slic3r/GUI/GUI_Factories.cpp) and [parameter table](src/slic3r/GUI/GUI_ObjectTable.cpp).
+[upstream tools](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/Gizmos/GLGizmosManager.cpp),
+[object commands](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/GUI_Factories.cpp) and [parameter table](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/GUI_ObjectTable.cpp).
 
 ## Filament, color and ACE
 
@@ -88,10 +88,10 @@ Compare the [GTK project model](src/application/Workspace.hpp) with the
 | 28 | Control filament order | Available | Set the first layer separately and define up to 100 non-overlapping later ranges. Each order must include every active slot exactly once. |
 | 29 | Tune purging | Available | Edit the flush matrix, tower location, width, brim and prime volume. Choose infill, support or object purging. Verify actual placement in Preview. |
 
-The [multicolor integration test](tests/gnome/WorkspaceTests.cpp) checks tool selection and
+The [multicolor integration test](tests/WorkspaceTests.cpp) checks tool selection and
 prime-tower output. It does not establish a connection to an ACE unit.
-Compare [GTK slicing](src/application/Slicing.cpp) with [color painting](src/slic3r/GUI/Gizmos/GLGizmoMmuSegmentation.cpp),
-[purge settings](src/slic3r/GUI/WipeTowerDialog.cpp), Anycubic's
+Compare [GTK slicing](src/application/Slicing.cpp) with [color painting](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/Gizmos/GLGizmoMmuSegmentation.cpp),
+[purge settings](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/WipeTowerDialog.cpp), Anycubic's
 [filament sequence guide][sequence] and [Kobra 4 hardware options][kobra].
 
 ## Presets, print settings and calibration
@@ -109,9 +109,9 @@ Compare [GTK slicing](src/application/Slicing.cpp) with [color painting](src/sli
 | 38 | Generate calibration prints | Partial | Generate three comparison plates for temperature, flow, pressure advance, retraction, volumetric limit, speed, jerk or acceleration where supported. Ringing tests leave firmware input shaping unchanged. Physical results are unverified. |
 
 Compare [GTK field definitions](src/application/Profiles.cpp) with
-[upstream setting pages](src/slic3r/GUI/Tab.cpp), [preset comparison](src/slic3r/GUI/ParamsPanel.cpp),
-[preset creation](src/slic3r/GUI/CreatePresetsDialog.cpp) and the
-[calibration menu](src/slic3r/GUI/MainFrame.cpp).
+[upstream setting pages](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/Tab.cpp), [preset comparison](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/ParamsPanel.cpp),
+[preset creation](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/CreatePresetsDialog.cpp) and the
+[calibration menu](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/MainFrame.cpp).
 
 ## Slicing, preview and export
 
@@ -127,14 +127,14 @@ Compare [GTK field definitions](src/application/Profiles.cpp) with
 | 46 | Inspect external G-code | Available | Separate read-only viewer for G-code and embedded jobs, extrusion-height inference, reload and path export as OBJ line segments. Firmware-specific commands can be opaque. |
 
 Compare the [GTK result data](src/application/Slicing.hpp) and [external viewer](src/gnome/Viewer.cpp)
-with the [upstream slicing process](src/slic3r/GUI/BackgroundSlicingProcess.cpp),
-[plate management](src/slic3r/GUI/PartPlate.cpp), [preview](src/slic3r/GUI/GCodeViewer.cpp)
-and [layer actions](src/slic3r/GUI/IMSlider.cpp).
+with the [upstream slicing process](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/BackgroundSlicingProcess.cpp),
+[plate management](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/PartPlate.cpp), [preview](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/GCodeViewer.cpp)
+and [layer actions](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/IMSlider.cpp).
 
 ## Connected printers and Anycubic services
 
 Selecting a printer profile configures the local engine. The optional
-[LAN printing integration](GNOME.md#local-network-printing) is separate. Service
+[LAN printing integration](README.md#local-network-printing) is separate. Service
 availability in the original application varies by firmware and account.
 
 | # | Workflow | GTK status | Current behavior and limits |
@@ -149,21 +149,21 @@ availability in the original application varies by firmware and account.
 | 54 | Run a print farm | Missing | Check several addresses and choose one printer at a time. There is no fleet grouping, queue, job assignment or coordinated control. [Farm Mode guide][farm]. |
 
 For other compatible printers, the wx source also includes
-[print host configuration and connection tests](src/slic3r/GUI/PhysicalPrinterDialog.cpp)
-and an [upload queue](src/slic3r/GUI/PrintHostDialogs.cpp). These are absent
+[print host configuration and connection tests](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/PhysicalPrinterDialog.cpp)
+and an [upload queue](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/PrintHostDialogs.cpp). These are absent
 in GTK. Support for a generic print host does not establish Kobra 4 compatibility.
 
 ## Desktop setup and help
 
 | # | Workflow | GTK status | Current behavior and limits |
 | ---: | --- | --- | --- |
-| 55 | Install and update | Partial | CMake installs the GTK executable, STEP helper, LAN script, desktop entry, icon and translations. Installation and Updates compares local APT versions. System tools handle downloads. No plugin or independent profile updater. |
+| 55 | Install and update | Partial | CMake installs the GTK executable, STEP helper, LAN script, desktop entry, icon and translations. Installation and Updates compares the Anycubic engine versions in APT. System tools handle downloads. No plugin or independent profile updater. |
 | 56 | Customize the interface | Partial | System styling, shortcuts, zoom, mouse buttons, perspective and language preferences. English plus partial German coverage. Other upstream translations need porting. |
 | 57 | Get help and diagnose issues | Available | Help and Diagnostics lists a daily tip, first-print instructions, network availability and installed resources. Calibration gives per-test guidance. Preferences opens the configuration folder. LAN queries are explicit. |
 
 Compare [GTK startup](src/gnome/Main.cpp) and the [window](src/gnome/Window.ui)
-with [upstream preferences](src/slic3r/GUI/Preferences.cpp) and the
-[Help menu](src/slic3r/GUI/MainFrame.cpp). See the [migration guide](agents/gnome.md)
+with [upstream preferences](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/Preferences.cpp) and the
+[Help menu](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/MainFrame.cpp). See the [architecture guide](agents/gnome.md)
 for implementation boundaries and tests.
 
 [releases]: https://wiki.anycubic.com/en/software-and-app/new-page-anycubic-slicer-beta%28orca-version%29/anycubic-slicer-next-%28orca-version%29-update-record

@@ -1,19 +1,23 @@
-# Anycubic Slicer for GNOME
+# Slicer Klein
 
-A Linux desktop application built with GTK 4 and libadwaita. It uses
-Anycubic Slicer Next for local slicing. No printer connection or account is
-needed to prepare, inspect and export a job.
+A native GNOME slicer for Anycubic 3D printers
+
+Prepare models, edit parts, slice locally and inspect the toolpaths in a
+GTK 4 and libadwaita application. You can export a job without a printer
+connection or account. Start with [a key tag](#design-a-key-tag) or follow
+[the first print walkthrough](#from-first-model-to-g-code).
 
 The reference setup is the **Kobra 4 with a 0.4 mm nozzle and PLA**.
-See the [57-workflow comparison](GNOME-FEATURE-GAPS.md) for limitations and
-[installed application evidence](agents/installed-anycubic.md) for differences
-between this checkout and the package.
+[Local network printing](#local-network-printing) is experimental.
+The [workflow comparison](GNOME-FEATURE-GAPS.md) covers 57 tasks and their
+limitations.
 
 ## Build and launch
 
-Install the Anycubic Slicer Next Linux engine and its matching resources.
-The tested package reports version 2.0.0.7. The profiles in this checkout
-lack the Kobra 4.
+Slicer Klein builds independently. It needs no Anycubic source checkout
+or submodule. At runtime, install **Anycubic Slicer Next for Linux** to
+supply the slicing executable, printer presets and matching plate artwork.
+The [tested package](agents/installed-anycubic.md) reports version 2.0.0.7.
 
 Build dependencies include CMake 3.21+, Make, a C++17 compiler with floating
 point `from_chars`, pkg-config, GTK 4.14+, libadwaita 1.8+, GLib tools, epoxy,
@@ -25,10 +29,11 @@ theme and a driver with desktop OpenGL 3.3.
 ```sh
 cmake --preset gnome
 cmake --build --preset gnome --parallel 3
-build-gnome/src/gnome/anycubic-gnome
+build-gnome/bin/slicer-klein
 ```
 
-Append file paths to the launch command to open them. For an offline build,
+Append file paths to the launch command to open them. To build just the
+application, configure with `-DBUILD_TESTING=OFF`. For an offline build,
 pass `-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold3d-3.3.2` at configure
 time. For an external Gmsh SDK, set `-DCMAKE_PREFIX_PATH=/path/to/sdk` to its
 prefix containing `include/gmsh.h` and `lib/libgmsh.so`. Use
@@ -39,10 +44,10 @@ STEP helper. The tested SDK was Gmsh 4.14.1.
 cmake --install build-gnome --prefix "$HOME/.local"
 ```
 
-Keep `anycubic-step` and `anycubic-lan.py` beside `anycubic-gnome`. The desktop
-launcher expects the installation's bin directory on PATH. The wxWidgets
-application has its own build. For a different trusted engine installation,
-set both of the following variables to the corresponding paths.
+Keep `slicer-klein-step` and `slicer-klein-lan.py` beside `slicer-klein`. The desktop
+launcher uses the ID `io.github.ckornacker.SlicerKlein` and expects the
+installation’s bin directory on `PATH`. For a different trusted engine
+installation, override both defaults with paths from that installation.
 
 ```sh
 export ANYCUBIC_ENGINE=/usr/bin/AnycubicSlicerNext
@@ -265,14 +270,24 @@ unsupported settings and foreign commands may be omitted. Generic 3MF and
 STL are geometry exports. Use **Anycubic Project** for supported vendor
 metadata. Some plate-specific settings and actions require a native save.
 
-The application uses `$XDG_CONFIG_HOME/anycubic-gnome` or
-`~/.config/anycubic-gnome`. It stores print setups, recent paths, export
+The application uses `$XDG_CONFIG_HOME/slicer-klein` or
+`~/.config/slicer-klein`. It stores print setups, recent paths, export
 naming and interface preferences there. During idle periods an unsaved
 project is backed up about every two minutes. After a crash use **Open
 Recent → Recovery copies** and save a separate project. **Preferences**
 offers mouse options, the configuration folder and interface language.
 German translation covers the main controls, menus and LAN dialogs. Restart
 after changing language.
+
+### Moving from the earlier GTK build
+
+Slicer Klein reads the same editable 3MF projects, including their
+`Metadata/gnome-slicer.json` entry. The app starts with a separate settings
+directory. To reuse settings, close both apps and copy the old
+`anycubic-gnome` directory to `slicer-klein` under the same XDG config root
+before the first launch. If the destination already exists, back it up and
+copy only the settings you want. Check saved printer addresses and print
+setups before sending a job.
 
 ## Local network printing
 
@@ -355,5 +370,12 @@ starts from this computer. It does not record completion.
 See [developer guidance and tests](agents/gnome.md#validation) for real CLI
 slices, Wayland interaction tests and screenshots. No printer or account is
 needed. **Help and Diagnostics** shows resource details and tips.
-**Installation and Updates** compares the local APT candidate and installed
-package where available. Refresh and install through the system updater.
+**Installation and Updates** compares the installed Anycubic engine with the
+local APT candidate where available. Use the system updater for the engine.
+To update a source build of Slicer Klein, rebuild it and repeat the install step.
+
+## License
+
+Slicer Klein is free software under the [GNU General Public License, version 3
+or later](LICENSE.txt). [LICENSES](LICENSES) holds the licenses of bundled and
+linked components.
