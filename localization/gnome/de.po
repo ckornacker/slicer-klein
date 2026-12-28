@@ -812,6 +812,15 @@ msgstr "Tasten zum Drehen und Schwenken vertauschen"
 msgid "Perspective projection"
 msgstr "Perspektivische Projektion"
 
+msgid "Applies when orbiting. Axis views always use parallel lines."
+msgstr "Gilt beim Drehen der Ansicht. In Achsenansichten bleiben parallele Linien immer parallel."
+
+msgid "Perspective on when orbiting"
+msgstr "Perspektive beim Drehen der Ansicht aktiviert"
+
+msgid "Perspective off when orbiting"
+msgstr "Perspektive beim Drehen der Ansicht deaktiviert"
+
 msgid "Storage"
 msgstr "Speicher"
 

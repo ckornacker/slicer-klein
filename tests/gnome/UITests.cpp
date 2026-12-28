@@ -187,6 +187,45 @@ bool marked(Window& w, int x, int y)
     return pixels[4 * 4 + 3] > 128;
 }
 
+void orbit_from_top(GtkWidget* canvas)
+{
+    g_autoptr(GListModel) controllers = gtk_widget_observe_controllers(canvas);
+    for (unsigned i = 0; i < g_list_model_get_n_items(controllers); ++i) {
+        g_autoptr(GObject) controller = G_OBJECT(g_list_model_get_item(controllers, i));
+        if (!GTK_IS_GESTURE_DRAG(controller) || gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(controller)) != 1)
+            continue;
+        // A vertical background drag tilts the bed to 1.008 radians without changing its azimuth.
+        g_signal_emit_by_name(controller, "drag-begin", 5., 5.);
+        g_signal_emit_by_name(controller, "drag-update", 0., 126.);
+        g_signal_emit_by_name(controller, "drag-end", 0., 126.);
+        pump(250);
+        return;
+    }
+    throw std::runtime_error("Missing orbit gesture");
+}
+
+double plate_taper(GtkWidget* canvas)
+{
+    g_autoptr(GdkTexture) image = snapshot_widget(canvas, "plate taper");
+    int                 width = gdk_texture_get_width(image), height = gdk_texture_get_height(image);
+    std::vector<guchar> pixels(width * height * 4);
+    gdk_texture_download(image, pixels.data(), width * 4);
+    auto span = [&](int row) {
+        // Find both silhouettes against the light background, ignoring artwork and model inside.
+        auto background = [&](int x) { return pixels.at(4 * (row * width + x) + 1) > 200; };
+        int  left = 0, right = width - 1;
+        while (left < right && background(left))
+            ++left;
+        while (right > left && background(right))
+            --right;
+        require(left > 0 && right < width - 1 && right - left > 100, "Missing or clipped plate");
+        return right - left + 1;
+    };
+    // Measure at the same fractions of the projected width, independent of window size and zoom.
+    int offset = std::round(.15 * span(height / 2));
+    return double(span(height / 2 + offset)) / span(height / 2 - offset);
+}
+
 void exercise_plate(Window& w)
 {
     auto act = [&](const char* name) {
@@ -224,7 +263,7 @@ void exercise_plate(Window& w)
         gdk_texture_download(image, pixels.data(), width * 4);
         // Inspect the front-right logo strip in a top view. Count neutral ink,
         // excluding both the darker grid and the light background outside the STL.
-        float unit = .8f * std::min(width / 1.53f, height / 1.17f) / size;
+        float unit = .8f * std::min(width / 1.53f, height / 1.28f) / size;
         int   ink  = 0;
         for (int j = -2; j <= 2; ++j)
             for (int i = int(.28f * size * unit); i < .44f * size * unit; ++i) {
@@ -246,6 +285,33 @@ void exercise_plate(Window& w)
     act("left");
     capture(w, "plate-left");
     check_axes("plate-left", "YZ");
+    act("back");
+    check_axes("plate-back", "XZ");
+    act("right");
+    check_axes("plate-right", "YZ");
+    act("bottom-view");
+    check_axes("plate-bottom", "XY");
+    capture(w, "plate-bottom");
+    auto canvas = w.widget("canvas");
+    act("top");
+    check_axes("plate-top", "XY");
+    require(std::abs(plate_taper(canvas) - 1) < .01, "Top view has perspective");
+    orbit_from_top(canvas);
+    capture(w, "plate-tilt");
+    double taper = plate_taper(canvas);
+    require(taper > 1.11 && taper < 1.16, "Unexpected Kobra 4 perspective after orbit");
+    act("zoom-out");
+    require(std::abs(plate_taper(canvas) - taper) < .015, "Zoom distorted perspective");
+    act("perspective");
+    act("top");
+    orbit_from_top(canvas);
+    require(std::abs(plate_taper(canvas) - 1) < .01, "Orbit ignored disabled perspective");
+    act("perspective");
+    act("zoom-in");
+    adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_DARK);
+    capture(w, "plate-tilt-dark", 700);
+    adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_LIGHT);
+    pump(600);
     check_sheet("plate-kobra4", 260, -7);
     auto printer = ADW_COMBO_ROW(row(w.widget("setup"), "Printer model"));
     auto models  = GTK_STRING_LIST(adw_combo_row_get_model(printer));
@@ -498,7 +564,7 @@ void exercise_design(Window& w)
     require(title().find("point A") != std::string::npos && !gtk_widget_get_can_target(w.widget("guides")), "Missing point A prompt");
     // On the fitted 60 × 18 × 3 mm tag the two surface hits are 24 mm apart.
     double x = gtk_widget_get_width(canvas) * .5, y = gtk_widget_get_height(canvas) * .5;
-    double offset = 12 * std::min(2 * x / 1.53, 2 * y / 1.17) / App::Vec(60, 18, 3).norm();
+    double offset = 12 * std::min(2 * x / 1.53, 2 * y / 1.28) / App::Vec(60, 18, 3).norm();
     click_surface(canvas, x - offset, y);
     capture(w, "measure-first");
     require(title().find("point B") != std::string::npos && marked(w, x - offset, y) && !marked(w, x, y), "First marker missing");
@@ -514,9 +580,24 @@ void exercise_design(Window& w)
     act("zoom-in");
     require(marked(w, x + offset * 1.25, y) && !marked(w, x + offset * 1.25 + 45, y), "Measurement did not follow zoom");
     act("fit");
-    act("perspective");
     capture(w, "measure-angle");
     require(title() == distance, "Camera changed measurement");
+    // At 45° yaw and pitch, the two hits on the top face sit at different depths.
+    // Project the known points independently, then pick them again in perspective.
+    for (double dx : {-12., 12.}) {
+        double half_height   = gtk_widget_get_height(canvas) * .5;
+        double unit          = std::min(2 * x / 1.53, 2 * half_height / 1.28) / App::Vec(60, 18, 3).norm();
+        double z             = 1.5 / std::sqrt(2.);
+        double magnification = unit * 1000 / (1000 - z + dx / 2);
+        double px            = x + magnification * dx / std::sqrt(2.);
+        double py            = half_height - magnification * (z + dx / 2);
+        if (dx < 0)
+            require(marked(w, px, py), "Marker did not follow perspective");
+        click_surface(canvas, px, py);
+    }
+    require(title() == distance, "Perspective picking changed measurement: " + title());
+    act("perspective");
+    require(title() == distance, "Projection changed measurement");
     act("perspective");
     act("top");
     click_surface(canvas, x, y);

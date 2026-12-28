@@ -727,7 +727,9 @@ void Window::bind_editor()
     action("bottom-view", nullptr, [this] { view.direction(0, M_PI); });
     action("perspective", nullptr, [this] {
         view.perspective = !view.perspective;
-        view.redraw();
+        view.queue_view();
+        if (view.axis_view())
+            toast(view.perspective ? _("Perspective on when orbiting") : _("Perspective off when orbiting"));
     });
 }
 

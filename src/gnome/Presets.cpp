@@ -77,6 +77,7 @@ void Window::bind_profiles()
         auto zoom        = f.toggle(_("Reverse scroll to zoom"), view.reverse_zoom);
         auto buttons     = f.toggle(_("Swap orbit and pan buttons"), view.swap_buttons);
         auto perspective = f.toggle(_("Perspective projection"), view.perspective);
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(perspective), _("Applies when orbiting. Axis views always use parallel lines."));
         f.group(_("Storage"));
         auto directory = f.detail(_("Open configuration folder"), folder.string());
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(directory), true);
@@ -106,7 +107,7 @@ void Window::bind_profiles()
             view.reverse_zoom = active(zoom);
             view.swap_buttons = active(buttons);
             view.perspective  = active(perspective);
-            view.redraw();
+            view.queue_view();
         });
     });
     action("versions", nullptr, [this] {

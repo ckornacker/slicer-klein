@@ -64,7 +64,10 @@ void Window::inspect(const fs::path& path, unsigned plate)
             gtk_overlay_set_child(overlay, GTK_WIDGET(area));
             gtk_overlay_add_overlay(overlay, guides);
             adw_toolbar_view_set_content(toolbar, GTK_WIDGET(overlay));
-            auto scene = new Viewport(area);
+            auto scene          = new Viewport(area);
+            scene->perspective  = view.perspective;
+            scene->reverse_zoom = view.reverse_zoom;
+            scene->swap_buttons = view.swap_buttons;
             scene->attach_guides(GTK_DRAWING_AREA(guides));
             g_object_set_data_full(G_OBJECT(area), "viewport", scene, [](gpointer data) { delete static_cast<Viewport*>(data); });
             auto        match   = profiles->machines().find(output->machine);

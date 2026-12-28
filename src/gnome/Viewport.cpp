@@ -200,8 +200,11 @@ Viewport::Viewport(GtkGLArea* widget) : area(widget)
                                      v->drag(dx, dy);
                                      return;
                                  }
-                                 v->yaw   = v->start_yaw + dx * 0.008;
-                                 v->pitch = std::clamp(float(v->start_pitch + dy * 0.008), 0.f, v->model_only ? float(M_PI) : 1.55f);
+                                 if (!v->dragged)
+                                     return;
+                                 v->aligned = false;
+                                 v->yaw     = v->start_yaw + dx * 0.008;
+                                 v->pitch   = std::clamp(float(v->start_pitch + dy * 0.008), 0.f, float(M_PI));
                              } else {
                                  float           w = gtk_widget_get_width(GTK_WIDGET(v->area));
                                  float           h = gtk_widget_get_height(GTK_WIDGET(v->area));
@@ -307,13 +310,14 @@ void Viewport::show(const Plate& next, Vec next_bed, std::shared_ptr<const Resul
     plate    = next;
     result   = std::move(preview);
     number   = result ? result->layers.size() : 0;
-    if (model_only && !plate.parts.empty()) {
-        Bounds box;
-        for (auto& part : plate.parts)
-            box.extend(part.bounds());
-        model_size = box.sizes();
-        center     = box.center();
-    } else if (reset)
+    model_bounds.setEmpty();
+    for (const auto& part : plate.parts)
+        model_bounds.extend(part.bounds());
+    if (plate.parts.empty() && result)
+        model_bounds = result->extent;
+    if (model_only && !model_bounds.isEmpty())
+        center = model_bounds.center();
+    else if (reset)
         fit();
     queue_view();
 }
@@ -342,30 +346,24 @@ void Viewport::zoom(float factor)
 }
 void Viewport::direction(float azimuth, float inclination)
 {
-    yaw   = azimuth;
-    pitch = inclination;
+    yaw     = azimuth;
+    pitch   = inclination;
+    aligned = pitch == 0 || pitch == float(M_PI) || (pitch == float(M_PI_2) && std::remainder(yaw, float(M_PI_2)) == 0);
     queue_view();
 }
-void Viewport::top()
-{
-    yaw = pitch = 0;
-    queue_view();
-}
+void Viewport::top() { direction(0, 0); }
 void Viewport::fit(bool model)
 {
-    center = Vec(bed.x() / 2, bed.y() / 2, bed.y() * 0.055f);
-    scale  = 1;
-    yaw    = -0.52f;
-    pitch  = 0.92f;
-    if (model && (!plate.parts.empty() || result)) {
-        Bounds box;
-        if (plate.parts.empty())
-            box = result->extent;
-        for (auto& p : plate.parts)
-            box.extend(p.bounds());
-        center = box.center();
+    center  = Vec(bed.x() / 2, bed.y() / 2, 0);
+    scale   = 1;
+    aligned = false;
+    // The slicer's home view looks from the origin towards the far corner.
+    yaw   = model_only ? -.52f : float(M_PI_4);
+    pitch = model_only ? .92f : float(M_PI_4);
+    if (model && !model_bounds.isEmpty()) {
+        center = model_bounds.center();
         if (!model_only)
-            scale = std::clamp(bed.x() / std::max(box.sizes().norm(), 1.f), 0.5f, 40.f);
+            scale = std::clamp(std::max(bed.x(), bed.y()) / std::max(model_bounds.sizes().norm(), 1.f), 0.3f, 40.f);
     }
     queue_view();
 }
@@ -373,41 +371,70 @@ void Viewport::fit(bool model)
 Eigen::Matrix4f Viewport::camera() const
 {
     float w = std::max(1, gtk_widget_get_width(GTK_WIDGET(area))), h = std::max(1, gtk_widget_get_height(GTK_WIDGET(area)));
-    auto  rotation = Eigen::AngleAxisf(-pitch, Vec::UnitX()) * Eigen::AngleAxisf(yaw, Vec::UnitZ());
+    auto  rotation   = Eigen::AngleAxisf(-pitch, Vec::UnitX()) * Eigen::AngleAxisf(yaw, Vec::UnitZ());
+    Vec   model_size = Vec::Ones();
+    if (!model_bounds.isEmpty())
+        model_size = model_bounds.sizes();
     float unit;
     if (model_only) {
         // Fit the projected box in the current allocation, including short, wide previews.
         Vec span = rotation.toRotationMatrix().cwiseAbs() * model_size;
         unit     = .86f * scale * std::min(w / std::max(.01f, span.x()), h / std::max(.01f, span.y()));
-    } else
-        unit = scale * std::min(w / 1.53f, h / 1.17f) / std::max(bed.x(), bed.y());
-    Eigen::Affine3f t      = Eigen::Scaling(2 * unit / w, 2 * unit / h, -1.f / 2000) * rotation * Eigen::Translation3f(-center);
-    Eigen::Matrix4f matrix = t.matrix();
-    if (perspective)
-        matrix.row(3) += matrix.row(2) * (2000.f * unit / std::max(w, h) * 0.7f);
-    return matrix;
+    } else {
+        // Leave room for the near corner and handle at 45 degrees, even in a short window.
+        unit = scale * std::min(w / 1.53f, h / 1.28f) / std::max(bed.x(), bed.y());
+    }
+
+    // One world-space eye distance, independent of the window and zoom. At the focus plane
+    // both projections have the same pixels/mm. Vertical FOV = 2 atan(h / (2 * unit * distance)).
+    const float     distance   = std::max({1000.f, 3.8f * std::max(bed.x(), bed.y()), 2.f * bed.z(), 1.5f * model_size.norm()});
+    const float     depth      = .75f * distance;
+    Eigen::Matrix4f projection = Eigen::Matrix4f::Identity();
+    projection(0, 0)           = 2 * unit / w;
+    projection(1, 1)           = 2 * unit / h;
+    projection(2, 2)           = -1 / depth;
+    if (perspective && !aligned && !model_only) {
+        // OpenGL frustum with near/far at distance +/- depth, normalized to w=1 at the target.
+        projection(2, 3) = depth / distance;
+        projection(3, 2) = -1 / distance;
+    }
+    return projection * (rotation * Eigen::Translation3f(-center)).matrix();
 }
+
+Viewport::Ray Viewport::pointer_ray(double x, double y) const
+{
+    const double          u       = 2 * x / gtk_widget_get_width(GTK_WIDGET(area)) - 1;
+    const double          v       = 1 - 2 * y / gtk_widget_get_height(GTK_WIDGET(area));
+    const Eigen::Matrix4d inverse = camera().cast<double>().inverse();
+    const Eigen::Vector3d start   = (inverse * Eigen::Vector4d(u, v, -1, 1)).hnormalized();
+    const Eigen::Vector3d end     = (inverse * Eigen::Vector4d(u, v, 1, 1)).hnormalized();
+    return {start, end - start};
+}
+
 void Viewport::drag(double dx, double dy)
 {
     if (std::hypot(dx, dy) < 4)
         displacement.setZero();
     else {
-        // Intersect the two pointer rays with the plane through the picked point.
-        // Projecting a position as a vector would give the wrong distance in perspective.
         if (axis >= 0) {
-            Eigen::Vector2f unit = project_point(drag_start + Vec::Unit(axis)) - project_point(drag_start);
-            if (unit.squaredNorm() < 1.e-6f)
+            // Invert the projected axis, including its change in depth along the drag.
+            auto            matrix  = camera();
+            Eigen::Vector4f clip    = matrix * drag_start.homogeneous();
+            Eigen::Vector4f step    = matrix.col(axis);
+            Eigen::Vector2f tangent = step.head<2>() - clip.head<2>() * (step.w() / clip.w());
+            tangent.x() *= .5f * gtk_widget_get_width(GTK_WIDGET(area));
+            tangent.y() *= -.5f * gtk_widget_get_height(GTK_WIDGET(area));
+            if (tangent.squaredNorm() < 1.e-6f)
                 return;
-            displacement[axis] = unit.dot(Eigen::Vector2f(dx, dy)) / unit.squaredNorm();
+            float offset       = tangent.dot(Eigen::Vector2f(dx, dy)) / tangent.squaredNorm();
+            displacement[axis] = offset * clip.w() / std::max(.001f, 1 - offset * step.w());
         } else {
-            auto inv      = camera().inverse().eval();
+            // Intersect both pointer rays with the horizontal plane through the original hit.
             auto on_plane = [&](double x, double y) -> Vec {
-                float u = 2 * x / gtk_widget_get_width(GTK_WIDGET(area)) - 1, v = 1 - 2 * y / gtk_widget_get_height(GTK_WIDGET(area));
-                Vec   a = (inv * Eigen::Vector4f(u, v, -.999f, 1)).hnormalized();
-                Vec   d = (inv * Eigen::Vector4f(u, v, 0, 1)).hnormalized() - a;
+                auto [a, d] = pointer_ray(x, y);
                 if (std::abs(d.z()) < 1.e-6f)
                     return drag_start;
-                return a + d * ((drag_start.z() - a.z()) / d.z());
+                return (a + d * ((drag_start.z() - a.z()) / d.z())).cast<float>();
             };
             displacement     = on_plane(begin_x + dx, begin_y + dy) - on_plane(begin_x, begin_y);
             displacement.z() = 0;
@@ -426,56 +453,54 @@ void Viewport::drag(double dx, double dy)
 
 int Viewport::pick(double x, double y, int* face, Vec* point) const
 {
-    float u = 2 * x / gtk_widget_get_width(GTK_WIDGET(area)) - 1, v = 1 - 2 * y / gtk_widget_get_height(GTK_WIDGET(area));
-    auto  inv     = camera().inverse().eval();
-    Vec   start   = (inv * Eigen::Vector4f(u, v, -.999f, 1)).hnormalized();
-    Vec   dir     = (inv * Eigen::Vector4f(u, v, 0, 1)).hnormalized() - start;
-    float nearest = 10000;
-    int   hit     = -1;
+    auto [start, dir] = pointer_ray(x, y);
+    double nearest    = 1;
+    int    hit        = -1;
     for (size_t i = 0; i < plate.parts.size(); ++i) {
         Bounds box  = plate.parts[i].bounds();
-        float  near = 0, far = nearest;
+        double near = 0, far = nearest;
         for (int k = 0; k < 3; ++k) {
             if (std::abs(dir[k]) < 1e-6f) {
                 if (start[k] < box.min()[k] || start[k] > box.max()[k])
                     far = -1;
                 continue;
             }
-            float a = (box.min()[k] - start[k]) / dir[k], b = (box.max()[k] - start[k]) / dir[k];
+            double a = (box.min()[k] - start[k]) / dir[k], b = (box.max()[k] - start[k]) / dir[k];
             near = std::max(near, std::min(a, b));
             far  = std::min(far, std::max(a, b));
         }
         if (near > far || near >= nearest)
             continue;
-        // Intersect in mesh coordinates to avoid selecting empty space inside a bounding box.
-        auto& part      = plate.parts[i];
-        auto  world     = part.transform();
-        auto  transform = world.inverse();
-        Vec   ray = transform.linear() * dir, origin = transform * start;
-        auto& mesh = *part.mesh;
+        // A distant ray can hit a long, very narrow triangle. Keep the cross
+        // products and barycentric weights in double precision until the final hit.
+        const auto&           part      = plate.parts[i];
+        const Eigen::Affine3d world     = part.transform().cast<double>();
+        const auto            transform = world.inverse();
+        const Eigen::Vector3d ray = transform.linear() * dir, origin = transform * start;
+        const auto&           mesh = *part.mesh;
         for (size_t j = 0; j < mesh.size(); j += 3) {
-            Vec   u = mesh[j + 1] - mesh[j], v = mesh[j + 2] - mesh[j], p = ray.cross(v);
-            float det = u.dot(p);
-            if (std::abs(det) < 1e-8f)
+            const Eigen::Vector3d vertex = mesh[j].cast<double>();
+            const Eigen::Vector3d u = mesh[j + 1].cast<double>() - vertex, v = mesh[j + 2].cast<double>() - vertex;
+            const Eigen::Vector3d p   = ray.cross(v);
+            double                det = u.dot(p);
+            if (std::abs(det) < 1e-8)
                 continue;
-            Vec   t = origin - mesh[j];
-            float a = t.dot(p) / det;
+            const Eigen::Vector3d t = origin - vertex;
+            double                a = t.dot(p) / det;
             if (a < 0 || a > 1)
                 continue;
-            Vec   q = t.cross(u);
-            float b = ray.dot(q) / det;
+            const Eigen::Vector3d q = t.cross(u);
+            double                b = ray.dot(q) / det;
             if (b < 0 || a + b > 1)
                 continue;
-            float depth = v.dot(q) / det;
+            double depth = v.dot(q) / det;
             if (depth > 0 && depth < nearest) {
                 nearest = depth;
                 hit     = i;
                 if (face)
                     *face = int(j / 3);
-                // Interpolate on the triangle. Reconstructing from the distant ray
-                // origin amplifies depth error on long, thin faces.
                 if (point)
-                    *point = world * (mesh[j] + a * u + b * v);
+                    *point = (world * (vertex + a * u + b * v)).cast<float>();
             }
         }
     }

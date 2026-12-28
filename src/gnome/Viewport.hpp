@@ -25,6 +25,8 @@ public:
     void top();
     void animate_quarter_turn();
     void redraw();
+    void queue_view();
+    bool axis_view() const { return aligned; }
     std::function<void(int, bool, int, App::Vec)>                 select;
     std::function<void(int, const std::vector<App::BrushPoint>&)> stroke;
     void                                                          direction(float azimuth, float inclination);
@@ -33,12 +35,16 @@ public:
     bool                               model_only = false, picking_surface = false, labels = false, handles = false;
     std::optional<Measurement>         measurement;
     void                               attach_guides(GtkDrawingArea* overlay);
-    bool                               perspective = false, reverse_zoom = false, swap_buttons = false;
+    bool                               perspective = true, reverse_zoom = false, swap_buttons = false;
     std::map<unsigned, std::string>    colors;
     std::function<void(int, App::Vec)> move;
     std::function<void(std::string)>   failure;
 
 private:
+    struct Ray
+    {
+        Eigen::Vector3d start, direction;
+    };
     struct Vertex
     {
         App::Vec position, color_or_normal;
@@ -55,7 +61,6 @@ private:
     GtkGLArea*                                               area;
     GtkDrawingArea*                                          guides = nullptr;
     void                                                     draw_guides(cairo_t*, int, int);
-    void                                                     queue_view();
     Eigen::Vector2f                                          project_point(const App::Vec&) const;
     Eigen::Vector2f                                          handle_origin() const;
     Eigen::Vector2f                                          handle_vector(int axis) const;
@@ -68,9 +73,9 @@ private:
     std::shared_ptr<const App::Result>                       result;
     size_t                                                   number  = 0;
     bool                                                     isolate = false, dirty = true;
-    float                                                    yaw = -0.52f, pitch = 0.92f, scale = 1, initial_scale = 1;
+    float                                                    yaw = 0, pitch = 0, scale = 1, initial_scale = 1;
     App::Vec                                                 center = App::Vec::Zero(), origin = App::Vec::Zero();
-    App::Vec                                                 model_size = App::Vec::Ones();
+    App::Bounds                                              model_bounds;
     float                                                    start_yaw = 0, start_pitch = 0;
     unsigned                                                 shader = 0, vao = 0, vbo = 0;
     unsigned                                                 path_shader = 0, path_vao = 0, path_vbo = 0;
@@ -79,6 +84,8 @@ private:
     unsigned                                                 framebuffer = 0, color_buffer = 0, depth_buffer = 0;
     int                                                      width = 0, height = 0;
     int                                                      bed_vertices = 0, grid_vertices = 0;
+    bool                                                     aligned      = false;
+    Ray                                                      pointer_ray(double x, double y) const;
     Eigen::Matrix4f                                          camera() const;
     void                                                     upload();
     void                                                     render();
