@@ -4,6 +4,7 @@ import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -69,8 +70,8 @@ class Http(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/flv":
-            self.send(printer.video, 206)
+        if self.path == "/stream?ticket=private":
+            self.send(b"invalid" if printer.scenario == "bad-video" else printer.video, 206)
             return
         assert self.path == "/info"
         if printer.scenario == "cancel":
@@ -147,6 +148,7 @@ class Broker(socketserver.BaseRequestHandler):
         printer.connections += 1
         self.infos = self.boxes = self.holders = 0
         self.active_queries = 0
+        self.light = self.light_queries = 0
         if printer.scenario == "cancel-tls":
             time.sleep(3)
             return
@@ -204,10 +206,11 @@ class Broker(socketserver.BaseRequestHandler):
                 if printer.scenario == "changed-task" and self.active_queries >= 2:
                     printer.job["filename"] = "another.gcode"
                 busy = printer.job or printer.scenario == "busy" and self.infos > 1
+                stream = f"http://{HOST}:18088/stream?ticket=private" if printer.scenario == "fallback" else ""
                 self.report(kind, dict(printerName="Studio", model="Anycubic Kobra 4", version="1.2.1.3",
                                        state="busy" if busy else "free", project=printer.job,
                                        temp=dict(curr_hotbed_temp=60, curr_nozzle_temp=210),
-                                       urls=dict(rtspUrl=f"http://{HOST}:18088/flv", fileUploadurl="secret-url")))
+                                       urls=dict(fileUploadurl="secret-url", rtspUrl=stream)))
             elif kind == "multiColorBox":
                 assert action == "getInfo"
                 self.boxes += 1
@@ -231,6 +234,10 @@ class Broker(socketserver.BaseRequestHandler):
                             return True
                         time.sleep(0.1)
                     self.report(kind, {"type": "PLA", "loaded": 1})
+            elif kind == "light":
+                self.light_queries += 1
+                if printer.scenario != "stale-light" or self.light_queries <= 2:
+                    self.report(kind, {"lights": [dict(type=2, status=1), dict(type=3, status=self.light)]})
             elif kind == "peripherie":
                 self.report(kind, {"camera": 1})
             return True
@@ -238,8 +245,27 @@ class Broker(socketserver.BaseRequestHandler):
         assert message["msgid"] and message["timestamp"]
         printer.commands.append(action)
         data = message["data"]
-        if action == "startCapture":
-            assert kind == "video" and data == {}
+        if kind == "light":
+            assert action == "control"
+            self.light = 1 - self.light
+            assert data == dict(type=3, status=self.light, brightness=self.light * 100)
+            if printer.commands.count("control") == 3:
+                self.light = 0
+                self.report(kind, None, "failed", 501, action)
+            else:
+                self.report(kind, data, action=action)
+            return True
+        if kind == "video":
+            assert data is None
+            if action == "stopCapture":
+                self.stopped = time.monotonic()
+            else:
+                assert action == "startCapture" and time.monotonic() - self.stopped >= 0.95
+                self.report(kind, {}, action="stopCapture")
+                if printer.scenario == "fallback":
+                    return True
+                host = "127.0.0.2" if printer.scenario == "bad-url" else HOST
+                self.report(kind, dict(urls=dict(rtspUrl=f"http://{host}:18088/stream?ticket=private")), action=action)
             return True
         assert kind == "print"
         if action == "start":
@@ -277,7 +303,10 @@ def run(scenario, commands=()):
     printer.job = None
     printer.connections = printer.exchanges = 0
     printer.commands.clear()
-    result = subprocess.run([DRIVER, scenario, str(slice_file)], capture_output=True, timeout=25)
+    env = dict(os.environ)
+    if scenario == "no-decoder":
+        env["PATH"] = "/nonexistent"
+    result = subprocess.run([DRIVER, scenario, str(slice_file)], capture_output=True, timeout=25, env=env)
     output = result.stdout + result.stderr
     assert b"private" not in output and b"test-device" not in output and b"http://" not in output
     assert not printer.failures, printer.failures
@@ -308,11 +337,19 @@ def exercise():
         run(scenario, ["start"])
     commands = ["start", "pause", "resume", "stop"]
     run("external", commands)
+    run("light", ["control"] * 3)
+    run("stale-light")
+    run("no-decoder")
     if shutil.which("ffmpeg"):
+        capture = ["stopCapture", "startCapture", "stopCapture"]
+        run("cancel-camera", ["stopCapture"])
+        run("bad-url", capture)
+        run("bad-video", capture)
         printer.video = subprocess.check_output([
             "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:size=160x90:rate=10",
             "-frames:v", "10", "-c:v", "flv", "-f", "flv", "pipe:1"])
-        run("camera", commands + ["startCapture"])
+        run("fallback", capture)
+        run("camera", commands + capture)
     else:
         run("success", commands)
 

@@ -1,4 +1,5 @@
 #include "Forms.hpp"
+#include "PrinterMonitor.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <fstream>
@@ -151,7 +152,9 @@ void Window::bind_printers()
         } catch (const Lan::Problem&) {}
     }
     action("printer-status", "<Control><Shift>p", [this] {
-        if (!last_printer.empty())
+        if (monitor && monitor->connected())
+            show_printer(monitor->current());
+        else if (!last_printer.empty())
             check_printers(false, false, last_printer);
     });
     action("printers", nullptr, [this] { printer_setup(false); });
@@ -205,7 +208,10 @@ void Window::own_printer_dialog(AdwDialog* dialog)
     fired(dialog, "closed", [this, dialog] {
         if (printer_dialog == dialog) {
             printer_dialog = nullptr;
-            printers->release();
+            if (monitor)
+                monitor->detach();
+            else
+                printers->release();
         }
     });
 }
@@ -214,7 +220,10 @@ void Window::leave_printer_dialog()
 {
     auto dialog    = printer_dialog;
     printer_dialog = nullptr;
-    printers->unwatch();
+    if (monitor)
+        monitor.reset();
+    else
+        printers->unwatch();
     adw_dialog_close(dialog);
 }
 
@@ -253,6 +262,7 @@ void Window::check_printers(bool printing, bool discover, std::string address)
             return;
         }
     }
+    monitor.reset();
     checking_printers = true;
     begin_printer_job(discover ? _("Finding printers…") : _("Checking LAN printers…"));
     auto hosts = discover ? std::nullopt : std::optional{address.empty() ? printer_addresses : address};
@@ -488,55 +498,6 @@ void Window::print_history()
     f.show(window());
 }
 
-namespace {
-// The video dialog shares the monitor's connection. Some firmware accepts
-// only one LAN client. Frames in flight are ignored after the dialog closes.
-struct Camera
-{
-    GtkWidget* view   = nullptr;
-    GtkWidget* status = nullptr;
-
-    AdwDialog* open(GtkWindow* parent)
-    {
-        auto dialog = adw_dialog_new();
-        adw_dialog_set_title(dialog, _("Printer Camera"));
-        adw_dialog_set_content_width(dialog, 680);
-        adw_dialog_set_content_height(dialog, 440);
-        auto toolbar = ADW_TOOLBAR_VIEW(adw_toolbar_view_new());
-        adw_toolbar_view_add_top_bar(toolbar, adw_header_bar_new());
-        view   = gtk_picture_new();
-        status = gtk_label_new(_("Connecting to camera…"));
-        gtk_label_set_wrap(GTK_LABEL(status), true);
-        adw_toolbar_view_add_bottom_bar(toolbar, status);
-        adw_toolbar_view_set_content(toolbar, view);
-        adw_dialog_set_child(dialog, GTK_WIDGET(toolbar));
-        adw_dialog_present(dialog, GTK_WIDGET(parent));
-        return dialog;
-    }
-
-    void unavailable()
-    {
-        if (!view)
-            return;
-        gtk_picture_set_paintable(GTK_PICTURE(view), nullptr);
-        gtk_label_set_text(GTK_LABEL(status), _("Camera unavailable. Check the printer and your FFmpeg installation."));
-        gtk_widget_set_visible(status, true);
-    }
-
-    void show(GBytes* bytes)
-    {
-        if (!view)
-            return;
-        if (!bytes || g_bytes_get_size(bytes) != Lan::frame_height * Lan::frame_stride)
-            return unavailable();
-        g_autoptr(GdkTexture)
-            image = gdk_memory_texture_new(Lan::frame_width, Lan::frame_height, GDK_MEMORY_R8G8B8, bytes, Lan::frame_stride);
-        gtk_picture_set_paintable(GTK_PICTURE(view), GDK_PAINTABLE(image));
-        gtk_widget_set_visible(status, false);
-    }
-};
-} // namespace
-
 void Window::show_printer(const Report& data)
 {
     auto        report = std::make_shared<Report>(data);
@@ -569,21 +530,18 @@ void Window::show_printer(const Report& data)
     gtk_box_append(GTK_BOX(actions), pause);
     gtk_box_append(GTK_BOX(actions), stop);
     adw_preferences_group_add(f.section, actions);
-    auto       video  = std::make_shared<Camera>();
-    GtkWidget* camera = nullptr;
-    if (r.camera && r.kobra) {
-        camera = gtk_button_new_from_icon_name("camera-video-symbolic");
-        gtk_widget_set_tooltip_text(camera, _("Printer Camera"));
-        adw_header_bar_pack_end(f.header, camera);
-        clicked(camera, [=] {
-            auto dialog = video->open(window());
-            printers->camera([video](GBytes* bytes) { video->show(bytes); });
-            fired(dialog, "closed", [=] {
-                video->view = video->status = nullptr;
-                if (printer_dialog == f.dialog)
-                    printers->camera({});
-            });
-        });
+    GtkWidget *camera = nullptr, *light = nullptr;
+    if (r.kobra) {
+        if (!monitor)
+            monitor = std::make_shared<PrinterMonitor>(*printers, window(), r);
+        f.group("");
+        camera = f.detail(_("Printer Camera"), "");
+        adw_action_row_add_prefix(ADW_ACTION_ROW(camera), gtk_image_new_from_icon_name("camera-video-symbolic"));
+        auto indicator = gtk_image_new_from_icon_name("window-new-symbolic");
+        adw_action_row_add_suffix(ADW_ACTION_ROW(camera), indicator);
+        g_object_bind_property(camera, "activatable", indicator, "visible", G_BINDING_SYNC_CREATE);
+        light = f.toggle(_("Camera Light"), false);
+        adw_action_row_add_prefix(ADW_ACTION_ROW(light), gtk_image_new_from_icon_name("display-brightness-symbolic"));
     }
     auto                                            slots = r.slots;
     std::vector<std::pair<GtkWidget*, std::string>> mappings;
@@ -670,11 +628,8 @@ void Window::show_printer(const Report& data)
             }
         });
     auto disconnected = [=] {
-        video->unavailable();
         report->task.clear();
         report->slots.clear();
-        if (camera)
-            gtk_widget_set_sensitive(camera, false);
         if (apply_colors)
             gtk_widget_set_sensitive(apply_colors, false);
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), _("Connection Lost"));
@@ -684,7 +639,6 @@ void Window::show_printer(const Report& data)
         for (auto& choice : mappings)
             gtk_widget_set_sensitive(choice.first, false);
     };
-    auto watch    = [=] { printers->watch(report->device, update, disconnected); };
     auto controls = [=](bool stopping) {
         const auto   status = report->status;
         bool         paused = status == Status::Paused;
@@ -705,8 +659,7 @@ void Window::show_printer(const Report& data)
                 adw_dialog_set_can_close(f.dialog, false);
                 gtk_widget_set_sensitive(f.page, false);
                 gtk_widget_set_sensitive(refresh, false);
-                if (camera)
-                    gtk_widget_set_sensitive(camera, false);
+                monitor->controlling(true);
                 adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), _("Waiting for printer…"));
                 printers->execute(command, {}, [=](auto reply) {
                     if (printer_dialog != f.dialog)
@@ -717,14 +670,11 @@ void Window::show_printer(const Report& data)
                     if (auto error = std::get_if<Lan::Problem>(&reply)) {
                         // A refusal is distinct from losing contact. Discard stale controls.
                         leave_printer_dialog();
-                        printers->release();
                         info(_("Check Printer"), message(*error));
                         return;
                     }
-                    update(std::get<Report>(reply));
-                    if (camera)
-                        gtk_widget_set_sensitive(camera, true);
-                    watch();
+                    monitor->controlling(false);
+                    monitor->receive(std::get<Report>(reply));
                 });
             },
             stopping);
@@ -733,6 +683,6 @@ void Window::show_printer(const Report& data)
     clicked(stop, [=] { controls(true); });
     f.show(window());
     if (r.kobra)
-        watch();
+        monitor->attach(camera, light, update, disconnected);
 }
 } // namespace SlicerKlein::Gnome

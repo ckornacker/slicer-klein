@@ -48,11 +48,46 @@ TEST_CASE("LAN discovery only follows the private IPv4 sender", "[lan]")
         CHECK_FALSE(camera_url(printer.host, url));
 }
 
+TEST_CASE("Camera and light reports are independent of print authorization", "[lan]")
+{
+    State state(printer, "certificate");
+    CHECK(state.report().camera == CameraAvailability::Unknown);
+    state.apply("peripherie", {{"data", {{"camera", nullptr}}}});
+    CHECK(state.report().camera == CameraAvailability::Unknown);
+    state.apply("peripherie", {{"data", {{"camera", 1}}}});
+    CHECK(state.report().camera == CameraAvailability::Present);
+    CHECK_FALSE(state.report().camera_light.has_value());
+    state.apply("light", Json::parse(R"({"data":{"lights":[{"type":3,"status":0},{"type":2,"status":1}]}})"));
+    CHECK(state.report().camera_light == false);
+    state.apply("light", {{"action", "control"}, {"data", {{"type", 3}, {"status", true}}}});
+    state.apply("light", {{"data", {{"type", 2}, {"status", 0}}}});
+    CHECK(state.report().camera_light == true);
+    state.apply("light", {{"data", {{"type", 3}, {"status", 12}}}});
+    CHECK_FALSE(state.report().camera_light.has_value());
+    state.apply("light", {{"data", {{"type", 3}, {"status", 1}}}});
+    state.apply("light", Json::parse(R"({"data":{"lights":[{"type":2,"status":0}]}})"));
+    CHECK_FALSE(state.report().camera_light.has_value());
+    state.apply("light", {{"state", "failed"}, {"action", "control"}, {"code", 501}});
+    CHECK(state.light_refusals == 1);
+    state.apply("info", {{"data", info}});
+    state.apply("peripherie", {{"data", {{"camera", false}}}});
+    CHECK(state.report().camera == CameraAvailability::Missing);
+    CHECK(state.camera().empty());
+    state.apply("video", {{"action", "stopCapture"}, {"state", "failed"}});
+    CHECK(state.capture_count == 0);
+    state.apply("video", {{"action", "startCapture"}, {"data", {{"urls", {{"rtspUrl", "http://other:18088/video"}}}}}});
+    CHECK(state.capture_failed);
+    CHECK(state.capture_url.empty());
+    CHECK(state.report().error == 0);
+    CHECK_FALSE(camera_url(printer.host, "http://192.168.10.42:18088/video\n"));
+    CHECK_FALSE(camera_url(printer.host, "http://192.168.10.42:18088/video#fake"));
+}
+
 TEST_CASE("LAN reports redact connection details and merge partial jobs", "[lan]")
 {
     auto state  = idle();
     auto report = state.report();
-    CHECK(report.camera);
+    CHECK(report.camera == CameraAvailability::Present);
     CHECK(report.name == "Studio printer");
     CHECK(report.slots.size() == 3);
     CHECK(report.slots.back().color == "#FF0003");

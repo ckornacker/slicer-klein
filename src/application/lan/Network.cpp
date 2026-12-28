@@ -257,7 +257,7 @@ Session::Session(const std::string& address, GCancellable* stop)
     close(socket);
     socket = -1;
     check(mosquitto_subscribe(m, nullptr, (incoming + "#").c_str(), 0));
-    for (auto kind : {"info", "tempature", "multiColorBox", "peripherie", "extfilbox", "print"})
+    for (auto kind : {"info", "tempature", "multiColorBox", "peripherie", "extfilbox", "print", "light"})
         query(kind);
     // Let optional reports arrive once, at discovery. Commands reuse this connection.
     auto settle = Clock::now() + 2500ms;

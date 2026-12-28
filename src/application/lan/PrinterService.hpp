@@ -34,12 +34,15 @@ struct Spool
         return box == other.box && index == other.index && material == other.material && color == other.color;
     }
 };
+enum class CameraAvailability { Unknown, Missing, Present };
 struct Report
 {
     Device                device;
     Status                status = Status::Unavailable;
     std::string           model, name, firmware, job, task, previous, previous_state;
-    bool                  kobra = false, camera = false;
+    bool                  kobra  = false;
+    CameraAvailability    camera = CameraAvailability::Unknown;
+    std::optional<bool>   camera_light;
     int                   error = 0;
     std::optional<double> bed, nozzle, progress, minutes, layer, total;
     std::vector<Spool>    slots;
@@ -74,8 +77,15 @@ using Progress                     = std::function<void(int)>;
 using Reports                      = std::vector<Report>;
 template<class T> using Completion = std::function<void(std::variant<T, Problem>)>;
 using Update                       = std::function<void(const Report&)>;
-using Frame                        = std::function<void(GBytes*)>; // borrowed RGB, or null on decoder failure
-constexpr int frame_width = 640, frame_height = 360, frame_stride = frame_width * 3;
+enum class CameraError { Missing, Stream, Connection, NoDecoder, Decode, Interrupted };
+struct VideoFrame
+{
+    int                     width, height; // packed RGB, no padding
+    std::shared_ptr<GBytes> pixels;
+};
+using Video = std::variant<VideoFrame, CameraError>;
+using Frame = std::function<void(Video)>;
+enum class FrameRate { Low = 5, Normal = 15, High = 30 };
 
 // All calls and callbacks run on the creating main context. Only one foreground
 // operation at a time. Closing a view detaches its callbacks synchronously.
@@ -89,6 +99,8 @@ public:
     virtual void cancel()                                                                = 0;
     virtual void select(const Device& device)                                            = 0;
     virtual void watch(Device device, Update update, std::function<void()> disconnected) = 0;
+    virtual void set_light(Device device, bool on, Completion<Report> done)              = 0;
+    virtual void frame_rate(FrameRate rate)                                              = 0;
     virtual void camera(Frame show)                                                      = 0; // empty stops video
     virtual void unwatch()                                                               = 0;
     virtual void release()                                                               = 0;

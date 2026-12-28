@@ -37,6 +37,10 @@ public:
     bool        can_control(const Control& request) const;
     std::string task_id() const { return field(job, "task"); }
     std::string camera() const;
+    // A capture URL may contain a short-lived token. It stays inside the transport.
+    std::string capture_url;
+    unsigned    capture_count = 0, light_count = 0, light_refusals = 0, peripheral_count = 0;
+    bool        capture_failed = false;
     unsigned    info_count = 0, project_count = 0, boxes_count = 0, holder_count = 0;
     int         refusal = 0;
 
@@ -47,7 +51,7 @@ private:
     bool                                 active() const;
     std::string                          address, model_id, model, reported_model, fingerprint;
     std::string                          name, firmware, status, stream;
-    bool                                 has_camera = true;
+    std::optional<bool>                  has_camera, camera_light;
     Json                                 job, previous, holder;
     Json                                 metrics = Json::object();
     std::map<std::pair<int, int>, Spool> slots;

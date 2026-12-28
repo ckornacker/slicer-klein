@@ -60,10 +60,20 @@ class Service final : public PrinterService
     std::weak_ptr<Watch>                                listener;
     std::unique_ptr<Camera>                             video;
     Frame                                               deliver;
-    Clock::time_point                                   next;
-    std::optional<unsigned>                             pending;
-    bool                                                quit = false;
-    std::thread                                         thread;
+    FrameRate                                           rate = FrameRate::Normal;
+    struct LightChange
+    {
+        bool               on;
+        unsigned           readings, refusals;
+        Clock::time_point  deadline;
+        Completion<Report> done;
+        bool               sent = false;
+    };
+    std::optional<LightChange> light;
+    Clock::time_point          next;
+    std::optional<unsigned>    pending;
+    bool                       quit = false;
+    std::thread                thread;
 
     void run()
     {
@@ -78,37 +88,106 @@ class Service final : public PrinterService
         if (ticker)
             g_source_destroy(ticker.get());
         ticker.reset();
-        video.reset();
-        deliver = {};
+        stop_camera();
+        light.reset();
         watched.reset();
         sessions.clear();
     }
 
+    void stop_camera()
+    {
+        if (video && watched) {
+            auto it = sessions.find(watched->address);
+            if (it != sessions.end()) {
+                try {
+                    video->stop(*it->second);
+                } catch (...) {}
+            }
+        }
+        video.reset();
+        deliver = {};
+    }
+
+    void monitor_camera(Session& session)
+    {
+        if (!video)
+            return;
+        auto error = session.state().validate(*watched).camera == CameraAvailability::Missing ? std::optional{CameraError::Missing} :
+                                                                                                video->poll(session);
+        if (error) {
+            auto notify = deliver;
+            stop_camera();
+            notify(*error);
+        }
+    }
+
+    // A light command has its own lifecycle, independent of printing and
+    // decoding. Require a fresh type-3 reading before and after the write.
+    void monitor_light(Session& session)
+    {
+        if (!light)
+            return;
+        auto& state  = session.state();
+        auto  report = state.validate(*watched);
+        auto& change = *light;
+        if (change.sent && state.light_refusals != change.refusals)
+            return finish_light(Problem{Error::Refused});
+        if (Clock::now() >= change.deadline)
+            return finish_light(Problem{change.sent ? Error::Uncertain : Error::Unavailable});
+        if (change.readings == state.light_count || !report.camera_light)
+            return;
+        if (report.camera_light == change.on)
+            return finish_light(report);
+        if (!change.sent) {
+            change.sent     = true;
+            change.readings = state.light_count;
+            change.refusals = state.light_refusals;
+            change.deadline = Clock::now() + 4s;
+            session.command("light", "control", {{"type", 3}, {"status", change.on ? 1 : 0}, {"brightness", change.on ? 100 : 0}});
+            session.query("light");
+        }
+    }
+
+    void finish_light(std::variant<Report, Problem> result)
+    {
+        auto done = std::move(light->done);
+        light.reset();
+        post(owner.get(), [weak = listener, done = std::move(done), result = std::move(result)] {
+            if (weak.lock())
+                done(result);
+        });
+    }
+
+    void notify_report(const Report& report)
+    {
+        post(owner.get(), [weak = listener, report] {
+            if (auto view = weak.lock())
+                view->update(report);
+        });
+    }
+
     void tick()
     {
-        if (video && video->stalled()) {
-            video.reset();
-            deliver(nullptr);
-        }
         for (auto it = sessions.begin(); it != sessions.end();) {
             bool  selected = watched && watched->address == it->first;
             auto& session  = *it->second;
             try {
+                const auto& state    = session.state();
+                auto        readings = state.light_count, peripherals = state.peripheral_count;
                 session.poll(0);
                 if (selected) {
-                    const auto& state = session.state();
-                    if (pending && *pending != state.info_count) {
-                        auto report = state.validate(*watched);
-                        post(owner.get(), [weak = listener, report = std::move(report)] {
-                            if (auto view = weak.lock())
-                                view->update(report);
-                        });
+                    monitor_camera(session);
+                    monitor_light(session);
+                    bool refreshed = pending && *pending != state.info_count;
+                    if (refreshed || readings != state.light_count || peripherals != state.peripheral_count)
+                        notify_report(state.validate(*watched));
+                    if (refreshed) {
                         pending.reset();
                         next = Clock::now() + 5s;
                     } else if (Clock::now() >= next) {
                         require(!pending);
                         pending = state.info_count;
-                        for (auto kind : {"info", "tempature", "multiColorBox"})
+                        for (auto kind : {"info", "tempature", "multiColorBox", "light", "peripherie"})
                             session.query(kind);
                         next = Clock::now() + 3s;
                     }
@@ -124,7 +203,9 @@ class Service final : public PrinterService
 
     void lost()
     {
+        light.reset();
         video.reset();
+        deliver = {};
         watched.reset();
         post(owner.get(), [weak = listener] {
             if (auto view = weak.lock())
@@ -182,13 +263,14 @@ class Service final : public PrinterService
         return *it->second;
     }
 
-    template<class T, class Work> void submit(unsigned seconds, Completion<T> done, Work work)
+    template<class T, class Work> void submit(unsigned seconds, Completion<T> done, Work work, bool keep_monitor = false)
     {
         if (operation) {
             done(Problem{Error::Busy});
             return;
         }
-        unwatch();
+        if (!keep_monitor)
+            unwatch();
         operation = Cancellation(g_cancellable_new(), g_object_unref);
         timed_out = false;
         timer.reset(g_timeout_source_new_seconds(seconds));
@@ -267,24 +349,30 @@ public:
 
     void execute(Command command, Progress progress, Completion<Report> done) override
     {
-        submit<Report>(150, std::move(done), [this, command = std::move(command), progress = std::move(progress)](const Cancellation& stop) {
-            if (auto print = std::get_if<PrintRequest>(&command)) {
-                auto notify = [this, weak = std::weak_ptr<GCancellable>(stop), progress](int percent) {
-                    if (progress)
-                        post(owner.get(), [weak, progress, percent] {
-                            if (!weak.expired())
-                                progress(percent);
-                        });
-                };
-                return start(selected(print->device), *print, stop.get(), notify);
-            }
-            auto& request = std::get<Control>(command);
-            return control(selected(request.device), request, stop.get());
-        });
+        bool keep_monitor = std::holds_alternative<Control>(command);
+        submit<Report>(
+            150, std::move(done),
+            [this, command = std::move(command), progress = std::move(progress)](const Cancellation& stop) {
+                if (auto print = std::get_if<PrintRequest>(&command)) {
+                    auto notify = [this, weak = std::weak_ptr<GCancellable>(stop), progress](int percent) {
+                        if (progress)
+                            post(owner.get(), [weak, progress, percent] {
+                                if (!weak.expired())
+                                    progress(percent);
+                            });
+                    };
+                    return start(selected(print->device), *print, stop.get(), notify);
+                }
+                auto& request = std::get<Control>(command);
+                return control(selected(request.device), request, stop.get());
+            },
+            keep_monitor);
     }
 
     void watch(Device device, Update update, Task disconnected) override
     {
+        if (observer)
+            unwatch();
         observer = std::make_shared<Watch>(Watch{std::move(update), std::move(disconnected)});
         post(worker.get(), [this, device, weak = std::weak_ptr<Watch>(observer)] {
             listener = weak;
@@ -299,6 +387,43 @@ public:
         });
     }
 
+    void set_light(Device device, bool on, Completion<Report> done) override
+    {
+        if (operation || !observer)
+            return done(Problem{Error::Busy});
+        post(worker.get(), [this, device, on, done = std::move(done), weak = std::weak_ptr<Watch>(observer)] {
+            if (weak.expired())
+                return;
+            try {
+                require(!light && watched && watched->address == device.address, Error::Busy);
+                auto& session  = selected(device);
+                auto& state    = session.state();
+                auto  readings = state.light_count, peripherals = state.peripheral_count;
+                session.poll(0);
+                auto report = state.validate(device);
+                if (readings != state.light_count || peripherals != state.peripheral_count)
+                    notify_report(report);
+                require(report.camera_light.has_value());
+                session.query("light");
+                light = LightChange{on, state.light_count, state.light_refusals, Clock::now() + 3s, done};
+            } catch (...) {
+                post(owner.get(), [weak, done] {
+                    if (weak.lock())
+                        done(Problem{Error::Unavailable});
+                });
+            }
+        });
+    }
+
+    void frame_rate(FrameRate limit) override
+    {
+        post(worker.get(), [this, limit] {
+            rate = limit;
+            if (video)
+                video->frame_rate(rate);
+        });
+    }
+
     void camera(Frame show) override
     {
         feed.reset();
@@ -307,27 +432,28 @@ public:
             feed->show = std::move(show);
         }
         post(worker.get(), [this, weak = std::weak_ptr<Feed>(feed), queued = feed ? feed->queued : nullptr] {
-            video.reset();
+            stop_camera();
             if (weak.expired())
                 return;
-            deliver = [this, weak, queued](GBytes* bytes) {
-                if (weak.expired() || (bytes && queued->exchange(true)))
+            deliver = [this, weak, queued](Video value) {
+                if (weak.expired() || (std::holds_alternative<VideoFrame>(value) && queued->exchange(true)))
                     return;
-                std::shared_ptr<GBytes> pixels;
-                if (bytes)
-                    pixels.reset(g_bytes_ref(bytes), g_bytes_unref);
-                post(owner.get(), [weak, pixels] {
+                post(owner.get(), [weak, value = std::move(value)]() mutable {
                     if (auto view = weak.lock()) {
                         view->queued->store(false);
-                        view->show(pixels.get());
+                        view->show(std::move(value));
                     }
                 });
             };
             try {
                 require(watched.has_value());
-                video = open_camera(selected(*watched), deliver);
+                auto& session      = selected(*watched);
+                auto  availability = session.state().validate(*watched).camera;
+                if (availability != CameraAvailability::Present)
+                    return deliver(availability == CameraAvailability::Missing ? CameraError::Missing : CameraError::Stream);
+                video = open_camera(session, deliver, rate);
             } catch (...) {
-                deliver(nullptr);
+                deliver(CameraError::Connection);
             }
         });
     }
@@ -337,7 +463,8 @@ public:
         observer.reset();
         feed.reset();
         post(worker.get(), [this] {
-            video.reset();
+            stop_camera();
+            light.reset();
             watched.reset();
         });
     }

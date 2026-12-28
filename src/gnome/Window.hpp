@@ -14,6 +14,7 @@ void clicked(GtkWidget* widget, Action action);
 void changed(gpointer object, const char* property, Action action);
 void fired(gpointer object, const char* signal, Action action);
 
+class PrinterMonitor;
 class Window
 {
 public:
@@ -71,6 +72,7 @@ private:
     void        remember(const App::fs::path& path);
     std::string printer_addresses, last_printer, filename_pattern;
     std::unique_ptr<App::Lan::PrinterService>      printers;
+    std::shared_ptr<PrinterMonitor>                monitor;
     AdwDialog*                                     printer_dialog    = nullptr;
     bool                                           checking_printers = false;
     void                                           bind_printers();

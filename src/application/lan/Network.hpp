@@ -60,8 +60,10 @@ Report control(Session& session, const Control& request, GCancellable* stop);
 class Camera
 {
 public:
-    virtual ~Camera()            = default;
-    virtual bool stalled() const = 0;
+    virtual ~Camera()                                             = default;
+    virtual std::optional<CameraError> poll(Session& session)     = 0;
+    virtual void                       frame_rate(FrameRate rate) = 0;
+    virtual void                       stop(Session& session)     = 0;
 };
-std::unique_ptr<Camera> open_camera(Session& session, Frame frame);
+std::unique_ptr<Camera> open_camera(Session& session, Frame frame, FrameRate rate);
 } // namespace SlicerKlein::App::Lan

@@ -79,8 +79,8 @@ void exercise(std::string scenario, const char* file)
         expect(report.status == (scenario == "cloud" ? Status::Cloud : Status::Unavailable), "invalid endpoint accepted");
         return;
     }
-    expect(report.status == Status::Idle && report.camera && report.name == "Studio" &&
-               report.slots == std::vector<Spool>{{0, 2, "PLA", "#FF0003"}},
+    expect(report.status == Status::Idle && report.camera == CameraAvailability::Present && report.camera_light == false &&
+               report.name == "Studio" && report.slots == std::vector<Spool>{{0, 2, "PLA", "#FF0003"}},
            "bad initial report");
     service->select(report.device);
     if (scenario == "lost") {
@@ -91,6 +91,46 @@ void exercise(std::string scenario, const char* file)
         service.reset();
         while (g_main_context_iteration(g_main_context_get_thread_default(), false)) {}
         expect(lost == 1, "duplicate disconnect");
+        return;
+    }
+    if (scenario == "light" || scenario == "stale-light" || scenario == "bad-video" || scenario == "bad-url" || scenario == "no-decoder" ||
+        scenario == "fallback" || scenario == "cancel-camera") {
+        bool lost    = false;
+        int  updates = 0;
+        service->watch(report.device, [&](const Report&) { ++updates; }, [&] { lost = true; });
+        until([&] { return updates || lost; });
+        if (scenario == "light" || scenario == "stale-light") {
+            auto change = [&](bool on) { return await<Report>([&](auto done) { service->set_light(report.device, on, done); }); };
+            auto result = change(true);
+            if (scenario == "stale-light")
+                expect(std::get<Problem>(result).reason == Error::Unavailable, "authorized from stale reading");
+            else {
+                expect(std::get<Report>(result).camera_light == true, "light did not turn on");
+                expect(std::get<Report>(change(true)).camera_light == true, "redundant change failed");
+                expect(std::get<Report>(change(false)).camera_light == false, "light did not turn off");
+                expect(std::get<Problem>(change(true)).reason == Error::Refused, "ignored refusal");
+            }
+        } else if (scenario == "cancel-camera") {
+            service->camera([](Video) { g_assert_not_reached(); });
+            g_usleep(350000);
+            service->camera({});
+            g_usleep(1100000);
+        } else {
+            std::optional<Video> result;
+            service->camera([&](Video value) { result = std::move(value); });
+            until([&] { return result || lost; });
+            if (scenario == "fallback") {
+                expect(result && std::holds_alternative<VideoFrame>(*result), "info stream fallback failed");
+                service->release();
+                return;
+            }
+            auto expected = scenario == "no-decoder" ? CameraError::NoDecoder :
+                            scenario == "bad-url"    ? CameraError::Stream :
+                                                       CameraError::Decode;
+            expect(result && std::get<CameraError>(*result) == expected, "wrong camera diagnostic");
+        }
+        expect(!lost, "accessory failure lost printer");
+        service->release();
         return;
     }
     std::ifstream input(file, std::ios::binary);
@@ -156,13 +196,15 @@ void exercise(std::string scenario, const char* file)
         report        = std::get<Report>(result);
         auto expected = action == Action::Pause ? Status::Paused : action == Action::Resume ? Status::Printing : Status::Idle;
         expect(report.status == expected, "unexpected job state");
-        watch();
     }
     if (scenario == "camera") {
         bool received = false;
-        service->camera([&](GBytes* frame) {
-            g_assert(frame && g_bytes_get_size(frame) == frame_stride * frame_height);
-            auto pixels = static_cast<const guint8*>(g_bytes_get_data(frame, nullptr));
+        service->frame_rate(FrameRate::High);
+        service->camera([&](Video value) {
+            g_assert(g_main_context_is_owner(g_main_context_get_thread_default()));
+            auto& frame = std::get<VideoFrame>(value);
+            g_assert(frame.width == 160 && frame.height == 90 && g_bytes_get_size(frame.pixels.get()) == 160 * 90 * 3);
+            auto pixels = static_cast<const guint8*>(g_bytes_get_data(frame.pixels.get(), nullptr));
             g_assert(pixels[0] > 220);
             received = true;
         });

@@ -95,7 +95,8 @@ bool candidate(const std::string& host, unsigned port, std::string packet)
 
 bool camera_url(const std::string& host, const std::string& url)
 {
-    return url.size() <= 4096 && url.find('\0') == std::string::npos && url.rfind("http://" + host + ":18088/", 0) == 0;
+    return url.size() <= 4096 && url.find_first_of("\r\n#") == std::string::npos && url.find('\0') == std::string::npos &&
+           url.rfind("http://" + host + ":18088/", 0) == 0;
 }
 
 namespace {
@@ -291,11 +292,50 @@ void State::apply(const std::string& topic, const Json& packet)
     if (!packet.is_object() || packet.empty() || (packet.size() == 1 && packet.contains("msgid")))
         return;
     auto kind = packet.contains("type") ? field(packet, "type") : topic;
-    if (!one_of(kind, {"info", "tempature", "multiColorBox", "peripherie", "extfilbox", "print"}))
+    if (!one_of(kind, {"info", "tempature", "multiColorBox", "peripherie", "extfilbox", "print", "video", "light"}))
         return;
     auto  state = field(packet, "state"), action = field(packet, "action");
     auto& data = member(packet, "data");
     int   code = integer(packet, "code", 0);
+    // Optional peripheral errors must not poison print authorization.
+    if (kind == "video" || kind == "light") {
+        const bool failed = state == "failed" || (code != 0 && code != 200);
+        if (!failed && !state.empty() && !one_of(state, {"done", "success", "updated"}))
+            return;
+        if (kind == "video") {
+            if (action == "startCapture") {
+                ++capture_count;
+                capture_failed = failed;
+                capture_url    = field(member(data, "urls"), "rtspUrl");
+                if (!capture_url.empty() && !camera_url(address, capture_url)) {
+                    capture_url.clear();
+                    capture_failed = true;
+                }
+            }
+            return;
+        }
+        if (failed) {
+            if (action == "control")
+                ++light_refusals;
+            return;
+        }
+        // Kobra 4 reports the camera LED as type 3. Type 2 is a different lamp.
+        const auto& lights = member(data, "lights");
+        const Json* lamp   = &data;
+        if (lights.is_array()) {
+            auto it = std::find_if(lights.begin(), lights.end(), [](const Json& entry) { return integer(entry, "type") == 3; });
+            lamp    = it == lights.end() ? nullptr : &*it;
+        } else if (integer(data, "type") != 3)
+            return;
+        ++light_count;
+        camera_light.reset();
+        if (lamp) {
+            const auto& status = member(*lamp, "status");
+            if (status.is_boolean() || integer(*lamp, "status") == 0 || integer(*lamp, "status") == 1)
+                camera_light = status == true || status == 1;
+        }
+        return;
+    }
     if (kind == "multiColorBox" && (code == 0 || code == 200) && !one_of(state, {"done", "success"}))
         code = integer(data, "code", code);
     if (state == "failed" || (code != 0 && code != 200)) {
@@ -341,9 +381,15 @@ void State::apply(const std::string& topic, const Json& packet)
             previous = data.at("last_project");
     } else if (kind == "tempature")
         temperatures(data);
-    else if (kind == "peripherie" && data.contains("camera"))
-        has_camera = data.at("camera") == 1 || data.at("camera") == true;
-    else if (kind == "multiColorBox") {
+    else if (kind == "peripherie" && data.contains("camera")) {
+        const auto& camera = data.at("camera");
+        if (camera.is_boolean() || integer(data, "camera") == 0 || integer(data, "camera") == 1) {
+            has_camera = camera == 1 || camera == true;
+            if (!*has_camera)
+                camera_light.reset();
+            ++peripheral_count;
+        }
+    } else if (kind == "multiColorBox") {
         if (action != "getInfo" || state.empty() || one_of(state, {"done", "success"}))
             boxes(data, action == "getInfo");
     } else if (kind == "extfilbox" && action != "auto" && (state.empty() || one_of(state, {"done", "success"}))) {
@@ -365,7 +411,7 @@ void State::apply(const std::string& topic, const Json& packet)
         project(data, state, false);
 }
 
-std::string State::camera() const { return has_camera && camera_url(address, stream) ? stream : ""; }
+std::string State::camera() const { return has_camera.value_or(true) && camera_url(address, stream) ? stream : ""; }
 
 Report State::report() const
 {
@@ -400,10 +446,15 @@ Report State::report() const
     r.model = label(model.empty() ? reported_model : model);
     if (r.model.empty())
         r.model = r.kobra ? "Anycubic Kobra 4" : "Anycubic " + model_id;
-    r.name           = name;
-    r.firmware       = firmware;
-    r.job            = label(filename);
-    r.camera         = !camera().empty();
+    r.name     = name;
+    r.firmware = firmware;
+    r.job      = label(filename);
+    if (has_camera == false)
+        r.camera = CameraAvailability::Missing;
+    else if (has_camera == true || !camera().empty())
+        r.camera = CameraAvailability::Present;
+    if (r.kobra && r.camera == CameraAvailability::Present)
+        r.camera_light = camera_light;
     r.previous       = label(field(previous, "filename"));
     r.previous_state = label(field(previous, "state"));
     return r;

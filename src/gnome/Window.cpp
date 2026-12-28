@@ -104,6 +104,10 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     bind_profiles();
     bind_preview();
     bind_printers();
+    fired(window(), "unrealize", [this] {
+        printer_dialog = nullptr;
+        monitor.reset();
+    });
     g_object_bind_property(get("split"), "show-sidebar", get("sidebar-toggle"), "active",
                            GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
     auto narrow = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 930sp"));
@@ -215,6 +219,7 @@ Window::~Window()
     if (backup_timer)
         g_source_remove(backup_timer);
     printer_dialog = nullptr;
+    monitor.reset();
     printers.reset();
     std::error_code ec;
     fs::remove(recovery, ec);
