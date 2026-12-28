@@ -493,8 +493,8 @@ Known costs and gaps from the release review of December 2026:
   64 edits grew memory by about 500 MiB. Unpainted, the same edit took
   0.2 ms. If this affects real projects, share the marks as an immutable
   pointer, like the mesh.
-- `project(VERSION)` is a placeholder until the first public release. Then
-  add a `<releases>` entry and screenshots to the
-  [AppStream metadata](../data/io.github.ckornacker.SlicerKlein.metainfo.xml.in).
+- The [AppStream metadata](../data/io.github.ckornacker.SlicerKlein.metainfo.xml.in)
+  still needs screenshots. Update its newest `<release>`, `project(VERSION)` and
+  [debian/changelog](../debian/changelog) together for each release.
 - German covers 58% of the extracted messages. Descriptions in Advanced
   Settings are the largest gap.

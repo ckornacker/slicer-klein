@@ -9,8 +9,8 @@ Universe component for Gmsh and Mosquitto.
 One source build produces two binary packages. The desktop and MCP server
 are in slicer-klein. It only Suggests slicer-klein-step, so a normal APT
 installation leaves out the converter and its Gmsh dependencies. Install
-the helper separately for STEP/STP import, including after upgrading from
-an older combined package. Gmsh remains a build dependency for the helper.
+the helper separately for STEP/STP import. Building the packages always
+requires Gmsh.
 
 The helper takes the version from debian/changelog. It archives the working
 copies of tracked upstream files and copies debian/ into a temporary build
@@ -24,8 +24,8 @@ also name an individual in Uploaders. Finalize debian/changelog with the
 target suite and the changelog author's public contact address.
 
 Debian builds set KLEIN_USE_SYSTEM_DEPS=ON. Both the application and the
-MCP protocol use the same installed nlohmann JSON headers. The development
-packages for JSON 3.11 and 3.12 are alternatives. Install only one.
+MCP protocol use the same installed nlohmann JSON headers. The two JSON
+development packages in debian/control are alternatives. Install only one.
 Eigen, NanoSVG, tl::expected and Catch2 3 also come from the distribution.
 Catch2 is needed only for tests. The Git checkout retains bundled headers
 for the default developer build.
@@ -51,6 +51,30 @@ files together. To prepare only the source on a machine without the target
 build dependencies, use a clean checkout and run
 
     debian/build-packages -S -d -nc
+
+Versions and archive area
+-------------------------
+
+The upstream version is project(VERSION) in CMakeLists.txt. The first entry
+in debian/changelog, the newest release in the AppStream metadata and the tag
+v<version> use the same number. build-packages stops if the first three
+differ.
+
+    <version>-1                 a Debian revision
+    <version>-0ubuntu1          an Ubuntu upload without a Debian package
+    <version>-1~ppa1~<series>1  a PPA build of <version>-1 for one series
+
+For a snapshot after a release, use <version>+git<date>-1. Increase only the
+last part for packaging changes.
+
+The source is in contrib. It is free software, but the application does not
+start without the printer profiles of Anycubic Slicer Next, and no Debian or
+Ubuntu archive has that package. Policy 2.2 allows packages in main neither to
+depend on nor to recommend such software. Ubuntu maps contrib to multiverse.
+The Disclaimer in debian/copyright gives the reason.
+
+debian/watch finds new tags. It covers the main tarball only. The versions of
+Manifold and cxxmcp follow the pins in CMake.
 
 Rebuild for the target distribution
 -----------------------------------

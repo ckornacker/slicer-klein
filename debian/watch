@@ -1,0 +1,5 @@
+Version: 5
+# Manifold and cxxmcp are separate components with versions pinned in CMake.
+Template: GitHub
+Owner: ckornacker
+Project: slicer-klein

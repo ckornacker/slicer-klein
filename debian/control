@@ -1,6 +1,5 @@
 Source: slicer-klein
-Section: graphics
-Priority: optional
+Section: contrib/graphics
 Maintainer: Slicer Klein contributors <ckornacker@users.noreply.github.com>
 Build-Depends:
  debhelper-compat (= 13),
@@ -30,7 +29,6 @@ Build-Depends:
  pkgconf,
  python3:any <!nocheck>,
 Standards-Version: 4.7.4
-Rules-Requires-Root: no
 Homepage: https://github.com/ckornacker/slicer-klein
 Vcs-Git: https://github.com/ckornacker/slicer-klein.git
 Vcs-Browser: https://github.com/ckornacker/slicer-klein
@@ -50,16 +48,15 @@ Description: GNOME application for preparing Anycubic 3D prints
  work on private projects or explicitly shared desktop windows.
  .
  Slicer Klein needs the engine and printer profiles from a separate
- installation of Anycubic Slicer Next for Linux. Custom installations
- can be selected with ANYCUBIC_ENGINE and ANYCUBIC_PROFILES.
+ installation of Anycubic Slicer Next for Linux, which is not part of
+ Debian or Ubuntu. Custom installations can be selected with
+ ANYCUBIC_ENGINE and ANYCUBIC_PROFILES.
 
 Package: slicer-klein-step
 Architecture: linux-any
 Depends:
  ${misc:Depends},
  ${shlibs:Depends},
-Breaks: slicer-klein (<< 0~git20261228.3-0local1~)
-Replaces: slicer-klein (<< 0~git20261228.3-0local1~)
 Description: STEP import helper for Slicer Klein
  Convert STEP and STP models to binary STL meshes using Gmsh.
  Slicer Klein and its MCP server automatically use this helper when

@@ -9,6 +9,13 @@ name=$(dpkg-parsechangelog -SSource)
 version=$(dpkg-parsechangelog -SVersion)
 upstream=${version#*:}
 upstream=${upstream%-*}
+# One release number for the package, the application and its metadata.
+project=$(sed -n '/^project(/,/)/s/.*VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+release=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' data/*.metainfo.xml.in | head -n 1)
+if [[ ${upstream%%[+~]*} != "$project" || $release != "$project" ]]; then
+    echo "Version mismatch: changelog $upstream, CMake $project, AppStream $release" >&2
+    exit 1
+fi
 epoch=$(git log -1 --format=%ct -- . ':!debian')
 out=$PWD/build-deb
 mkdir -p "$out/cache"
