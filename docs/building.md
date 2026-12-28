@@ -1,9 +1,8 @@
 # Build and install from source
 
-Slicer Klein builds without an Anycubic source checkout or submodule. At
-runtime it needs Anycubic Slicer Next for Linux, which supplies the slicing
-executable, printer presets and matching plate artwork.
-The [tested package](../agents/installed-anycubic.md) reports version 2.0.0.7.
+At runtime Slicer Klein needs Anycubic Slicer Next for Linux, which supplies
+the slicing executable, printer presets and matching plate artwork.
+The [engine notes](engine.md) describe how Slicer Klein uses it.
 
 ## Required tools and libraries
 
@@ -14,11 +13,13 @@ The [tested package](../agents/installed-anycubic.md) reports version 2.0.0.7.
 - Files and STEP import: libarchive, libxml2, Gmsh headers and shared library
 - LAN printing: libsoup 3, libmosquitto 2 and OpenSSL 3
 
-Tests use Python 3 and the OpenSSL command-line tool. The camera test also
-uses the [video playback dependencies](lan-printing.md#video-plugins).
+Tests use Python 3 and the OpenSSL command-line tool, and the UI tests run in
+Weston. The camera test also uses the [video playback dependencies](lan-printing.md#video-plugins).
 The default build uses bundled Eigen, NanoSVG, JSON and Catch2 headers.
-CMake fetches the Manifold 3.3.2 and cxxmcp 1.3.0 source archives from
-their upstream GitHub tags and verifies their SHA-256 checksums.
+CMake fetches the Manifold and cxxmcp source archives from their upstream
+GitHub tags and verifies their SHA-256 checksums. The `FetchContent_Declare`
+calls in `src/application/CMakeLists.txt` and `src/mcp/CMakeLists.txt` set the
+versions.
 At runtime, use the Adwaita icon theme and a driver with desktop OpenGL 3.3.
 
 ## Build and run with the CMake preset
@@ -41,13 +42,13 @@ also uses the installed tl::expected and shares the application's JSON
 headers. Tests use Catch2 3. The [Debian build](#build-a-debian-package)
 selects this configuration and lists the packages in [debian/control](../debian/control).
 
-For an offline build, pass
-`-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold-3.3.2` and
-`-DFETCHCONTENT_SOURCE_DIR_CXXMCP=/path/to/cxxmcp-1.3.0` at configure time.
+For an offline build, unpack those two archives and pass
+`-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold` and
+`-DFETCHCONTENT_SOURCE_DIR_CXXMCP=/path/to/cxxmcp` at configure time.
 For an external Gmsh SDK, set `-DCMAKE_PREFIX_PATH=/path/to/sdk` to its
 prefix containing `include/gmsh.h` and `lib/libgmsh.so`. Use
 `-DGNOME_BUNDLE_GMSH=ON` to install a private copy of that library with the
-STEP helper. The tested SDK was Gmsh 4.14.1. The default installation
+STEP helper. The default installation
 expects the system MQTT client library (`libmosquitto1` on Ubuntu). For a
 local SDK with no system copy, use `-DGNOME_BUNDLE_MOSQUITTO=ON` to install
 the library privately alongside Gmsh.
@@ -95,9 +96,7 @@ and skips their recommended development packages and documentation.
 sudo apt install --no-install-recommends "./build-deb/slicer-klein-step_$(dpkg-parsechangelog -SVersion)_$(dpkg --print-architecture).deb"
 ```
 
-Both packages are built together, so building still requires Gmsh headers.
-If you upgrade from a combined package, install `slicer-klein-step` to keep
-STEP import.
+Both packages are built together, so building always requires the Gmsh headers.
 
 Rebuild for each target release. The same source package works with
 standard Debian build tools on systems providing the versions in

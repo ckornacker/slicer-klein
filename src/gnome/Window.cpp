@@ -478,7 +478,6 @@ void Window::bind_actions()
         // TRANSLATORS: Replace this with your own name and optional address, one per line.
         adw_about_dialog_set_translator_credits(dialog, _("translator-credits"));
         adw_about_dialog_set_comments(dialog, _("A native GNOME slicer for Anycubic 3D printers"));
-        adw_about_dialog_add_link(dialog, _("Anycubic Slicer Next source code"), "https://github.com/ANYCUBIC-3D/AnycubicSlicerNext");
         adw_about_dialog_set_license_type(dialog, GTK_LICENSE_GPL_3_0);
         adw_dialog_present(ADW_DIALOG(dialog), GTK_WIDGET(window()));
     });

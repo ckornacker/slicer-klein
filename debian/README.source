@@ -120,7 +120,7 @@ socket connection to two simulated desktop windows.
         "build-deb/slicer-klein-step_${version}_$(dpkg --print-architecture).deb" \
         "build-deb/slicer-klein_${version}.dsc" -- schroot resolute
 
-DEB_BUILD_OPTIONS=nocheck skips the build-time tests. See agents/gnome.md
+DEB_BUILD_OPTIONS=nocheck skips the build-time tests. See tests/AGENTS.md
 for integration suites requiring loopback ports, Wayland or the separately
 installed Anycubic engine. No vendor files are in the package. The engine is
 a recommendation so users with a custom installation can supply its paths

@@ -1,7 +1,7 @@
 usr/bin/slicer-klein
 usr/bin/slicer-klein-mcp
 usr/share/applications
-usr/share/doc/slicer-klein/agents
+usr/share/doc/slicer-klein/mcp.md
 usr/share/icons
 usr/share/locale
 usr/share/metainfo

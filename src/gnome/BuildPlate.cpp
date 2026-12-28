@@ -70,8 +70,8 @@ void main() {
 }
 )";
 
-// Like the upstream GLTexture, rasterize SVGs with NanoSVG. Filter premultiplied
-// colors so thin lettering stays legible when the whole plate fits in the view.
+// Rasterize SVGs with NanoSVG. Filter premultiplied colors so thin lettering
+// stays legible when the whole plate fits in the view.
 unsigned load_artwork(const fs::path& path)
 {
     constexpr int              limit = 2048;

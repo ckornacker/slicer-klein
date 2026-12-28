@@ -36,4 +36,4 @@ endif()
 # A targeted desktop build must also produce its installed companion.
 add_dependencies(slicer-klein slicer-klein-mcp)
 install(TARGETS slicer-klein-mcp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES "${PROJECT_SOURCE_DIR}/agents/mcp.md" DESTINATION ${CMAKE_INSTALL_DOCDIR}/agents)
+install(FILES "${PROJECT_SOURCE_DIR}/docs/mcp.md" DESTINATION ${CMAKE_INSTALL_DOCDIR})

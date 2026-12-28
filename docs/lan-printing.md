@@ -5,9 +5,8 @@
 Kobra 1 and 2 models, use **Export G-code**. The printer's model ID and
 reported names must agree with the selected profile before a transfer.
 
-Slicer Klein has its own C++ LAN client, based on the
-[community protocol documentation](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
-It runs locally without Python, a cloud account or an Anycubic network plugin.
+The LAN client is part of Slicer Klein. It runs locally without a cloud
+account or an Anycubic network plugin.
 The GTK workflow and network protocol have been tested with simulated printers.
 Printing and live video still need supervised validation on physical printers.
 Camera light control is specific to the Kobra 4.

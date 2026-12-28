@@ -525,9 +525,6 @@ msgstr "Hilfe und Diagnose"
 msgid "A native GNOME slicer for Anycubic 3D printers"
 msgstr "Eine native GNOME-Slicing-Anwendung für Anycubic-3D-Drucker"
 
-msgid "Anycubic Slicer Next source code"
-msgstr "Quellcode von Anycubic Slicer Next"
-
 msgid "About Slicer Klein"
 msgstr "Info zu Slicer Klein"
 
