@@ -6,7 +6,7 @@
 #include <fstream>
 #include <algorithm>
 #include <stdexcept>
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 namespace {
 struct Temp
 {
@@ -164,4 +164,4 @@ std::vector<Part> import_models(const fs::path& path)
         throw std::runtime_error("No readable models in this archive.");
     return result;
 }
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

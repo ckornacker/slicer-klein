@@ -13,7 +13,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 // The read-only mapping outlives the job directory without keeping a second
 // complete in-memory copy of the compressed print job.
 struct SlicedPackage
@@ -641,4 +641,4 @@ Result slice(const Profiles&                       profiles,
         result.warning += info.value("warning_message", "");
     return result;
 }
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

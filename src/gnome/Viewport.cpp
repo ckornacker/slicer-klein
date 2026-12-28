@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
 struct Strand
@@ -759,4 +759,4 @@ void Viewport::render()
     glUseProgram(0);
     glDisable(GL_DEPTH_TEST);
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

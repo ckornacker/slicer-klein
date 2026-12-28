@@ -11,7 +11,7 @@
 #define NANOSVG_IMPLEMENTATION
 #include <nanosvg/nanosvg.h>
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 namespace {
 using Solid = manifold::Manifold;
 using Point = std::array<float, 3>;
@@ -733,4 +733,4 @@ MeshReport analyze(const Part& p)
     result.volume = std::abs(result.volume);
     return result;
 }
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

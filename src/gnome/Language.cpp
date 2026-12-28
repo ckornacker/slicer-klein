@@ -3,11 +3,11 @@
 #include <fstream>
 #include <glib/gi18n.h>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 std::string preferred_language()
 {
     std::string code;
-    std::ifstream(App::fs::path(g_get_user_config_dir()) / "slicer-klein" / "language") >> code;
+    std::ifstream(config_directory() / "language") >> code;
     return code == "de" || code == "en" ? code : "";
 }
 
@@ -40,4 +40,4 @@ void setup_language()
     bind_textdomain_codeset("slicer-klein", "UTF-8");
     textdomain("slicer-klein");
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

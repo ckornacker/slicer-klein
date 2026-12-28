@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 using Screen = Eigen::Vector2f;
 static const Screen behind_camera(-10000, -10000);
@@ -273,4 +273,4 @@ void Viewport::draw_guides(cairo_t* cr, int width, int height)
         write(end, text(std::string(1, "XYZ"[axis])));
     }
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

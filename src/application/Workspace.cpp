@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <tuple>
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 namespace {
 constexpr size_t max_vertices = 15000000;
 Bounds           extents(const Mesh& mesh, const Eigen::Matrix3f& matrix)
@@ -455,4 +455,4 @@ void write_stl(const fs::path& file, const Part& part, const std::atomic_bool* c
     }
     out.close();
 }
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

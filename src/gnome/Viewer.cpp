@@ -1,7 +1,7 @@
 #include "Forms.hpp"
 #include <glib/gi18n.h>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 
 // G-code from disk is only for inspection. It never replaces a project's exportable slice.
@@ -110,4 +110,4 @@ void Window::inspect(const fs::path& path, unsigned plate)
         };
     });
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

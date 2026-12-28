@@ -1,4 +1,5 @@
 #include "Window.hpp"
+#include "application/Anycubic.hpp"
 #include "application/Geometry.hpp"
 #include <algorithm>
 #include <cstring>
@@ -6,7 +7,7 @@
 #include <glib/gi18n.h>
 #include <stdexcept>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
 void destroy_action(gpointer data, GClosure*) { delete static_cast<Action*>(data); }
@@ -49,11 +50,6 @@ std::string extension(const fs::path& path)
         c = g_ascii_tolower(c);
     return ext;
 }
-fs::path location(const char* variable, const char* normal)
-{
-    auto path = g_getenv(variable);
-    return fs::absolute(path && *path ? path : normal);
-}
 std::vector<fs::path> paths_for(GListModel* files)
 {
     std::vector<fs::path> paths;
@@ -84,8 +80,8 @@ Window::Window(GtkApplication* application)
     : app(application)
     , builder(gtk_builder_new_from_resource("/io/github/ckornacker/SlicerKlein/Window.ui"), g_object_unref)
     , view(GTK_GL_AREA(get("canvas")))
-    , profiles(std::make_shared<Profiles>(location("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic")))
-    , engine(location("ANYCUBIC_ENGINE", "/usr/bin/AnycubicSlicerNext"))
+    , profiles(std::make_shared<Profiles>(Anycubic::profiles()))
+    , engine(Anycubic::engine())
 {
     initial = profiles->defaults();
     std::string setup_error;
@@ -640,10 +636,6 @@ void Window::refresh()
     gtk_widget_set_tooltip_text(widget("summary"), busy ? nullptr : summary.c_str());
     syncing = false;
 }
-} // namespace Slic3r::Gnome
-
-namespace Slic3r::Gnome {
-using namespace App;
 
 void Window::job(const char* status, std::function<Action()> run)
 {
@@ -949,4 +941,4 @@ bool Window::close()
     ask_to_save([this] { gtk_window_destroy(window()); });
     return true;
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

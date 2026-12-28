@@ -1,4 +1,5 @@
 #include "Forms.hpp"
+#include "application/Anycubic.hpp"
 #include "application/Geometry.hpp"
 #include <algorithm>
 #include <cmath>
@@ -6,7 +7,7 @@
 #include <sstream>
 #include <nlohmann/json.hpp>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
 // Consult only APT's local index. No downloads or changes to the installation.
@@ -124,7 +125,7 @@ void Window::bind_profiles()
                 f.detail(_("Executable"), engine.string());
                 f.detail(_("Profile bundle"), bundle.empty() ? _("Unknown version") : bundle);
                 auto& [installed, candidate] = versions;
-                if (engine == "/usr/bin/AnycubicSlicerNext" && !installed.empty() && !candidate.empty() && candidate != "(none)") {
+                if (engine == Anycubic::DEFAULT_ENGINE && !installed.empty() && !candidate.empty() && candidate != "(none)") {
                     f.group(_("Local package index"),
                             _("The index may be out of date. Use the system software updater to refresh it and install updates."));
                     f.detail(_("Installed package"), installed);
@@ -580,4 +581,4 @@ void Window::bind_profiles()
         });
     });
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

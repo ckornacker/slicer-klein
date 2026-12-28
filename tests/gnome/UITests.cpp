@@ -1,10 +1,11 @@
 #include "gnome/Window.hpp"
+#include "application/Anycubic.hpp"
 #include "application/Design.hpp"
 #include <iostream>
 #include <fstream>
 #include <stdexcept>
 
-using namespace Slic3r;
+using namespace SlicerKlein;
 using Gnome::Window;
 
 namespace {
@@ -1453,9 +1454,7 @@ int main()
         std::cerr << "No Wayland display. Run scripts/test-gnome-wayland.sh for headless testing.\n";
         return 77;
     }
-    const char *profiles = g_getenv("ANYCUBIC_PROFILES"), *engine = g_getenv("ANYCUBIC_ENGINE");
-    if (!App::fs::exists(profiles ? profiles : "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic") ||
-        !App::fs::exists(engine ? engine : "/usr/bin/AnycubicSlicerNext"))
+    if (!App::fs::exists(App::Anycubic::profiles()) || !App::fs::exists(App::Anycubic::engine()))
         return 77;
     g_autoptr(AdwApplication) app = adw_application_new("io.github.ckornacker.SlicerKlein", G_APPLICATION_NON_UNIQUE);
     if (!g_application_register(G_APPLICATION(app), nullptr, nullptr))

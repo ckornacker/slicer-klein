@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
 using Parts = std::vector<Part>;
@@ -838,4 +838,4 @@ void Window::sync_editor(bool preview)
         adw_banner_set_revealed(ADW_BANNER(get("notice")), true);
     }
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

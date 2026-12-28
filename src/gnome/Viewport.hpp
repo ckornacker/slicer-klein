@@ -5,7 +5,7 @@
 #include <memory>
 #include <optional>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 // Transient world-space hits. Reproject them on every redraw, including camera changes.
 struct Measurement
 {
@@ -105,4 +105,4 @@ private:
     void                                                     drag(double dx, double dy);
     void                                                     release();
 };
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

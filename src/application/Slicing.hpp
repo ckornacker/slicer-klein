@@ -3,7 +3,7 @@
 #include <atomic>
 #include <functional>
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 enum class Feature { Wall, Infill, Support, Surface, Other };
 struct Path
 {
@@ -56,4 +56,4 @@ Result                slice(const Profiles&                       profiles,
                             const fs::path&                       engine,
                             const std::atomic_bool&               cancel,
                             std::function<void(int, std::string)> progress = {});
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

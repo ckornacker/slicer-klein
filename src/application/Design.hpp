@@ -1,7 +1,7 @@
 #pragma once
 #include "Geometry.hpp"
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 enum class Structure { Box, RoundBox, Cylinder, Hexagon, Slot, Cone, Tube, Tray, Tag, Sphere };
 struct Dimensions
 {
@@ -40,4 +40,4 @@ struct SurfaceRun
 };
 Part              apply_tool(const Part& base, Part tool, const Placement& placement, std::vector<SurfaceRun>* surfaces = nullptr);
 std::vector<Part> equal_sections(const Part& part, int axis, unsigned count);
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

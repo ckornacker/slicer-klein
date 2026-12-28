@@ -2,7 +2,7 @@
 #include "Window.hpp"
 #include <glib/gi18n.h>
 #include <stdexcept>
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 // Each editor owns its controls through the dialog. Read values only when the user confirms.
 class Form
 {
@@ -125,4 +125,4 @@ inline double number(GtkWidget* w)
 inline unsigned    index_of(GtkWidget* w) { return adw_combo_row_get_selected(ADW_COMBO_ROW(w)); }
 inline bool        active(GtkWidget* w) { return adw_switch_row_get_active(ADW_SWITCH_ROW(w)); }
 inline std::string content(GtkWidget* w) { return gtk_editable_get_text(GTK_EDITABLE(w)); }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <glib/gi18n.h>
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 namespace {
 using Solid = manifold::Manifold;
 using detail::model;
@@ -203,4 +203,4 @@ std::vector<Part> equal_sections(const Part& part, int axis, unsigned count)
     }
     return pieces;
 }
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 namespace fs     = std::filesystem;
 using Vec        = Eigen::Vector3f;
 using Bounds     = Eigen::AlignedBox3f;
@@ -157,4 +157,4 @@ struct Document
     ProjectFormat format = ProjectFormat::Geometry;
 };
 Document open_project(const fs::path& path, const Project& defaults, const Profiles* profiles = nullptr);
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

@@ -1,6 +1,6 @@
 #pragma once
 #include "Workspace.hpp"
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 enum class Shape { Box, Cylinder, Sphere, Cone };
 enum class LetterStyle { Bold, Regular, Serif, Mono };
 enum class Boolean { Union, Subtract, Intersect };
@@ -31,4 +31,4 @@ struct MeshReport
 };
 std::vector<std::pair<double, double>> adaptive_layers(const Part& part, double fine, double coarse, unsigned smoothing);
 MeshReport                             analyze(const Part& part);
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

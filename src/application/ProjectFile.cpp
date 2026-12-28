@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <unistd.h>
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 namespace {
 using Json                          = nlohmann::json;
 using Files                         = std::map<std::string, std::string>;
@@ -795,4 +795,4 @@ void save_project(const fs::path& path, const Project& project, bool generic, co
         throw;
     }
 }
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

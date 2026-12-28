@@ -1,9 +1,10 @@
 #define CATCH_CONFIG_RUNNER
 #include <catch2/catch.hpp>
+#include "application/Anycubic.hpp"
 #include "application/Slicing.hpp"
 #include <fstream>
 
-using namespace Slic3r::App;
+using namespace SlicerKlein::App;
 
 namespace {
 struct Temp
@@ -23,9 +24,8 @@ struct Temp
     }
 };
 const fs::path cube   = fs::path(TEST_DATA_DIR) / "20mm_cube.obj";
-const fs::path vendor = std::getenv("ANYCUBIC_PROFILES") ? std::getenv("ANYCUBIC_PROFILES") :
-                                                           "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic";
-const fs::path engine = std::getenv("ANYCUBIC_ENGINE") ? std::getenv("ANYCUBIC_ENGINE") : "/usr/bin/AnycubicSlicerNext";
+const fs::path vendor = Anycubic::profiles();
+const fs::path engine = Anycubic::engine();
 } // namespace
 
 int main(int argc, char** argv)

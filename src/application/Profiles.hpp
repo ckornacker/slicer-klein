@@ -1,7 +1,7 @@
 #pragma once
 #include "Workspace.hpp"
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 // Optional display assets from the model profile, shared by its nozzle variants.
 struct BedAssets
 {
@@ -56,4 +56,4 @@ private:
     std::map<std::string, Machine> printers;
 };
 std::string decimal(double number);
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

@@ -3,7 +3,7 @@
 #include <glib/gi18n.h>
 
 namespace {
-using Slic3r::Gnome::Window;
+using SlicerKlein::Gnome::Window;
 
 struct Session
 {
@@ -33,7 +33,7 @@ void activate(GtkApplication* app, Session* session)
 
 int main(int argc, char** argv)
 {
-    Slic3r::Gnome::setup_language();
+    SlicerKlein::Gnome::setup_language();
     g_set_application_name("Slicer Klein");
     g_autoptr(AdwApplication) app = adw_application_new("io.github.ckornacker.SlicerKlein",
                                                         GApplicationFlags(G_APPLICATION_HANDLES_OPEN | G_APPLICATION_NON_UNIQUE));
@@ -43,7 +43,7 @@ int main(int argc, char** argv)
                          activate(app, session);
                          if (!session->window)
                              return;
-                         std::vector<Slic3r::App::fs::path> paths;
+                         std::vector<SlicerKlein::App::fs::path> paths;
                          for (int i = 0; i < count; ++i) {
                              g_autofree char* path = g_file_get_path(files[i]);
                              if (path)

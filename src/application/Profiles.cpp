@@ -9,7 +9,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace Slic3r::App {
+namespace SlicerKlein::App {
 namespace {
 using Json    = nlohmann::json;
 using Catalog = std::map<std::string, Json>;
@@ -900,4 +900,4 @@ std::string Profiles::vendor_settings(const Project& p) const
     }
     return settings.dump();
 }
-} // namespace Slic3r::App
+} // namespace SlicerKlein::App

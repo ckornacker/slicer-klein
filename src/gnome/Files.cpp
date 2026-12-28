@@ -7,7 +7,7 @@
 #include <csignal>
 #include <charconv>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 void Window::path_dialog(const char* title, std::string suggestion, std::function<void(fs::path)> callback, bool folder)
 {
@@ -201,4 +201,4 @@ void Window::bind_files()
     action("generic", nullptr, [share] { share(false); });
     action("vendor", nullptr, [share] { share(true); });
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

@@ -2,7 +2,7 @@
 #include "application/Design.hpp"
 #include <cmath>
 
-using namespace Slic3r::App;
+using namespace SlicerKlein::App;
 
 namespace {
 void require_closed(const Part& p)

@@ -1,0 +1,18 @@
+#pragma once
+#include <cstdlib>
+#include <filesystem>
+
+namespace SlicerKlein::App::Anycubic {
+// Resolve overrides before the slicer switches to a private job directory.
+inline constexpr char        DEFAULT_ENGINE[] = "/usr/bin/AnycubicSlicerNext";
+inline std::filesystem::path location(const char* variable, const char* fallback)
+{
+    const char* path = std::getenv(variable);
+    return std::filesystem::absolute(path && *path ? path : fallback);
+}
+inline std::filesystem::path engine() { return location("ANYCUBIC_ENGINE", DEFAULT_ENGINE); }
+inline std::filesystem::path profiles()
+{
+    return location("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic");
+}
+} // namespace SlicerKlein::App::Anycubic

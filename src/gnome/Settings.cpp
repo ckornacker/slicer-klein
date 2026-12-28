@@ -4,7 +4,7 @@
 #include <set>
 #include <glib/gi18n.h>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
 GtkWidget* group(GtkWidget* page, const char* title)
@@ -516,4 +516,4 @@ void Window::advanced()
     adw_dialog_set_focus(dialog, search);
     adw_dialog_present(dialog, GTK_WIDGET(window()));
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

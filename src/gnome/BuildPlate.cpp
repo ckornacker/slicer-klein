@@ -6,7 +6,7 @@
 #define NANOSVGRAST_IMPLEMENTATION
 #include <nanosvg/nanosvgrast.h>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
 const char* plate_vertex   = R"(#version 330 core
@@ -232,4 +232,4 @@ void Viewport::draw_bed(const Eigen::Matrix4f& matrix)
     glUseProgram(shader);
     glDrawArrays(GL_LINES, bed_vertices, 6);
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

@@ -4,7 +4,7 @@
 #include <memory>
 #include <stdexcept>
 
-namespace Slic3r::Gnome::Lan {
+namespace SlicerKlein::Gnome::Lan {
 namespace {
 GSubprocess* launch()
 {
@@ -143,4 +143,4 @@ CameraSwitch monitor(AdwDialog* owner, const Json& command, std::function<void(c
         return bool(g_output_stream_write_all(pipe, line, strlen(line), nullptr, nullptr, nullptr));
     };
 }
-} // namespace Slic3r::Gnome::Lan
+} // namespace SlicerKlein::Gnome::Lan

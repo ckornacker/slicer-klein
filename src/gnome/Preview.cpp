@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <sstream>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 void Window::switch_plate(size_t index)
 {
@@ -333,4 +333,4 @@ void Window::show_key(bool preview)
     }
     gtk_label_set_markup(GTK_LABEL(get("scale-text")), legend.c_str());
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

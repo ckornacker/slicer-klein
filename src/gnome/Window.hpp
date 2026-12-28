@@ -4,9 +4,10 @@
 #include <functional>
 #include <memory>
 
-namespace Slic3r::Gnome {
-void        setup_language();
-std::string preferred_language();
+namespace SlicerKlein::Gnome {
+inline App::fs::path config_directory() { return App::fs::path(g_get_user_config_dir()) / "slicer-klein"; }
+void                 setup_language();
+std::string          preferred_language();
 using Action = std::function<void()>;
 void clicked(GtkWidget* widget, Action action);
 void changed(gpointer object, const char* property, Action action);
@@ -33,22 +34,22 @@ private:
     Viewport                                               view;
     std::shared_ptr<App::Profiles>                         profiles;
     App::fs::path                                          engine, file;
-    const App::fs::path                             setup_file = App::fs::path(g_get_user_config_dir()) / "slicer-klein" / "defaults.json";
-    App::Project                                    initial;
-    App::History                                    history;
-    std::shared_ptr<App::Result>                    result;
-    std::shared_ptr<std::atomic_bool>               cancel;
-    bool                                            syncing = false, busy = false, closing = false;
-    std::map<std::string, GtkWidget*>               rows;
-    std::map<std::string, std::vector<std::string>> values;
-    GtkWidget *                                     volume = nullptr, *help = nullptr, *model_size = nullptr, *model_tools = nullptr;
-    void                                            action(const char* name, const char* shortcut, Action fn);
-    void                                            enable(const char* name, bool on);
-    void                                            bind_actions();
-    void                                            setup();
-    void                                            rename_plate();
-    void                                            sync_settings();
-    void                                            advanced();
+    const App::fs::path                                    setup_file = config_directory() / "defaults.json";
+    App::Project                                           initial;
+    App::History                                           history;
+    std::shared_ptr<App::Result>                           result;
+    std::shared_ptr<std::atomic_bool>                      cancel;
+    bool                                                   syncing = false, busy = false, closing = false;
+    std::map<std::string, GtkWidget*>                      rows;
+    std::map<std::string, std::vector<std::string>>        values;
+    GtkWidget *                                            volume = nullptr, *help = nullptr, *model_size = nullptr, *model_tools = nullptr;
+    void                                                   action(const char* name, const char* shortcut, Action fn);
+    void                                                   enable(const char* name, bool on);
+    void                                                   bind_actions();
+    void                                                   setup();
+    void                                                   rename_plate();
+    void                                                   sync_settings();
+    void                                                   advanced();
     enum class FileAction { Open, Save, Gcode, Package };
     void        choose(FileAction operation, Action after = {});
     void        save(App::fs::path path, Action after = {});
@@ -101,4 +102,4 @@ private:
     void                                           info(const char* title, const std::string& text);
     bool                                           close();
 };
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

@@ -4,7 +4,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 using Lan::Json;
 namespace {
@@ -653,4 +653,4 @@ void Window::show_printer(const std::string& data)
                     gtk_widget_set_sensitive(choice.first, false);
             });
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace Slic3r::Gnome {
+namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
 using Parts    = std::vector<Part>;
@@ -720,4 +720,4 @@ void Window::bind_design()
         });
     });
 }
-} // namespace Slic3r::Gnome
+} // namespace SlicerKlein::Gnome
