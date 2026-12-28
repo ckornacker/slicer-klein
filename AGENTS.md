@@ -34,8 +34,8 @@ SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh
 ```
 
 [Validation](agents/gnome.md#validation) lists dependencies and targeted
-commands. Check for skipped tests. Use the mock helper next to the test
-binary for printer UI work. Keep printer addresses, credentials and user
+commands. Check for skipped tests. Inject the in-memory [mock printer](tests/MockPrinter.cpp)
+for printer UI work. Keep printer addresses, credentials and user
 projects out of Git. Real prints and printer controls require explicit
 authorization and supervision.
 

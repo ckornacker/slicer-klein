@@ -43,10 +43,11 @@ so 56 entries do not imply 56 distinct materials.
 | How does the desktop frontend work? | The upstream application uses C++ wxWidgets. The installed ELF links GTK 3, WebKitGTK and JavaScriptCore. Inspect installed `web/`, shaders, images, localizations and calibration assets. | UI strings, web assets and libraries indicate possible workflows. They do not prove a feature is enabled on a particular model. |
 | Can we implement Workbench from the package? | The package includes Workbench, MQTT, discovery and cloud libraries. [Anycubic's LAN guide](https://wiki.anycubic.com/en/fdm-3d-printer/kobra-4-combo/lan-connection-guide) describes the user workflow. | We have no verified public contract for pairing, transfers, camera or firmware. The installed executable is stripped. Library names alone cannot specify protocol semantics or server behavior. |
 
-The [GTK LAN workflow](../README.md#local-network-printing) uses a separate
-community library and [LAN protocol observations](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
+The [GTK LAN workflow](../README.md#local-network-printing) uses a
+[native C++ service](../src/application/lan/PrinterService.hpp) based on community
+[LAN protocol observations](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
 The GTK app uses the installed engine to generate the reviewed G-code and
-its own helper to transfer it. Simulation tests exercise this path. The
+the linked LAN library to transfer it. Simulation tests exercise this path. The
 vendor Workbench and cloud APIs remain unverified.
 
 One actionable discrepancy is the Kobra 4 **0.8 mm** default process referencing
