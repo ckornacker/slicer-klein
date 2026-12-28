@@ -120,7 +120,7 @@ void Window::bind_profiles()
             return [this, versions, bundle] {
                 Form f(_("Installation and Updates"), 525);
                 f.group(_("Slicing engine"),
-                        _("The GTK app uses the profiles and engine from Anycubic Slicer Next. Restart after updating them together."));
+                        _("Slicer Klein uses the profiles and engine from Anycubic Slicer Next. Restart after updating them together."));
                 f.detail(_("Executable"), engine.string());
                 f.detail(_("Profile bundle"), bundle.empty() ? _("Unknown version") : bundle);
                 auto& [installed, candidate] = versions;

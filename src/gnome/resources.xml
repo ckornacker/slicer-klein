@@ -1,6 +1,6 @@
 <gresources>
-  <gresource prefix="/io/github/anycubic/Slicer">
+  <gresource prefix="/io/github/ckornacker/SlicerKlein">
     <file>Window.ui</file>
-    <file alias="icons/128x128/apps/io.github.anycubic.Slicer.png">../../resources/images/AnycubicSlicer.png</file>
+    <file alias="icons/scalable/apps/io.github.ckornacker.SlicerKlein.svg">io.github.ckornacker.SlicerKlein.svg</file>
   </gresource>
 </gresources>

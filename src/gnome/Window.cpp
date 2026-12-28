@@ -82,7 +82,7 @@ void changed(gpointer object, const char* property, Action fn)
 
 Window::Window(GtkApplication* application)
     : app(application)
-    , builder(gtk_builder_new_from_resource("/io/github/anycubic/Slicer/Window.ui"), g_object_unref)
+    , builder(gtk_builder_new_from_resource("/io/github/ckornacker/SlicerKlein/Window.ui"), g_object_unref)
     , view(GTK_GL_AREA(get("canvas")))
     , profiles(std::make_shared<Profiles>(location("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic")))
     , engine(location("ANYCUBIC_ENGINE", "/usr/bin/AnycubicSlicerNext"))
@@ -407,9 +407,9 @@ void Window::bind_actions()
     });
     action("about", nullptr, [this] {
         auto dialog = ADW_ABOUT_DIALOG(adw_about_dialog_new());
-        adw_about_dialog_set_application_name(dialog, "Anycubic Slicer");
-        adw_about_dialog_set_application_icon(dialog, "io.github.anycubic.Slicer");
-        adw_about_dialog_set_comments(dialog, _("GNOME frontend for AnycubicSlicerNext. Slicing runs locally."));
+        adw_about_dialog_set_application_name(dialog, "Slicer Klein");
+        adw_about_dialog_set_application_icon(dialog, "io.github.ckornacker.SlicerKlein");
+        adw_about_dialog_set_comments(dialog, _("A native GNOME slicer for Anycubic 3D printers"));
         adw_about_dialog_add_link(dialog, _("Anycubic Slicer Next source code"), "https://github.com/ANYCUBIC-3D/AnycubicSlicerNext");
         adw_about_dialog_set_license_type(dialog, GTK_LICENSE_GPL_3_0);
         adw_dialog_present(ADW_DIALOG(dialog), GTK_WIDGET(window()));
@@ -532,7 +532,7 @@ void Window::refresh()
     if (!busy && !result)
         adw_toggle_group_set_active(mode, 0);
     bool empty = plate.parts.empty(), preview = result && adw_toggle_group_get_active(mode) == 1;
-    auto title = (file.empty() ? std::string(_("Untitled")) : file.filename().string()) + " — Anycubic Slicer";
+    auto title = (file.empty() ? std::string(_("Untitled")) : file.filename().string()) + " — Slicer Klein";
     if (history.dirty())
         title = "• " + title;
     gtk_window_set_title(window(), title.c_str());

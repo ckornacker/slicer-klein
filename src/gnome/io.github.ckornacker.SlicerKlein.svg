@@ -1,0 +1,39 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="base">
+      <stop stop-color="#13488a"/>
+      <stop offset=".48" stop-color="#1b65b5"/>
+      <stop offset=".52" stop-color="#123e79"/>
+      <stop offset="1" stop-color="#102f61"/>
+    </linearGradient>
+    <linearGradient id="layer" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#8eeff3"/>
+      <stop offset="1" stop-color="#2381e1"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0.9" y2="1">
+      <stop stop-color="#ffeb88"/>
+      <stop offset="1" stop-color="#ff9f35"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#ef751f"/>
+      <stop offset=".48" stop-color="#ff9634"/>
+      <stop offset=".52" stop-color="#c54e17"/>
+      <stop offset="1" stop-color="#e36814"/>
+    </linearGradient>
+    <path id="side" d="M8 36v9q0 4 5 7l45 25q6 3.5 12 0l45-25q5-3 5-7v-9Z"/>
+    <path id="top" d="M58 6q6-3.5 12 0l45 25q10 5 0 11L70 67q-6 3.5-12 0L13 42Q3 36 13 31Z"/>
+    <g id="slice">
+      <use xlink:href="#side" fill="url(#base)"/>
+      <use xlink:href="#top" fill="url(#layer)"/>
+      <path d="M12 41.5 58 67q6 3.5 12 0l46-25.5" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>
+    </g>
+  </defs>
+  <use xlink:href="#slice" y="40"/>
+  <use xlink:href="#slice" y="22"/>
+  <g transform="translate(0 2)">
+    <use xlink:href="#side" fill="url(#edge)"/>
+    <use xlink:href="#top" fill="url(#face)"/>
+    <path d="M12 41.5 58 67q6 3.5 12 0l46-25.5" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
+    <path d="M-21-19h10v15L6-19h14L0-2l22 21H8L-11 0v19h-10Z" transform="matrix(.86 -.48 .86 .48 64 36)" fill="#843518"/>
+  </g>
+</svg>

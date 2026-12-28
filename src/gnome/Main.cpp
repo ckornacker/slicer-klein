@@ -34,9 +34,9 @@ void activate(GtkApplication* app, Session* session)
 int main(int argc, char** argv)
 {
     Slic3r::Gnome::setup_language();
-    g_set_application_name("Anycubic Slicer");
-    g_autoptr(AdwApplication)
-        app = adw_application_new("io.github.anycubic.Slicer", GApplicationFlags(G_APPLICATION_HANDLES_OPEN | G_APPLICATION_NON_UNIQUE));
+    g_set_application_name("Slicer Klein");
+    g_autoptr(AdwApplication) app = adw_application_new("io.github.ckornacker.SlicerKlein",
+                                                        GApplicationFlags(G_APPLICATION_HANDLES_OPEN | G_APPLICATION_NON_UNIQUE));
     Session session;
     g_signal_connect(app, "activate", G_CALLBACK(activate), &session);
     g_signal_connect(app, "open", G_CALLBACK(+[](GtkApplication* app, GFile** files, int count, const char*, Session* session) {

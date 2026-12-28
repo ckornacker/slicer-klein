@@ -8,7 +8,7 @@ namespace Slic3r::Gnome::Lan {
 namespace {
 GSubprocess* launch()
 {
-    auto        path   = std::filesystem::read_symlink("/proc/self/exe").parent_path() / "anycubic-lan.py";
+    auto        path   = std::filesystem::read_symlink("/proc/self/exe").parent_path() / "slicer-klein-lan.py";
     const char* python = g_getenv("ANYCUBIC_LAN_PYTHON");
 #ifdef GNOME_LAN_PYTHON
     if (!python && g_file_test(GNOME_LAN_PYTHON, G_FILE_TEST_IS_EXECUTABLE))
@@ -112,7 +112,7 @@ Json request(const Json& command, std::string_view gcode, std::function<void(int
     }
     g_subprocess_wait(proc, nullptr, nullptr);
     if (g_subprocess_get_if_exited(proc) && g_subprocess_get_exit_status(proc) == 3)
-        throw std::runtime_error(_("LAN printing needs Python 3.13 or newer with anycubic-lan 0.1.3. See GNOME.md for setup."));
+        throw std::runtime_error(_("LAN printing needs Python 3.13 or newer with anycubic-lan 0.1.3. See README.md for setup."));
     if (!sent || !g_subprocess_get_successful(proc) || !result.is_object())
         throw std::runtime_error(
             message({{"error", command.at("op") == "find" || command.at("op") == "check" ? "unavailable" : "uncertain"}}));

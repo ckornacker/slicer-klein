@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ckornacker.SlicerKlein</id>
+  <name>Slicer Klein</name>
+  <summary>A native GNOME slicer for Anycubic 3D printers</summary>
+  <summary xml:lang="de">Eine native GNOME-Slicing-Anwendung für Anycubic-3D-Drucker</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.ckornacker">
+    <name>Slicer Klein contributors</name>
+  </developer>
+  <description>
+    <p>Prepare models, add shapes and lettering, and inspect each layer before printing.
+    Slicer Klein uses the locally installed Anycubic Slicer Next engine and printer profiles.</p>
+    <p>Export G-code or a sliced 3MF for USB printing. Experimental local network printing
+    is available for the Kobra 4 with the optional LAN helper.</p>
+  </description>
+  <url type="homepage">https://github.com/ckornacker/slicer-klein</url>
+  <launchable type="desktop-id">io.github.ckornacker.SlicerKlein.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>slicer-klein</binary>
+  </provides>
+  <translation type="gettext">slicer-klein</translation>
+</component>

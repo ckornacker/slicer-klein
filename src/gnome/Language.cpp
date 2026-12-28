@@ -7,7 +7,7 @@ namespace Slic3r::Gnome {
 std::string preferred_language()
 {
     std::string code;
-    std::ifstream(App::fs::path(g_get_user_config_dir()) / "anycubic-gnome" / "language") >> code;
+    std::ifstream(App::fs::path(g_get_user_config_dir()) / "slicer-klein" / "language") >> code;
     return code == "de" || code == "en" ? code : "";
 }
 
@@ -31,13 +31,13 @@ void setup_language()
     App::fs::path   locale = GNOME_LOCALEDIR;
     for (auto prefix : {bin.parent_path(), bin.parent_path().parent_path()}) {
         auto path = prefix / "share/locale";
-        if (App::fs::exists(path / "de/LC_MESSAGES/anycubic-gnome.mo", ec)) {
+        if (App::fs::exists(path / "de/LC_MESSAGES/slicer-klein.mo", ec)) {
             locale = path;
             break;
         }
     }
-    bindtextdomain("anycubic-gnome", locale.c_str());
-    bind_textdomain_codeset("anycubic-gnome", "UTF-8");
-    textdomain("anycubic-gnome");
+    bindtextdomain("slicer-klein", locale.c_str());
+    bind_textdomain_codeset("slicer-klein", "UTF-8");
+    textdomain("slicer-klein");
 }
 } // namespace Slic3r::Gnome

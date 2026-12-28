@@ -13,7 +13,7 @@ struct Temp
     fs::path path;
     Temp()
     {
-        g_autofree char* dir = g_dir_make_tmp("anycubic-import-XXXXXX", nullptr);
+        g_autofree char* dir = g_dir_make_tmp("slicer-klein-import-XXXXXX", nullptr);
         if (!dir)
             throw std::runtime_error("Cannot create the import directory.");
         path = dir;
@@ -109,14 +109,14 @@ std::vector<Part> import_models(const fs::path& path)
     Temp temp;
     if (ext == ".step" || ext == ".stp") {
         auto output = temp.path / "mesh.stl";
-        auto helper = fs::read_symlink("/proc/self/exe").parent_path() / "anycubic-step";
+        auto helper = fs::read_symlink("/proc/self/exe").parent_path() / "slicer-klein-step";
         if (!fs::exists(helper))
-            throw std::runtime_error("Install anycubic-step beside the slicer executable.");
+            throw std::runtime_error("Install slicer-klein-step beside the slicer executable.");
         g_autoptr(GError) err = nullptr;
         g_autoptr(GSubprocess)
             proc = g_subprocess_new(G_SUBPROCESS_FLAGS_NONE, &err, helper.c_str(), fs::absolute(path).c_str(), output.c_str(), nullptr);
         if (!proc || !g_subprocess_wait_check(proc, nullptr, &err))
-            throw std::runtime_error("Could not convert this STEP file. Check the CAD model and anycubic-step installation.");
+            throw std::runtime_error("Could not convert this STEP file. Check the CAD model and slicer-klein-step installation.");
         auto p   = load_mesh(output);
         p.source = path;
         p.name   = path.filename().string();

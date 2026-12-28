@@ -492,6 +492,19 @@ void exercise_design(Window& w)
         require(handled && std::abs(factor - (custom ? 1 / 1.13 : 1.13)) < .03, "Add Shape ignored scroll direction");
     };
     check_menus(w);
+    act("about");
+    require(ADW_IS_ABOUT_DIALOG(visible()), "Missing About dialog");
+    auto about = ADW_ABOUT_DIALOG(visible());
+    require(g_str_equal(adw_about_dialog_get_application_name(about), "Slicer Klein") &&
+                g_str_equal(adw_about_dialog_get_application_icon(about), "io.github.ckornacker.SlicerKlein") &&
+                g_str_equal(adw_about_dialog_get_comments(about), "A native GNOME slicer for Anycubic 3D printers") &&
+                adw_about_dialog_get_license_type(about) == GTK_LICENSE_GPL_3_0,
+            "Incorrect application identity");
+    auto theme = gtk_icon_theme_get_for_display(gtk_widget_get_display(GTK_WIDGET(about)));
+    require(gtk_icon_theme_has_icon(theme, adw_about_dialog_get_application_icon(about)), "Missing embedded app icon");
+    capture(w, "about");
+    adw_dialog_close(visible());
+    pump(400);
     require(!g_action_group_get_action_enabled(map, "hole"), "Hole requires a base");
     require(!gtk_widget_get_mapped(w.widget("open")) && gtk_widget_get_mapped(w.widget("start")), "Duplicate Open on empty plate");
     capture(w, "cad-empty");
@@ -968,7 +981,7 @@ void exercise(Window& w)
     require(w.preview() && w.preview()->layers.size() == 200, "Wrong cube slice");
     require(gtk_widget_get_visible(w.widget("layer-bar")), "Preview did not show layers");
     require(g_action_group_get_action_enabled(map, "export"), "Fresh export disabled");
-    g_autofree char* dir = g_dir_make_tmp("anycubic-export-XXXXXX", nullptr);
+    g_autofree char* dir = g_dir_make_tmp("slicer-klein-export-XXXXXX", nullptr);
     require(dir, "Cannot create export folder");
     auto output = App::fs::path(dir) / "print.gcode";
     w.export_result(output);
@@ -1166,7 +1179,7 @@ void exercise(Window& w)
     gtk_range_set_value(GTK_RANGE(w.get("layers")), w.preview()->layers.size() * 0.8);
     act("fit");
     capture(w, "tag-preview");
-    g_autofree char* folder = g_dir_make_tmp("anycubic-project-XXXXXX", nullptr);
+    g_autofree char* folder = g_dir_make_tmp("slicer-klein-project-XXXXXX", nullptr);
     require(folder, "Cannot create project folder");
     auto project = App::fs::path(folder) / "reopen.3mf";
     App::save_project(project, w.project());
@@ -1425,12 +1438,12 @@ void exercise(Window& w)
 int main()
 {
     // Never use the developer's saved setup, icon extensions or custom GTK styles.
-    g_autofree char* config = g_dir_make_tmp("anycubic-config-XXXXXX", nullptr);
+    g_autofree char* config = g_dir_make_tmp("slicer-klein-config-XXXXXX", nullptr);
     if (!config)
         return 1;
     g_setenv("XDG_CONFIG_HOME", config, true);
     if (g_getenv("SLICER_TEST_GERMAN")) {
-        App::fs::path folder = App::fs::path(config) / "anycubic-gnome";
+        App::fs::path folder = App::fs::path(config) / "slicer-klein";
         App::fs::create_directories(folder);
         std::ofstream(folder / "language") << "de";
     }
@@ -1444,7 +1457,7 @@ int main()
     if (!App::fs::exists(profiles ? profiles : "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic") ||
         !App::fs::exists(engine ? engine : "/usr/bin/AnycubicSlicerNext"))
         return 77;
-    g_autoptr(AdwApplication) app = adw_application_new("io.github.anycubic.Slicer.Tests", G_APPLICATION_NON_UNIQUE);
+    g_autoptr(AdwApplication) app = adw_application_new("io.github.ckornacker.SlicerKlein", G_APPLICATION_NON_UNIQUE);
     if (!g_application_register(G_APPLICATION(app), nullptr, nullptr))
         return 1;
     g_object_set(gtk_settings_get_default(), "gtk-icon-theme-name", "Adwaita", "gtk-decoration-layout", ":minimize,maximize,close", nullptr);
@@ -1453,6 +1466,7 @@ int main()
         Window w(GTK_APPLICATION(app));
         w.present();
         pump(450);
+        require(g_str_has_suffix(gtk_window_get_title(w.window()), " — Slicer Klein"), "Incorrect window title");
         if (g_getenv("SLICER_TEST_GERMAN")) {
             require(row(w.widget("setup"), "Druckermodell"), "Missing German C++ translation");
             require(g_strcmp0(adw_toggle_get_label(ADW_TOGGLE(w.get("preview-toggle"))), "Vorschau") == 0,

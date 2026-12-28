@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<interface domain="anycubic-gnome">
+<interface domain="slicer-klein">
   <requires lib="gtk" version="4.14"/>
   <requires lib="Adw" version="1.8"/>
   <menu id="menu">
@@ -51,7 +51,7 @@
       <item><attribute name="label" translatable="yes">Keyboard Shortcuts</attribute><attribute name="action">win.shortcuts</attribute></item>
       <item><attribute name="label" translatable="yes">Help and Diagnostics</attribute><attribute name="action">win.help</attribute></item>
       <item><attribute name="label" translatable="yes">Installation and Updates</attribute><attribute name="action">win.versions</attribute></item>
-      <item><attribute name="label" translatable="yes">About Anycubic Slicer</attribute><attribute name="action">win.about</attribute></item>
+      <item><attribute name="label" translatable="yes">About Slicer Klein</attribute><attribute name="action">win.about</attribute></item>
     </section>
   </menu>
   <menu id="design-menu">
@@ -166,7 +166,7 @@
     </section>
   </menu>
   <object class="AdwApplicationWindow" id="window">
-    <property name="title">Anycubic Slicer</property>
+    <property name="title">Slicer Klein</property>
     <property name="default-width">1240</property>
     <property name="default-height">820</property>
     <property name="width-request">380</property>
@@ -184,7 +184,7 @@
                   <object class="AdwHeaderBar">
                     <property name="title-widget">
                       <object class="AdwWindowTitle">
-                        <property name="title" translatable="yes">Anycubic Slicer</property>
+                        <property name="title">Slicer Klein</property>
                       </object>
                     </property>
                     <child type="start">

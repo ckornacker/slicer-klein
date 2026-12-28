@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Slicer Klein
+GenericName=3D Printing Slicer
+GenericName[de]=3D-Druck-Slicer
+Comment=A native GNOME slicer for Anycubic 3D printers
+Comment[de]=Eine native GNOME-Slicing-Anwendung für Anycubic-3D-Drucker
+Keywords=3D;Printing;Anycubic;Kobra;STL;3MF;G-code;
+Exec=slicer-klein %F
+Icon=io.github.ckornacker.SlicerKlein
+Categories=Graphics;3DGraphics;Engineering;
+MimeType=model/stl;model/obj;model/3mf;text/x-gcode;
+StartupNotify=true

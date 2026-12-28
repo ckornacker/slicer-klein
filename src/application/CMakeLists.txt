@@ -24,18 +24,18 @@ set_property(DIRECTORY "${manifold_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 
 find_path(GMSH_INCLUDE_DIR gmsh.h REQUIRED)
 find_library(GMSH_LIBRARY gmsh REQUIRED)
-add_executable(anycubic-step Step.cpp)
-target_include_directories(anycubic-step PRIVATE ${GMSH_INCLUDE_DIR})
-target_link_libraries(anycubic-step PRIVATE ${GMSH_LIBRARY})
-set_target_properties(anycubic-step PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
+add_executable(slicer-klein-step Step.cpp)
+target_include_directories(slicer-klein-step PRIVATE ${GMSH_INCLUDE_DIR})
+target_link_libraries(slicer-klein-step PRIVATE ${GMSH_LIBRARY})
+set_target_properties(slicer-klein-step PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
 option(GNOME_BUNDLE_GMSH "Install a private copy of the selected Gmsh shared library" OFF)
 if(GNOME_BUNDLE_GMSH)
     get_filename_component(GMSH_REAL_LIBRARY "${GMSH_LIBRARY}" REALPATH)
-    install(FILES "${GMSH_REAL_LIBRARY}" DESTINATION ${CMAKE_INSTALL_LIBDIR}/anycubic-gnome)
-    set_target_properties(anycubic-step PROPERTIES INSTALL_RPATH_USE_LINK_PATH FALSE
-        INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/anycubic-gnome")
+    install(FILES "${GMSH_REAL_LIBRARY}" DESTINATION ${CMAKE_INSTALL_LIBDIR}/slicer-klein)
+    set_target_properties(slicer-klein-step PROPERTIES INSTALL_RPATH_USE_LINK_PATH FALSE
+        INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/slicer-klein")
 endif()
-install(TARGETS anycubic-step RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS slicer-klein-step RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 add_library(slicer_application
     Workspace.cpp Workspace.hpp
@@ -44,7 +44,7 @@ add_library(slicer_application
     Profiles.cpp Profiles.hpp
     Slicing.cpp Slicing.hpp
 )
-add_dependencies(slicer_application anycubic-step)
+add_dependencies(slicer_application slicer-klein-step)
 
 target_compile_features(slicer_application PUBLIC cxx_std_17)
 target_include_directories(slicer_application PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

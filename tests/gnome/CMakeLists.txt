@@ -1,7 +1,7 @@
 add_executable(gnome_tests WorkspaceTests.cpp DesignTests.cpp)
 target_link_libraries(gnome_tests PRIVATE slicer_application)
 add_custom_command(TARGET gnome_tests POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    $<TARGET_FILE:anycubic-step> $<TARGET_FILE_DIR:gnome_tests> VERBATIM)
+    $<TARGET_FILE:slicer-klein-step> $<TARGET_FILE_DIR:gnome_tests> VERBATIM)
 target_include_directories(gnome_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_compile_definitions(gnome_tests PRIVATE TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data")
 add_test(NAME gnome-workspace COMMAND gnome_tests "~[installed]")
@@ -29,7 +29,7 @@ if(GNOME_LAN_PYTHON)
     set_tests_properties(gnome-lan gnome-lan-print PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 35)
 endif()
 # UI tests cannot access real printers, even if a test activates Start Print.
-configure_file(MockPrinter.py anycubic-lan.py COPYONLY)
+configure_file(MockPrinter.py slicer-klein-lan.py COPYONLY)
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_custom_command(OUTPUT shapes.zip saved.3mf

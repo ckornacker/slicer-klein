@@ -61,7 +61,7 @@ struct Directory
     fs::path path;
     Directory()
     {
-        auto dir = g_dir_make_tmp("anycubic-XXXXXX", nullptr);
+        auto dir = g_dir_make_tmp("slicer-klein-XXXXXX", nullptr);
         if (!dir)
             throw std::runtime_error("Cannot create the slicing directory.");
         path = dir;
