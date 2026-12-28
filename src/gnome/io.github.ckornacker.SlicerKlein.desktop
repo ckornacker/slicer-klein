@@ -9,5 +9,5 @@ Keywords=3D;Printing;Anycubic;Kobra;STL;3MF;G-code;
 Exec=slicer-klein %F
 Icon=io.github.ckornacker.SlicerKlein
 Categories=Graphics;3DGraphics;Engineering;
-MimeType=model/stl;model/obj;model/3mf;text/x-gcode;
+MimeType=model/stl;model/x.stl-ascii;model/x.stl-binary;model/obj;model/3mf;application/vnd.ms-3mfdocument;text/x-gcode;
 StartupNotify=true

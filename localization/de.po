@@ -371,6 +371,24 @@ msgstr "Platte wird geslict…"
 msgid "Opening project…"
 msgstr "Projekt wird geöffnet…"
 
+msgid "Open Files"
+msgstr "Dateien öffnen"
+
+msgid "Add to Current Project"
+msgstr "Zum aktuellen Projekt hinzufügen"
+
+msgid "Open a new window, or add the models to the active plate using the current print setup."
+msgstr "Ein neues Fenster öffnen oder die Modelle mit den aktuellen Druckeinstellungen zur aktiven Platte hinzufügen."
+
+msgid "Open each 3MF separately and STL files together, or add all models to the active plate."
+msgstr "Jede 3MF-Datei einzeln und STL-Dateien gemeinsam öffnen oder alle Modelle zur aktiven Platte hinzufügen."
+
+msgid "Finish the current operation before adding models to this project."
+msgstr "Den aktuellen Vorgang abschließen, bevor Modelle zu diesem Projekt hinzugefügt werden."
+
+msgid "No models in this 3MF project."
+msgstr "Dieses 3MF-Projekt enthält keine Modelle."
+
 msgid "Loading models…"
 msgstr "Modelle werden geladen…"
 

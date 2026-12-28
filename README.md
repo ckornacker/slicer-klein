@@ -49,6 +49,7 @@ the library privately alongside Gmsh.
 
 ```sh
 cmake --install build-gnome --prefix "$HOME/.local"
+update-desktop-database "$HOME/.local/share/applications"
 ```
 
 Keep `slicer-klein-step` beside `slicer-klein`. The desktop
@@ -78,6 +79,28 @@ review or job controls.
 A person confirms each action in Slicer Klein. The printer camera and
 light stay local to GTK. See the [MCP guide](agents/mcp.md) for
 Codex setup, file access, the key tag example and simulator tests.
+
+## Open 3MF and STL files from the desktop
+
+In Files, choose Slicer Klein under **Open With** and enable **Always use
+for this file type** for each format. You can also set both defaults for
+your account with GIO after installation.
+
+```sh
+gio mime model/3mf io.github.ckornacker.SlicerKlein.desktop
+gio mime model/stl io.github.ckornacker.SlicerKlein.desktop
+```
+
+Opening a 3MF or STL from Files or the command line starts an unsaved
+project. Each 3MF opens in its own window. STL files selected together
+share one plate. If Slicer Klein is already running, choose **New Project**
+to open the selection this way or **Add to Current Project** to bring all
+models onto the active plate of the most recently used project.
+
+Adding models arranges the plate, keeps the current print setup and
+leaves out incoming printer commands and layer actions. **Undo** reverses
+the whole import. To edit a saved Slicer Klein project in place, use
+**Open File…** or **Open Recent** inside the app.
 
 ## From first model to G-code
 

@@ -19,9 +19,11 @@ class Window
 public:
     explicit Window(GtkApplication* application, std::unique_ptr<App::Lan::PrinterService> printers = {});
     ~Window();
-    void                present();
-    void                export_result(const App::fs::path& path);
-    void                open(std::vector<App::fs::path> paths);
+    void present();
+    void export_result(const App::fs::path& path);
+    enum class OpenMode { Normal, NewProject, Recovery, AddModels };
+    void                offer_projects(std::vector<App::fs::path> paths, Action create);
+    void                open(std::vector<App::fs::path> paths, OpenMode mode = OpenMode::Normal);
     GtkWindow*          window() const { return GTK_WINDOW(get("window")); }
     GObject*            get(const char* id) const { return gtk_builder_get_object(builder.get(), id); }
     GtkWidget*          widget(const char* id) const { return GTK_WIDGET(get(id)); }
@@ -99,9 +101,8 @@ private:
 
     std::vector<App::Part>                         clipboard;
     std::map<size_t, std::shared_ptr<App::Result>> results;
-    std::vector<App::fs::path>                     recent;
     guint                                          backup_timer = 0;
-    App::fs::path                                  recovery, recovering;
+    App::fs::path                                  recovery;
     std::function<void(int, int, App::Vec)>        surface_tool;
     float                                          spacing     = 6;
     bool                                           auto_rotate = false;
@@ -109,7 +110,7 @@ private:
     void                                           trace_move(size_t layer);
     void                                           show_key(bool preview);
     void                                           show_layer_tools();
-    void                                           add(std::vector<App::Part> parts);
+    void                                           add(std::vector<App::Part> parts, OpenMode mode = OpenMode::Normal);
     void                                           invalidate();
     void                                           refresh();
     void                                           update_layer();

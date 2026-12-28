@@ -18,6 +18,12 @@ void invoke(Action* fn)
     auto copy = *fn;
     copy();
 }
+void on_response(AdwAlertDialog* dialog, const char* response, Action fn)
+{
+    g_signal_connect_data(dialog, (std::string("response::") + response).c_str(),
+                          G_CALLBACK(+[](AdwAlertDialog*, const char*, Action* fn) { invoke(fn); }), new Action(std::move(fn)),
+                          destroy_action, G_CONNECT_DEFAULT);
+}
 void tool(GtkWidget* box, const char* icon, const char* title, const char* action)
 {
     auto button = gtk_button_new_from_icon_name(icon);
@@ -474,7 +480,7 @@ void Window::select(int index, bool extend)
     adw_toggle_group_set_active(ADW_TOGGLE_GROUP(get("panel")), 1);
     adw_overlay_split_view_set_show_sidebar(ADW_OVERLAY_SPLIT_VIEW(get("split")), true);
 }
-void Window::add(std::vector<Part> parts)
+void Window::add(std::vector<Part> parts, OpenMode mode)
 {
     if (project().plate().locked) {
         toast(_("Unlock this plate before adding models"));
@@ -492,7 +498,12 @@ void Window::add(std::vector<Part> parts)
     }
     p.plate().choose(int(p.plate().parts.size()) - 1);
     p.plate().arrange(profiles->machine(p).bed, spacing, auto_rotate, first);
-    edit(std::move(p));
+    if (mode == OpenMode::NewProject) {
+        profiles->validate(p);
+        history.open(std::move(p), false);
+        invalidate();
+    } else
+        edit(std::move(p));
     view.fit();
 }
 void Window::invalidate()
@@ -692,7 +703,28 @@ void Window::job(const char* status, std::function<Action()> run)
     });
 }
 
-void Window::open(std::vector<fs::path> paths)
+void Window::offer_projects(std::vector<fs::path> paths, Action create)
+{
+    g_autofree char* name        = paths.size() == 1 ? g_filename_display_basename(paths.front().c_str()) : nullptr;
+    bool             available   = !busy && !adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(window()));
+    const char*      description = name ? _("Open a new window, or add the models to the active plate using the current print setup.") :
+                                          _("Open each 3MF separately and STL files together, or add all models to the active plate.");
+    if (!available)
+        description = _("Finish the current operation before adding models to this project.");
+    else if (project().plate().locked)
+        description = _("Unlock this plate before adding models");
+    auto dialog = ADW_ALERT_DIALOG(adw_alert_dialog_new(name ? name : _("Open Files"), description));
+    adw_alert_dialog_add_responses(dialog, "cancel", _("Cancel"), "add", _("Add to Current Project"), "new", _("New Project"), nullptr);
+    adw_alert_dialog_set_response_enabled(dialog, "add", available && !project().plate().locked);
+    adw_alert_dialog_set_close_response(dialog, "cancel");
+    adw_alert_dialog_set_default_response(dialog, "new");
+    adw_alert_dialog_set_response_appearance(dialog, "new", ADW_RESPONSE_SUGGESTED);
+    on_response(dialog, "new", std::move(create));
+    on_response(dialog, "add", [this, paths = std::move(paths)] { open(paths, OpenMode::AddModels); });
+    adw_dialog_present(ADW_DIALOG(dialog), GTK_WIDGET(window()));
+}
+
+void Window::open(std::vector<fs::path> paths, OpenMode mode)
 {
     if (busy || paths.empty())
         return;
@@ -701,28 +733,23 @@ void Window::open(std::vector<fs::path> paths)
         return;
     }
     auto project_file = std::find_if(paths.begin(), paths.end(), [](auto& path) { return extension(path) == ".3mf"; });
-    if (project_file != paths.end()) {
+    if (project_file != paths.end() && mode != OpenMode::AddModels) {
         if (paths.size() != 1) {
             info(_("Open One Project"), _("Open a 3MF project separately from other models."));
             return;
         }
-        ask_to_save([this, path = *project_file] {
+        ask_to_save([this, path = *project_file, mode] {
             auto defaults = profiles->defaults(project().machine);
-            job(_("Opening project…"), [this, path, defaults, catalog = profiles] {
+            job(_("Opening project…"), [this, path, defaults, mode, catalog = profiles] {
                 auto doc = open_project(path, defaults, catalog.get());
                 catalog->validate(doc.project);
-                return [this, doc = std::move(doc), path]() mutable {
+                return [this, doc = std::move(doc), path, mode]() mutable {
                     std::error_code ec;
                     fs::remove(recovery, ec);
-                    history.open(std::move(doc.project));
+                    history.open(std::move(doc.project), mode == OpenMode::Normal);
                     bool native = doc.format == ProjectFormat::Native;
-                    // Use Save As for external projects to protect metadata owned by other slicers.
-                    bool backup = path == recovering;
-                    file        = native && !backup ? path : fs::path{};
-                    if (backup) {
-                        history.commit(project());
-                        recovering.clear();
-                    } else
+                    file        = native && mode == OpenMode::Normal ? path : fs::path{};
+                    if (mode != OpenMode::Recovery)
                         remember(path);
                     invalidate();
                     view.fit();
@@ -738,14 +765,32 @@ void Window::open(std::vector<fs::path> paths)
         });
         return;
     }
-    job(_("Loading models…"), [this, paths] {
+    if (project().plate().locked) {
+        toast(_("Unlock this plate before adding models"));
+        return;
+    }
+    job(_("Loading models…"), [this, paths, mode, catalog = profiles, machine = project().machine] {
         std::vector<Part> parts;
         for (auto& path : paths) {
-            for (auto& part : import_models(path))
-                parts.push_back(std::move(part));
+            if (extension(path) == ".3mf") {
+                auto doc = open_project(path, catalog->defaults(machine), catalog.get());
+                // Only model data crosses projects. Leave the destination setup, commands and layer actions intact.
+                auto first = parts.size();
+                for (auto& plate : doc.project.plates)
+                    for (auto& part : plate.parts)
+                        parts.push_back(std::move(part));
+                if (parts.size() == first)
+                    throw std::runtime_error(_("No models in this 3MF project."));
+            } else {
+                for (auto& part : import_models(path))
+                    parts.push_back(std::move(part));
+            }
         }
-        return [this, paths, parts = std::move(parts)]() mutable {
-            add(std::move(parts));
+        return [this, paths, mode, parts = std::move(parts)]() mutable {
+            auto count = project().plate().parts.size();
+            add(std::move(parts), mode);
+            if (project().plate().parts.size() == count)
+                return;
             for (auto& path : paths)
                 remember(path);
         };
@@ -908,11 +953,8 @@ void Window::ask_to_save(Action next)
         else
             save(file, next);
     };
-    for (auto& [key, fn] : std::map<std::string, Action>{{"discard", next}, {"save", save_next}}) {
-        g_signal_connect_data(confirm, ("response::" + key).c_str(),
-                              G_CALLBACK(+[](AdwAlertDialog*, const char*, Action* fn) { invoke(fn); }), new Action(fn), destroy_action,
-                              G_CONNECT_DEFAULT);
-    }
+    on_response(confirm, "discard", next);
+    on_response(confirm, "save", save_next);
     adw_dialog_present(ADW_DIALOG(confirm), GTK_WIDGET(window()));
 }
 

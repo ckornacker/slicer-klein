@@ -58,10 +58,25 @@ void Window::path_dialog(const char* title, std::string suggestion, std::functio
         gtk_file_dialog_save(dialog, window(), nullptr, finish, request);
     }
 }
+namespace {
+// Other project windows can update the list between opening the menu and saving a file.
+std::vector<fs::path> recent_files(const fs::path& folder)
+{
+    std::vector<fs::path> recent;
+    std::ifstream         input(folder / "recent");
+    std::string           line;
+    while (recent.size() < 10 && std::getline(input, line))
+        if (!line.empty())
+            recent.emplace_back(line);
+    return recent;
+}
+} // namespace
+
 void Window::remember(const fs::path& path)
 {
     if (path == recovery || path.string().find('\n') != std::string::npos)
         return;
+    auto recent = recent_files(setup_file.parent_path());
     recent.erase(std::remove(recent.begin(), recent.end(), path), recent.end());
     recent.insert(recent.begin(), path);
     if (recent.size() > 10)
@@ -75,15 +90,10 @@ void Window::remember(const fs::path& path)
 }
 void Window::bind_files()
 {
-    auto          folder = setup_file.parent_path();
-    std::ifstream input(folder / "recent");
-    std::string   line;
-    while (recent.size() < 10 && std::getline(input, line))
-        if (!line.empty())
-            recent.emplace_back(line);
-    g_autofree char* token = g_uuid_string_random();
-    recovery               = folder / ("backup-" + std::to_string(getpid()) + "-" + token + ".3mf");
-    auto backups           = [this] {
+    auto             folder = setup_file.parent_path();
+    g_autofree char* token  = g_uuid_string_random();
+    recovery                = folder / ("backup-" + std::to_string(getpid()) + "-" + token + ".3mf");
+    auto backups            = [this] {
         std::vector<fs::path> paths;
         auto                  dir = setup_file.parent_path();
         if (fs::exists(dir))
@@ -111,9 +121,7 @@ void Window::bind_files()
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
             fired(row, "activated", [this, path, dialog = f.dialog, recover] {
                 adw_dialog_close(dialog);
-                if (recover)
-                    recovering = path;
-                open({path});
+                open({path}, recover ? OpenMode::Recovery : OpenMode::Normal);
             });
         };
         auto copies = backups();
@@ -122,6 +130,7 @@ void Window::bind_files()
             for (auto& path : copies)
                 add(path, true);
         }
+        auto recent = recent_files(setup_file.parent_path());
         f.group(_("Recent projects and models"), recent.empty() ? _("Open or save a file to see it here.") : "");
         for (auto& path : recent)
             add(path, false);

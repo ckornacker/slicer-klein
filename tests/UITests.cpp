@@ -1,4 +1,4 @@
-#include "gnome/Window.hpp"
+#include "gnome/Session.hpp"
 #include "MockPrinter.hpp"
 #include "application/Anycubic.hpp"
 #include "application/Design.hpp"
@@ -990,6 +990,146 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     // Leave both views open to exercise shutdown via the main window.
 }
 
+void exercise_open(GtkApplication* app)
+{
+    Gnome::Session session(app);
+    auto           folder   = App::fs::path(g_get_user_config_dir());
+    auto           first    = folder / "Key tag.3mf";
+    auto           second   = folder / "Cube & stand.3MF";
+    auto           mesh     = folder / "Key tag.STL";
+    auto           cube     = folder / "Cube.stl";
+    auto           original = App::Profiles(App::Anycubic::profiles()).defaults();
+    original.plate().parts.push_back(App::sample_part());
+    original.plate().parts.front().place(130, 130);
+    original.overrides["wall_loops"] = "3";
+    App::save_project(first, original);
+    auto incoming                        = original;
+    incoming.plate().parts               = {App::load_mesh(App::fs::path(TEST_DATA_DIR) / "20mm_cube.obj")};
+    incoming.plate().parts.front().scale = 1.5;
+    incoming.plates.push_back({"Other", {App::sample_part()}, 0});
+    incoming.overrides["wall_loops"]         = "5";
+    incoming.commands["machine_start_gcode"] = "; from incoming project";
+    incoming.plate().custom[1]               = "; layer action";
+    App::save_project(second, incoming);
+    App::write_stl(mesh, original.plate().parts.front());
+    App::write_stl(cube, incoming.plate().parts.front());
+    auto send = [&](const App::fs::path& path) {
+        g_autoptr(GFile) file = g_file_new_for_path(path.c_str());
+        g_application_open(G_APPLICATION(app), &file, 1, "");
+        pump(420);
+    };
+    send(first);
+    auto current = session.current();
+    require(current, "No project window for the initial desktop open");
+    wait(*current);
+    auto actions = G_ACTION_GROUP(current->window());
+    auto act     = [&](const char* name) { g_action_group_activate_action(actions, name, nullptr); };
+    auto dialog  = [&] {
+        auto d = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(current->window()));
+        require(ADW_IS_ALERT_DIALOG(d), "Expected a dialog in the current window");
+        return ADW_ALERT_DIALOG(d);
+    };
+    auto respond = [&](const char* response) {
+        auto d = dialog();
+        require(adw_alert_dialog_get_response_enabled(d, response), "Disabled dialog response");
+        adw_alert_dialog_set_close_response(d, response);
+        adw_dialog_close(ADW_DIALOG(d));
+        pump(500);
+    };
+    require(!g_strcmp0(gtk_window_get_title(current->window()), "• Untitled — Slicer Klein") &&
+                !g_action_group_get_action_enabled(actions, "undo") && current->project().plate().parts.size() == 1,
+            "Initial open did not start an unsaved project");
+    act("rotate");
+    auto before = current->project();
+    send(second);
+    capture(*current, "open-3mf");
+    require(!g_strcmp0(adw_alert_dialog_get_close_response(dialog()), "cancel"), "Closing the dialog must cancel");
+    respond("cancel");
+    require(before.same_slice(current->project(), 0), "Cancel changed the project");
+    act("lock");
+    send(second);
+    require(!adw_alert_dialog_get_response_enabled(dialog(), "add"), "Allowed import onto a locked plate");
+    respond("cancel");
+    act("undo");
+    send(second);
+    respond("add");
+    wait(*current);
+    const auto& merged = current->project();
+    require(merged.plates.size() == 1 && merged.plate().parts.size() == 3 && merged.plate().parts[1].scale == 1.5 &&
+                merged.plate().parts.front().mesh == before.plate().parts.front().mesh,
+            "Add did not keep existing models and import all incoming plates");
+    require(merged.overrides == before.overrides && merged.commands.empty() && merged.plate().custom.empty(),
+            "Add copied project settings or commands");
+    capture(*current, "added-3mf");
+    act("undo");
+    require(before.same_slice(current->project(), 0), "Adding models did not undo as one edit");
+    send(mesh);
+    capture(*current, "open-stl");
+    respond("add");
+    wait(*current);
+    require(current->project().plate().parts.size() == 2 && current->project().plate().parts.back().source == mesh &&
+                current->project().overrides == before.overrides,
+            "STL did not join the current plate with its print setup");
+    act("undo");
+    require(before.same_slice(current->project(), 0), "Cannot undo adding an STL");
+    // A bad file in a multi-selection must not leave the first project's models behind.
+    g_autoptr(GFile) good    = g_file_new_for_path(second.c_str());
+    g_autoptr(GFile) missing = g_file_new_for_path((folder / "missing.3mf").c_str());
+    GFile* batch[]           = {good, missing};
+    g_application_open(G_APPLICATION(app), batch, 2, "");
+    pump(420);
+    respond("add");
+    wait(*current);
+    require(before.same_slice(current->project(), 0), "Failed batch partially modified the plate");
+    respond("close");
+    g_autoptr(GFile) tag = g_file_new_for_path(mesh.c_str());
+    batch[1]             = tag;
+    g_application_open(G_APPLICATION(app), batch, 2, "");
+    pump(420);
+    respond("add");
+    wait(*current);
+    require(current->project().plate().parts.size() == 4 && current->project().plate().parts.back().source == mesh,
+            "Mixed 3MF and STL selection lost models");
+    act("undo");
+    require(before.same_slice(current->project(), 0), "Mixed selection did not undo as one edit");
+    send(second);
+    respond("new");
+    auto other = session.current();
+    require(other && other != current && g_list_length(gtk_application_get_windows(app)) == 2, "New Project reused the current window");
+    wait(*other);
+    require(other->project().plates.size() == 2 && other->project().overrides == incoming.overrides &&
+                !other->project().commands_approved && before.same_slice(current->project(), 0),
+            "New Project changed the previous project or lost its own setup");
+    gtk_window_destroy(other->window());
+    pump(350);
+    require(session.current() == current, "Closing a project lost the previous window");
+    send(mesh);
+    respond("new");
+    auto stl = session.current();
+    require(stl && stl != current, "New Project reused the current window for an STL");
+    wait(*stl);
+    require(stl->project().plate().parts.size() == 1 && stl->project().plate().parts.front().source == mesh &&
+                !g_strcmp0(gtk_window_get_title(stl->window()), "• Untitled — Slicer Klein") &&
+                !g_action_group_get_action_enabled(G_ACTION_GROUP(stl->window()), "undo") && before.same_slice(current->project(), 0),
+            "STL did not create an independent unsaved project");
+    gtk_window_destroy(stl->window());
+    gtk_window_destroy(current->window());
+    pump(350);
+    require(!session.current(), "Closed projects are still active");
+
+    g_autoptr(GFile) block = g_file_new_for_path(cube.c_str());
+    GFile* meshes[]        = {tag, block};
+    g_application_open(G_APPLICATION(app), meshes, 2, "");
+    pump(420);
+    stl = session.current();
+    require(stl && g_list_length(gtk_application_get_windows(app)) == 1, "STL batch did not open together");
+    wait(*stl);
+    const auto& parts = stl->project().plate().parts;
+    require(parts.size() == 2 && parts[0].source == mesh && parts[1].source == cube, "Initial STL batch lost models");
+    gtk_window_destroy(stl->window());
+    pump(350);
+}
+
 void exercise(Window& w, Test::MockPrinter& lan)
 {
     auto map = G_ACTION_GROUP(w.window());
@@ -1662,12 +1802,18 @@ int main()
     }
     if (!App::fs::exists(App::Anycubic::profiles()) || !App::fs::exists(App::Anycubic::engine()))
         return 77;
-    g_autoptr(AdwApplication) app = adw_application_new("io.github.ckornacker.SlicerKlein", G_APPLICATION_NON_UNIQUE);
+    g_autoptr(AdwApplication) app = adw_application_new("io.github.ckornacker.SlicerKlein",
+                                                        GApplicationFlags(G_APPLICATION_NON_UNIQUE | G_APPLICATION_HANDLES_OPEN));
     if (!g_application_register(G_APPLICATION(app), nullptr, nullptr))
         return 1;
     g_object_set(gtk_settings_get_default(), "gtk-icon-theme-name", "Adwaita", "gtk-decoration-layout", ":minimize,maximize,close", nullptr);
     adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_LIGHT);
     try {
+        if (g_getenv("SLICER_TEST_OPEN")) {
+            exercise_open(GTK_APPLICATION(app));
+            App::fs::remove_all(config);
+            return 0;
+        }
         auto  mock = std::make_unique<Test::MockPrinter>();
         auto& lan  = *mock;
 #ifdef KLEIN_MCP

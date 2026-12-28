@@ -6,7 +6,8 @@ add_custom_command(OUTPUT "${ASSETS}"
     DEPENDS resources.xml Window.ui io.github.ckornacker.SlicerKlein.svg
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
 add_library(gnome_ui OBJECT
-    Language.cpp Window.cpp Window.hpp Forms.hpp Printers.cpp PrinterCoordinator.cpp PrinterCoordinator.hpp PrinterMonitor.cpp PrinterMonitor.hpp
+    Language.cpp Session.cpp Session.hpp Window.cpp Window.hpp Forms.hpp
+    Printers.cpp PrinterCoordinator.cpp PrinterCoordinator.hpp PrinterMonitor.cpp PrinterMonitor.hpp
     Design.cpp Editor.cpp Files.cpp Presets.cpp Preview.cpp Settings.cpp Viewer.cpp
     BuildPlate.cpp Viewport.cpp Viewport.hpp Guides.cpp "${ASSETS}")
 if(KLEIN_MCP)

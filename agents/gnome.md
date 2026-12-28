@@ -8,7 +8,9 @@ a feature, printer or profile from the public tree exists in a package.
 ## How a job reaches the printer file
 
 1. [Main.cpp](../src/gnome/Main.cpp) configures gettext and creates an
-   AdwApplication. [Window.cpp](../src/gnome/Window.cpp) binds GActions to
+   AdwApplication. [Session.cpp](../src/gnome/Session.cpp) routes desktop
+   opens to the last focused project window and owns independent project
+   windows. [Window.cpp](../src/gnome/Window.cpp) binds GActions to
    the compiled [Window.ui](../src/gnome/Window.ui) resource. The application and
    the UI test harness link the same `gnome_ui` objects. The production
    executable lives in `build-gnome/bin`, separate from the test executables
@@ -261,7 +263,7 @@ cmake --preset gnome
 cmake --build --preset gnome --parallel 3
 ctest --preset gnome -R '^gnome-(workspace|kobra|lan|lan-print)$' --output-on-failure
 SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh
-WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(ui|monitor|design|locale)$'
+WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(ui|open|monitor|design|locale)$'
 cmake --build --preset gnome --target gnome-pot
 cmake --install build-gnome --prefix "$PWD/build-gnome/staged"
 desktop-file-validate build-gnome/staged/share/applications/*.desktop
@@ -273,6 +275,7 @@ appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 | gnome-workspace | [Catch2](../tests/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
 | gnome-kobra | Same binary with the installed tag. Uses real CLI slices and profiles. Check all four nozzle variants, materials, layer actions and negative geometry. |
 | gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
+| gnome-open | Checks initial and subsequent 3MF and STL opens, cancel, plate locks, adding models with undo, and independent project windows. |
 | gnome-monitor | Tests GTK playback of a non-seekable H.264 stream, native dimensions, end of stream, malformed media, stalls, retry, light changes and refusals, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
 | gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
 | gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks the About dialog, embedded icon, unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome_tests '[design]'` for [solid tests](../tests/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |

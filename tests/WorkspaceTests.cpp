@@ -143,6 +143,28 @@ TEST_CASE("Positions, scale, history and saved revision")
     REQUIRE(h.project.plate().parts.size() == 2);
 }
 
+TEST_CASE("A new project from a file starts unsaved with no undo or redo history")
+{
+    History h;
+    h.commit({});
+    h.commit({});
+    h.undo();
+    Project copy;
+    copy.plate().name = "Imported";
+    h.open(copy, false);
+    REQUIRE(h.dirty());
+    REQUIRE_FALSE(h.can_undo());
+    REQUIRE_FALSE(h.can_redo());
+    h.commit({});
+    h.undo();
+    REQUIRE(h.project.plate().name == "Imported");
+    REQUIRE(h.dirty());
+    h.mark_saved();
+    REQUIRE_FALSE(h.dirty());
+    h.open(copy);
+    REQUIRE_FALSE(h.dirty());
+}
+
 TEST_CASE("Round trip two plates and transforms through 3MF and binary STL")
 {
     Temp    temp;

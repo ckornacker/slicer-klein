@@ -20,6 +20,8 @@
   <content_rating type="oars-1.1"/>
   <provides>
     <binary>slicer-klein</binary>
+    <mediatype>model/3mf</mediatype>
+    <mediatype>model/stl</mediatype>
   </provides>
   <translation type="gettext">slicer-klein</translation>
 </component>
