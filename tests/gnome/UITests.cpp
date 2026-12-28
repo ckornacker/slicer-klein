@@ -1231,8 +1231,25 @@ int main()
             require(row(w.widget("setup"), "Druckermodell"), "Missing German C++ translation");
             require(g_strcmp0(adw_toggle_get_label(ADW_TOGGLE(w.get("preview-toggle"))), "Vorschau") == 0,
                     "Missing German builder translation");
+            require(!g_strcmp0(gtk_button_get_label(GTK_BUTTON(w.widget("sample"))), "Schlüsselanhänger ausprobieren"),
+                    "Missing German key tag button");
             g_action_group_activate_action(G_ACTION_GROUP(w.window()), "sample", nullptr);
+            require(w.project().plate().parts.front().name == "Schlüsselanhänger", "Missing German key tag name");
             capture(w, "de");
+            adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("panel")), 1);
+            require(row(w.widget("models"), "Unterkante Z (mm)") && button_named(w.widget("models"), "Auf Modell setzen…"),
+                    "Missing German Transform controls");
+            adw_overlay_split_view_set_show_sidebar(ADW_OVERLAY_SPLIT_VIEW(w.get("split")), true);
+            capture(w, "de-transform", 900);
+            adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("panel")), 0);
+            require(g_strcmp0(gtk_menu_button_get_label(GTK_MENU_BUTTON(w.widget("design"))), "Entwerfen") == 0,
+                    "Missing German Design menu");
+            g_action_group_activate_action(G_ACTION_GROUP(w.window()), "shape", nullptr);
+            capture(w, "de-design");
+            auto dialog = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window()));
+            require(dialog && row(GTK_WIDGET(dialog), "Breite (mm)"), "Missing German shape dimensions");
+            adw_dialog_close(dialog);
+            pump(400);
         } else if (g_getenv("SLICER_TEST_PLATE"))
             exercise_plate(w);
         else if (g_getenv("SLICER_TEST_DESIGN"))

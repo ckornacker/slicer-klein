@@ -71,26 +71,116 @@ msgstr "Farbe des eingelegten PLA wählen"
 msgid "Models on This Plate…"
 msgstr "Modelle auf dieser Platte…"
 
-msgid "Add Models…"
-msgstr "Modelle hinzufügen…"
-
 msgid "Transform"
 msgstr "Transformieren"
+
+msgid "Bottom Z (mm)"
+msgstr "Unterkante Z (mm)"
+
+msgid "Height above the bed"
+msgstr "Höhe über dem Druckbett"
+
+msgid "Bottom Z"
+msgstr "Unterkante Z"
+
+msgid "Top Z"
+msgstr "Oberkante Z"
+
+msgid "Extends past the base. Check whether supports are needed."
+msgstr "Das Modell ragt über die Basis hinaus. Prüfen Sie, ob Stützen nötig sind."
+
+msgid "Scale and Rotation"
+msgstr "Skalierung und Drehung"
+
+msgid "Drop to Bed"
+msgstr "Aufs Druckbett"
+
+msgid "Lower the selection to the bed without moving it sideways"
+msgstr "Auswahl ohne seitliches Verschieben auf das Druckbett absenken"
+
+msgid "Place on Model…"
+msgstr "Auf Modell setzen…"
+
+msgid "Place on Model"
+msgstr "Auf Modell setzen"
+
+msgid "Select one model to place on another printable model"
+msgstr "Wählen Sie ein Modell aus, um es auf ein anderes druckbares Modell zu setzen"
+
+msgid "Place"
+msgstr "Platzieren"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Top center"
+msgstr "Oben mittig"
+
+msgid "Offsets"
+msgstr "Versatz"
+
+msgid "Move from the chosen point along the bed axes. Check overhangs in Preview."
+msgstr "Verschieben Sie das Modell vom gewählten Punkt aus entlang der Bettachsen. Prüfen Sie Überhänge in der Vorschau."
+
+msgid "The orange model moves onto the blue base. Both stay separate. Use Pick Face to choose a spot on a flat top surface."
+msgstr "Das orange Modell wird auf die blaue Basis gesetzt. Beide bleiben getrennt. Mit „Fläche wählen“ bestimmen Sie einen Punkt auf einer waagerechten Oberseite."
+
+msgid "Click a horizontal top face to place the model there."
+msgstr "Klicken Sie zum Platzieren auf eine waagerechte Oberseite."
+
+msgid "Pick a horizontal face that points up."
+msgstr "Wählen Sie eine waagerechte Fläche, die nach oben zeigt."
+
+msgid "No flat contact with the base. Pick a flat top face or change the offsets."
+msgstr "Kein flächiger Kontakt zur Basis. Wählen Sie eine ebene Oberseite oder ändern Sie den Versatz."
+
+msgid "A model is floating. Use Drop to Bed or Place on Model in Transform."
+msgstr "Ein Modell schwebt. Wählen Sie unter „Transformieren“ „Aufs Druckbett“ oder „Auf Modell setzen“."
+
+msgid "A part is floating. Move it onto a flat surface or lower it to the bed."
+msgstr "Ein Teil schwebt. Setzen Sie es auf eine ebene Fläche oder senken Sie es auf das Druckbett ab."
+
+msgid "The models intersect. Change the position or use Combine Models to join them."
+msgstr "Die Modelle überschneiden sich. Ändern Sie die Position oder verbinden Sie sie mit „Modelle kombinieren“."
+
+msgid "Remove height settings from the models before stacking them."
+msgstr "Entfernen Sie die Höheneinstellungen der Modelle vor dem Stapeln."
+
+msgid "Separate parts with modifiers before stacking them."
+msgstr "Trennen Sie Teile mit Modifikatoren vor dem Stapeln."
+
+msgid "Model bounds overlap. Arrange the plate or move the models apart."
+msgstr "Die Modelle überschneiden sich. Ordnen Sie die Platte an oder schieben Sie die Modelle auseinander."
+
+msgid "A model extends beyond the print volume. Move it, scale it down or use another plate."
+msgstr "Ein Modell ragt aus dem Bauraum. Verschieben oder verkleinern Sie es oder verwenden Sie eine andere Platte."
+
+msgid "No printable solid remains."
+msgstr "Es bleibt kein druckbarer Körper übrig."
+
+msgid "Offsets move one part along the plate axes. The bottom of the assembly stays at its current height."
+msgstr "Der Versatz bewegt ein Teil entlang der Plattenachsen. Die Unterkante der Baugruppe bleibt auf der aktuellen Höhe."
 
 msgid "Scale (%)"
 msgstr "Skalierung (%)"
 
-msgid "Rotate "
-msgstr "Drehung "
+msgid "Rotate X (°)"
+msgstr "Drehung X (°)"
 
-msgid "Center "
-msgstr "Mitte "
+msgid "Rotate Y (°)"
+msgstr "Drehung Y (°)"
+
+msgid "Rotate Z (°)"
+msgstr "Drehung Z (°)"
+
+msgid "Center X (mm)"
+msgstr "Mitte X (mm)"
+
+msgid "Center Y (mm)"
+msgstr "Mitte Y (mm)"
 
 msgid "Center on Plate"
 msgstr "Auf der Platte zentrieren"
-
-msgid "Arrange All Models"
-msgstr "Alle Modelle anordnen"
 
 msgid "Fine layers for more detail"
 msgstr "Feine Schichten für mehr Details"
@@ -115,9 +205,6 @@ msgstr "Keine passenden Einstellungen"
 
 msgid "Check your settings"
 msgstr "Einstellungen überprüfen"
-
-msgid "Add Models"
-msgstr "Modelle hinzufügen"
 
 msgid "Duplicate Model"
 msgstr "Modell duplizieren"
@@ -338,32 +425,20 @@ msgstr "Verwerfen"
 msgid "Save"
 msgstr "Speichern"
 
-msgid "Open…"
-msgstr "Öffnen…"
-
 msgid "Open Recent…"
 msgstr "Zuletzt geöffnet…"
 
 msgid "Save Project As…"
 msgstr "Projekt speichern unter…"
 
-msgid "Create"
-msgstr "Erstellen"
-
 msgid "Add Shape…"
 msgstr "Form hinzufügen…"
 
-msgid "Add Text…"
-msgstr "Text hinzufügen…"
-
-msgid "Add Example Model"
-msgstr "Beispielmodell hinzufügen"
+msgid "Freestanding Text…"
+msgstr "Freistehender Text…"
 
 msgid "Export"
 msgstr "Exportieren"
-
-msgid "G-code…"
-msgstr "G-Code…"
 
 msgid "Post-process a Copy…"
 msgstr "Kopie nachbearbeiten…"
@@ -443,8 +518,8 @@ msgstr "Kopien und Platte füllen…"
 msgid "Edit"
 msgstr "Bearbeiten"
 
-msgid "Cut"
-msgstr "Ausschneiden"
+msgid "Cut to Clipboard"
+msgstr "In die Zwischenablage ausschneiden"
 
 msgid "Copy"
 msgstr "Kopieren"
@@ -464,17 +539,89 @@ msgstr "Geometrie"
 msgid "Resize or Mirror…"
 msgstr "Größe ändern oder spiegeln…"
 
-msgid "Cut Model…"
-msgstr "Modell zerschneiden…"
+msgid "Cut into Pieces…"
+msgstr "In Teile schneiden…"
 
-msgid "Split into Objects"
-msgstr "In Objekte aufteilen"
+msgid "Split Disconnected Shells"
+msgstr "Getrennte Hüllen aufteilen"
 
 msgid "Assemble Models…"
 msgstr "Modelle zusammensetzen…"
 
+msgid "Assemble Models"
+msgstr "Modelle zusammensetzen"
+
+msgid "Use the selected model as the base. Parts keep their own colors and settings. Edit Parts and Modifiers lets you adjust each one later."
+msgstr "Das ausgewählte Modell dient als Basis. Die Teile behalten ihre Farben und Einstellungen. Unter „Teile und Modifikatoren bearbeiten“ können Sie sie später einzeln anpassen."
+
+msgid "Other models"
+msgstr "Andere Modelle"
+
+msgid "Printable parts"
+msgstr "Druckbare Teile"
+
+msgid "Negative parts"
+msgstr "Negative Teile"
+
+msgid "Settings modifiers"
+msgstr "Einstellungsmodifikatoren"
+
+msgid "Support enforcers"
+msgstr "Stützerzwinger"
+
+msgid "Support blockers"
+msgstr "Stützblocker"
+
+msgid "Align left faces"
+msgstr "Linke Flächen ausrichten"
+
+msgid "Align front faces"
+msgstr "Vorderflächen ausrichten"
+
+msgid "Modifier infill (%)"
+msgstr "Füllung des Modifikators (%)"
+
+msgid "Assemble"
+msgstr "Zusammensetzen"
+
 msgid "Edit Parts and Modifiers…"
 msgstr "Teile und Modifikatoren bearbeiten…"
+
+msgid "Edit Parts and Modifiers"
+msgstr "Teile und Modifikatoren bearbeiten"
+
+msgid "Part"
+msgstr "Teil"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Role"
+msgstr "Rolle"
+
+msgid "Printable part"
+msgstr "Druckbares Teil"
+
+msgid "Negative part"
+msgstr "Negatives Teil"
+
+msgid "Settings modifier"
+msgstr "Einstellungsmodifikator"
+
+msgid "Support enforcer"
+msgstr "Stützerzwinger"
+
+msgid "Support blocker"
+msgstr "Stützblocker"
+
+msgid "Use model slot"
+msgstr "Platz des Modells verwenden"
+
+msgid "Override infill"
+msgstr "Füllung überschreiben"
+
+msgid "Move by"
+msgstr "Verschieben um"
 
 msgid "Separate Parts"
 msgstr "Teile trennen"
@@ -539,9 +686,6 @@ msgstr "Spülen und Reinigungsturm…"
 msgid "Slice All Plates"
 msgstr "Alle Platten slicen"
 
-msgid "Export Sliced Plates…"
-msgstr "Geslicte Platten exportieren…"
-
 msgid "Front"
 msgstr "Vorne"
 
@@ -563,8 +707,8 @@ msgstr "Unten"
 msgid "Model Labels"
 msgstr "Modellnamen"
 
-msgid "X and Y Move Handles"
-msgstr "Griffe zum Verschieben entlang X und Y"
+msgid "XYZ Move Handles"
+msgstr "XYZ-Verschiebegriffe"
 
 msgid "Toggle Perspective"
 msgstr "Perspektive umschalten"
@@ -587,17 +731,11 @@ msgstr "Pfade als OBJ exportieren…"
 msgid "Main Menu"
 msgstr "Hauptmenü"
 
-msgid "Search Print Settings (Ctrl+F)"
-msgstr "Druckeinstellungen durchsuchen (Strg+F)"
-
 msgid "Print Setup"
 msgstr "Druckeinstellungen"
 
 msgid "Toggle Sidebar (F9)"
 msgstr "Seitenleiste ein- oder ausblenden (F9)"
-
-msgid "Open"
-msgstr "Öffnen"
 
 msgid "Open Project or Add Models (Ctrl+O)"
 msgstr "Projekt öffnen oder Modelle hinzufügen (Strg+O)"
@@ -617,14 +755,14 @@ msgstr "Vorschau"
 msgid "Add Your First Model"
 msgstr "Erstes Modell hinzufügen"
 
-msgid "Drop a model or 3MF project here, or try a sample print."
-msgstr "Modell oder 3MF-Projekt hier ablegen oder einen Beispieldruck ausprobieren."
+msgid "Drop a model or 3MF project here, or design a model from scratch."
+msgstr "Modell oder 3MF-Projekt hier ablegen oder ein eigenes Modell entwerfen."
 
 msgid "Open File…"
 msgstr "Datei öffnen…"
 
-msgid "Try a Fluted Cup"
-msgstr "Geriffelten Becher ausprobieren"
+msgid "Try a Key Tag"
+msgstr "Schlüsselanhänger ausprobieren"
 
 msgid "Drag a model to move it · Drag the background to orbit · Right-drag to pan · Scroll to zoom"
 msgstr "Modell ziehen zum Verschieben · Hintergrund ziehen zum Drehen · Rechts ziehen zum Schwenken · Scrollen zum Zoomen"
@@ -1010,8 +1148,8 @@ msgstr "Kegel"
 msgid "Dimensions"
 msgstr "Abmessungen"
 
-msgid "Width or diameter (mm)"
-msgstr "Breite oder Durchmesser (mm)"
+msgid "Width (mm)"
+msgstr "Breite (mm)"
 
 msgid "Height (mm)"
 msgstr "Höhe (mm)"
@@ -1457,11 +1595,407 @@ msgstr "4. Platte drucken"
 msgid "For Kobra 4, choose Print in Preview (Ctrl+P) and review the loaded spools. Use Export G-code (Ctrl+E) for USB."
 msgstr "Wählen Sie für den Kobra 4 in der Vorschau „Drucken“ (Strg+P) und prüfen Sie die eingelegten Spulen. Für USB wählen Sie „G-Code exportieren“ (Strg+E)."
 
-msgid "Send to Printer…"
-msgstr "An Drucker senden…"
-
 msgid "Print…"
 msgstr "Drucken…"
 
 msgid "Send to Printer (Ctrl+P)"
 msgstr "An Drucker senden (Strg+P)"
+
+msgid "Design"
+msgstr "Entwerfen"
+
+msgid "Create a Model"
+msgstr "Modell erstellen"
+
+msgid "Emboss or Engrave…"
+msgstr "Prägen oder gravieren…"
+
+msgid "Hole or Pocket…"
+msgstr "Bohrung oder Vertiefung…"
+
+msgid "Hole or Pocket"
+msgstr "Bohrung oder Vertiefung"
+
+msgid "Freestanding Text"
+msgstr "Freistehender Text"
+
+msgid "Emboss or Engrave"
+msgstr "Prägen oder gravieren"
+
+msgid "Cut into Pieces"
+msgstr "In Teile schneiden"
+
+msgid "Split"
+msgstr "Teilen"
+
+msgid "Combine Models"
+msgstr "Modelle kombinieren"
+
+msgid "Combine"
+msgstr "Kombinieren"
+
+msgid "pieces"
+msgstr "Teile"
+
+msgid "First piece"
+msgstr "Erstes Teil"
+
+msgid "Too large for this printer. Resize or cut before slicing."
+msgstr "Zu groß für diesen Drucker. Vor dem Slicen verkleinern oder teilen."
+
+msgid "Click a flat face in the preview to place the center."
+msgstr "Klicken Sie in der Vorschau auf eine ebene Fläche, um den Mittelpunkt festzulegen."
+
+msgid "No geometry remains."
+msgstr "Es bleibt keine Geometrie übrig."
+
+msgid "Updating preview…"
+msgstr "Vorschau wird aktualisiert…"
+
+msgid "Pick Face"
+msgstr "Fläche wählen"
+
+msgid "Drag to rotate · Scroll to zoom"
+msgstr "Ziehen zum Drehen · Scrollen zum Zoomen"
+
+msgid "3D design preview"
+msgstr "3D-Vorschau des Entwurfs"
+
+msgid "Wait for the design preview."
+msgstr "Warten Sie auf die Entwurfsvorschau."
+
+msgid "Placement"
+msgstr "Platzierung"
+
+msgid "Dark blue marks the edited surfaces. Offsets start at the center of the chosen side or at the point you pick."
+msgstr "Bearbeitete Flächen sind dunkelblau. Der Versatz wird von der Mitte der gewählten Seite oder vom angeklickten Punkt aus gemessen."
+
+msgid "No flat base. Try Place Face on Bed or check supports before printing."
+msgstr "Keine ebene Auflagefläche. Legen Sie eine Fläche auf das Druckbett oder prüfen Sie die Stützstrukturen vor dem Druck."
+
+msgid "Face"
+msgstr "Fläche"
+
+msgid "Picked face"
+msgstr "Gewählte Fläche"
+
+msgid "Horizontal offset (mm)"
+msgstr "Horizontaler Versatz (mm)"
+
+msgid "Vertical offset (mm)"
+msgstr "Vertikaler Versatz (mm)"
+
+msgid "Rotation (°)"
+msgstr "Drehung (°)"
+
+msgid "Create a solid in millimetres."
+msgstr "Erstellen Sie einen Körper in Millimetern."
+
+msgid "Operation"
+msgstr "Aktion"
+
+msgid "New model"
+msgstr "Neues Modell"
+
+msgid "Join to model"
+msgstr "Mit dem Modell verbinden"
+
+msgid "Cut a pocket"
+msgstr "Vertiefung ausschneiden"
+
+msgid "Cut all the way through"
+msgstr "Durchgehend ausschneiden"
+
+msgid "Rounded block"
+msgstr "Abgerundeter Quader"
+
+msgid "Tube"
+msgstr "Rohr"
+
+msgid "Hexagon"
+msgstr "Sechskant"
+
+msgid "Rounded slot"
+msgstr "Langloch"
+
+msgid "Open tray"
+msgstr "Offene Schale"
+
+msgid "Key tag"
+msgstr "Schlüsselanhänger"
+
+msgid "Depth (mm)"
+msgstr "Tiefe (mm)"
+
+msgid "Corner radius (mm)"
+msgstr "Eckradius (mm)"
+
+msgid "Wall thickness (mm)"
+msgstr "Wandstärke (mm)"
+
+msgid "Hole diameter (mm)"
+msgstr "Lochdurchmesser (mm)"
+
+msgid "Diameter (mm)"
+msgstr "Durchmesser (mm)"
+
+msgid "Across flats (mm)"
+msgstr "Schlüsselweite (mm)"
+
+msgid "Cut depth (mm)"
+msgstr "Schnitttiefe (mm)"
+
+msgid "Lettering"
+msgstr "Beschriftung"
+
+msgid "Each letter stands on the print bed."
+msgstr "Jeder Buchstabe liegt einzeln auf dem Druckbett."
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Label"
+msgstr "Aufschrift"
+
+msgid "Emboss"
+msgstr "Prägen"
+
+msgid "Engrave"
+msgstr "Gravieren"
+
+msgid "Style"
+msgstr "Schriftstil"
+
+msgid "Bold"
+msgstr "Fett"
+
+msgid "Regular"
+msgstr "Normal"
+
+msgid "Serif"
+msgstr "Mit Serifen"
+
+msgid "Monospace"
+msgstr "Nichtproportional"
+
+msgid "Letter height (mm)"
+msgstr "Buchstabenhöhe (mm)"
+
+msgid "Thickness (mm)"
+msgstr "Stärke (mm)"
+
+msgid "Shrink to fit"
+msgstr "Bei Bedarf verkleinern"
+
+msgid "Cut into pieces"
+msgstr "In Teile schneiden"
+
+msgid "Each piece will rest on the print bed. The plate will be arranged after cutting."
+msgstr "Jedes Teil liegt auf dem Druckbett auf. Nach dem Schneiden wird die Platte neu angeordnet."
+
+msgid "Method"
+msgstr "Methode"
+
+msgid "Single cut"
+msgstr "Einzelschnitt"
+
+msgid "Equal slices"
+msgstr "Gleich dicke Scheiben"
+
+msgid "Direction"
+msgstr "Richtung"
+
+msgid "Left to right (X)"
+msgstr "Von links nach rechts (X)"
+
+msgid "Front to back (Y)"
+msgstr "Von vorne nach hinten (Y)"
+
+msgid "Bottom to top (Z)"
+msgstr "Von unten nach oben (Z)"
+
+msgid "Number of pieces"
+msgstr "Anzahl der Teile"
+
+msgid "Distance from bottom (mm)"
+msgstr "Abstand von unten (mm)"
+
+msgid "Keep"
+msgstr "Behalten"
+
+msgid "Both halves"
+msgstr "Beide Hälften"
+
+msgid "First half"
+msgstr "Erste Hälfte"
+
+msgid "Second half"
+msgstr "Zweite Hälfte"
+
+msgid "Add a pin and socket"
+msgstr "Stift und Aufnahme hinzufügen"
+
+msgid "Pin diameter (mm)"
+msgstr "Stiftdurchmesser (mm)"
+
+msgid "Distance from left (mm)"
+msgstr "Abstand von links (mm)"
+
+msgid "Distance from front (mm)"
+msgstr "Abstand von vorne (mm)"
+
+msgid "Combine models"
+msgstr "Modelle kombinieren"
+
+msgid "The base supplies the filament and settings. Use Assemble Models to keep separate materials."
+msgstr "Filament und Einstellungen stammen vom Basismodell. Mit „Modelle zusammensetzen“ behalten Sie unterschiedliche Materialien bei."
+
+msgid "Base model"
+msgstr "Basismodell"
+
+msgid "Join solids"
+msgstr "Körper vereinigen"
+
+msgid "Subtract from base"
+msgstr "Vom Basismodell abziehen"
+
+msgid "Keep overlap"
+msgstr "Schnittmenge behalten"
+
+msgid "Group as one mesh"
+msgstr "Als ein Netz gruppieren"
+
+msgid "Keep positions"
+msgstr "Positionen beibehalten"
+
+msgid "Center on base"
+msgstr "Auf dem Basismodell zentrieren"
+
+msgid "Stack on top"
+msgstr "Aufeinanderstapeln"
+
+msgid "Move the other models"
+msgstr "Andere Modelle verschieben"
+
+msgid "Offsets apply after placement, along the print bed axes."
+msgstr "Der Versatz erfolgt nach der Platzierung entlang der Achsen des Druckbetts."
+
+msgid "X (mm)"
+msgstr "X (mm)"
+
+msgid "Y (mm)"
+msgstr "Y (mm)"
+
+msgid "Z (mm)"
+msgstr "Z (mm)"
+
+msgid "Separate the assembly before editing its individual solids."
+msgstr "Trennen Sie die Baugruppe, bevor Sie einzelne Körper bearbeiten."
+
+msgid "This operation needs a closed mesh. Check for open edges in Model Details."
+msgstr "Diese Aktion erfordert ein geschlossenes Netz. Prüfen Sie die Modelldetails auf offene Kanten."
+
+msgid "The result is empty or too large."
+msgstr "Das Ergebnis ist leer oder zu groß."
+
+msgid "Invalid geometry."
+msgstr "Ungültige Geometrie."
+
+msgid "No solid remains. Check the dimensions and overlap."
+msgstr "Es bleibt kein Körper übrig. Prüfen Sie die Abmessungen und die Überlappung."
+
+msgid "No closed outlines to extrude."
+msgstr "Keine geschlossenen Konturen zum Extrudieren vorhanden."
+
+msgid "Enter positive dimensions."
+msgstr "Geben Sie positive Abmessungen ein."
+
+msgid "Unknown shape."
+msgstr "Unbekannte Form."
+
+msgid "Enter a short line of text."
+msgstr "Geben Sie eine kurze Textzeile ein."
+
+msgid "Combined mesh is too large."
+msgstr "Das kombinierte Netz ist zu groß."
+
+msgid "Combined"
+msgstr "Kombiniert"
+
+msgid "A cutter misses the base. Center it or change the offsets."
+msgstr "Ein Schneidkörper verfehlt das Basismodell. Zentrieren Sie ihn oder ändern Sie den Versatz."
+
+msgid "The solids do not join. Move them together or choose Group as one mesh."
+msgstr "Die Körper berühren sich nicht ausreichend. Rücken Sie sie zusammen oder wählen Sie „Als ein Netz gruppieren“."
+
+msgid "The cut must pass through the model."
+msgstr "Der Schnitt muss durch das Modell verlaufen."
+
+msgid "Use a horizontal cut to add a connector."
+msgstr "Für eine Steckverbindung ist ein horizontaler Schnitt erforderlich."
+
+msgid "The center of the cut needs more solid material for this pin."
+msgstr "Für diesen Stift ist in der Schnittmitte mehr Vollmaterial erforderlich."
+
+msgid "Use a corner radius no larger than half the shorter side."
+msgstr "Der Eckradius darf höchstens halb so groß wie die kürzere Seite sein."
+
+msgid "Enter dimensions between 0 and 1,000 mm."
+msgstr "Geben Sie Maße zwischen 0 und 1.000 mm ein."
+
+msgid "The wall must be thinner than half the diameter."
+msgstr "Die Wandstärke muss kleiner als der halbe Durchmesser sein."
+
+msgid "Reduce the wall thickness to leave room inside the tray."
+msgstr "Verringern Sie die Wandstärke, damit im Inneren der Schale Platz bleibt."
+
+msgid "Make the tag wider than its depth and leave at least 1 mm around the hole."
+msgstr "Der Anhänger muss breiter als tief sein. Lassen Sie mindestens 1 mm Rand um das Loch."
+
+msgid "Choose a shape."
+msgstr "Wählen Sie eine Form."
+
+msgid "Choose a face."
+msgstr "Wählen Sie eine Fläche."
+
+msgid "Choose a flat face with a larger area."
+msgstr "Wählen Sie eine größere ebene Fläche."
+
+msgid "Check the position and rotation."
+msgstr "Prüfen Sie Position und Drehung."
+
+msgid "The tool needs a solid outline."
+msgstr "Das Werkzeug benötigt eine geschlossene Kontur."
+
+msgid "Move the text closer to the center of the face."
+msgstr "Verschieben Sie den Text zur Flächenmitte."
+
+msgid "The shape misses the model. Pick a flat face or move it closer to the center."
+msgstr "Die Form verfehlt das Modell. Wählen Sie eine ebene Fläche oder verschieben Sie die Form zur Mitte."
+
+msgid "Part of the design would float. Move it onto a flat surface or make it smaller."
+msgstr "Ein Teil des Entwurfs würde frei schweben. Verschieben Sie ihn auf eine ebene Fläche oder verkleinern Sie ihn."
+
+msgid "The shape is inside the model. Pick a different face."
+msgstr "Die Form liegt im Modell. Wählen Sie eine andere Fläche."
+
+msgid "Choose 2 to 12 pieces."
+msgstr "Wählen Sie 2 bis 12 Teile."
+
+msgid "Click a surface to mark point A"
+msgstr "Klicken Sie auf eine Fläche, um Punkt A zu markieren"
+
+msgid "Click a surface to mark point B"
+msgstr "Klicken Sie auf eine Fläche, um Punkt B zu markieren"
+
+msgid "Click to measure again"
+msgstr "Für eine neue Messung klicken"
+
+msgid "Match your exact nozzle and filament. Open a file or try the key tag."
+msgstr "Wählen Sie die passende Düse und das Filament aus. Öffnen Sie eine Datei oder probieren Sie den Schlüsselanhänger aus."
+
+msgid "Ctrl-click two models and choose Design → Assemble Models to create a movable group."
+msgstr "Klicken Sie mit gedrückter Strg-Taste auf zwei Modelle und wählen Sie „Entwerfen → Modelle zusammensetzen“, um sie gemeinsam zu bewegen."
+
+msgid "Drag to move. Ctrl-click to select more models. Open Design to add shapes, cut or measure."
+msgstr "Ziehen Sie Modelle zum Verschieben. Wählen Sie mit Strg und Klick weitere Modelle aus. Unter „Entwerfen“ können Sie Formen hinzufügen, schneiden und messen."
