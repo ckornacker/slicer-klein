@@ -250,7 +250,7 @@ Call `printer_request` with one of these actions. Use the returned opaque
 | `discover` | Explicitly search the LAN for printers. |
 | `status` | Supply `printer_id` to select one result and share its live watch. Further reads reuse that watch. |
 | `refresh` | Supply `printer_id` to reconnect and verify device identity. A mismatch requires a new check. |
-| `monitor` | Supply `printer_id` to open the bottom-right monitor menu. The toolbar follows the printer through idle and active jobs. |
+| `monitor` | Supply `printer_id` to open the header printer list. The header follows the selected printer through idle and active jobs. |
 | `colors` | Supply `printer_id` to open **Loaded Spools**. The user chooses where to apply the colors. |
 | `history` | Open the local list of accepted starts in GTK. |
 
@@ -258,7 +258,7 @@ Allow at least a second between network checks. A fresh check replaces
 the candidate list and releases an agent-owned watch. The app declines
 new checks while a local printer is connected, even while idle. Use `last`
 and `status` to reuse it. The user can disconnect in the bottom-right
-monitor menu without stopping the job. Use `refresh` after disconnect
+Printer Actions menu without stopping the job. Use `refresh` after disconnect
 to recheck a known device or `last` to select again.
 Agent queries leave saved addresses unchanged.
 

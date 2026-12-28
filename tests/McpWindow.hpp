@@ -173,8 +173,8 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         pump(550);
     };
     auto close_printer_menu = [&] {
-        require(!visible() && gtk_widget_get_mapped(w.widget("printer-popover")), "Expected the printer menu");
-        adw_split_button_popdown(ADW_SPLIT_BUTTON(w.get("monitor-status")));
+        require(!visible() && gtk_widget_get_mapped(w.widget("printer-selector")), "Expected the printer menu");
+        gtk_menu_button_popdown(GTK_MENU_BUTTON(w.get("printer-button")));
         pump(370);
     };
     auto redacted = [&](const Json& data) {
@@ -216,6 +216,8 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         };
         act("printer-status");
         wait(w);
+        close_printer_menu();
+        gtk_menu_button_popup(GTK_MENU_BUTTON(w.get("printer-actions")));
         g_signal_emit_by_name(w.widget("printer-disconnect"), "clicked");
         pump(400);
         require(!lan.watching, "Explicit disconnect left the watch open");
@@ -239,7 +241,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         pump(350);
         auto replacement = row(w.widget("printer-selector"), "Studio");
         require(replacement && gtk_widget_is_sensitive(replacement), "Cannot explicitly select the replacement");
-        adw_action_row_activate(ADW_ACTION_ROW(replacement));
+        require(gtk_widget_activate(replacement), "Could not activate replacement row");
         wait(w);
         require(lan.watching, "Replacement selection failed");
         pair(false, true, true);
@@ -548,10 +550,10 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     checks = lan.checks;
     selected("monitor");
     pump(350);
-    require(gtk_widget_get_mapped(w.widget("printer-popover")), "Monitor did not open the printer menu");
+    require(gtk_widget_get_mapped(w.widget("printer-selector")), "Monitor did not open the printer menu");
     selected("colors");
     pump(480);
-    require(visible() && button_named(GTK_WIDGET(visible()), "Apply Colors") && !gtk_widget_get_visible(w.widget("printer-popover")),
+    require(visible() && button_named(GTK_WIDGET(visible()), "Apply Colors") && !gtk_widget_get_visible(w.widget("printer-selector")),
             "Spool mapping did not replace the printer menu");
     dismiss();
     selected("refresh", true);
@@ -590,7 +592,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     control("stop", true);
     dismiss();
     require(lan.watching && !call("capabilities").at("printing").at("can_query"), "Idle toolbar lost its watch");
-    act("printer-status");
+    gtk_menu_button_popup(GTK_MENU_BUTTON(w.get("printer-actions")));
     g_signal_emit_by_name(w.widget("printer-disconnect"), "clicked");
     pump(400);
     lan.change_device();

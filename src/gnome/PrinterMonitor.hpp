@@ -8,12 +8,13 @@ namespace SlicerKlein::Gnome {
 struct PrinterSummary
 {
     explicit PrinterSummary(const App::Lan::Report& report);
+    static bool reachable(const App::Lan::Report& report);
     static bool printing(const App::Lan::Report& report);
-    std::string state, value, percent, remaining, layer, nozzle, bed, details;
+    std::string state, availability, value, percent, remaining, layer, nozzle, bed, details;
     double      fraction = 0;
 };
 
-// The toolbar, printer popover, controls and camera share one printer session.
+// The selector, toolbar, controls and camera share one printer session.
 // The window coordinator owns the monitor. Service and widget callbacks hold weak references.
 class PrinterMonitor final : public std::enable_shared_from_this<PrinterMonitor>
 {
@@ -36,7 +37,8 @@ public:
     void                    hand_off();
     void                    bind_window(std::function<void()> changed);
     void                    open_camera();
-    void                    set_light(bool on);
+    void                    sync_light(GtkToggleButton* button);
+    void                    set_light(bool on, std::function<void(const char*)> failure = {});
     void                    attach(App::Lan::Update update, std::function<void()> disconnected);
     void                    detach();
     void                    receive(const App::Lan::Report& data);

@@ -24,23 +24,31 @@ std::string status_text(const Report& report)
 
 } // namespace
 
+bool PrinterSummary::reachable(const Report& report)
+{
+    return report.status != Status::Unavailable && report.status != Status::Cloud && !report.device.fingerprint.empty();
+}
+
 bool PrinterSummary::printing(const Report& report) { return report.status == Status::Printing || report.status == Status::Paused; }
 
-PrinterSummary::PrinterSummary(const Report& report) : state(status_text(report)), value(state)
+PrinterSummary::PrinterSummary(const Report& report) : state(status_text(report)), availability(state), value(state)
 {
     auto temperature = [](const auto& value) { return value ? App::decimal(*value) + " °C" : std::string("—"); };
     nozzle           = temperature(report.nozzle);
     bed              = temperature(report.bed);
+    if (!report.error && report.status == Status::Idle)
+        availability = _("Free");
     if (!printing(report))
         return;
+    // A paused job still occupies the printer.
+    if (!report.error)
+        availability = _("Busy");
     if (report.progress) {
         auto progress = std::clamp(*report.progress, 0., 100.);
         fraction      = progress / 100;
         percent       = App::decimal(progress) + "%";
-        if (!report.error && report.status == Status::Printing)
-            value = percent;
-        else if (!report.error && report.status == Status::Paused)
-            value = state + "  " + percent;
+        if (!report.error)
+            value = report.status == Status::Paused ? state + "  " + percent : percent;
     }
     if (report.minutes)
         remaining = App::decimal(*report.minutes) + _(" min left");
@@ -160,16 +168,8 @@ void PrinterMonitor::sync()
     if (refresh)
         refresh();
     if (camera) {
-        syncing             = true;
-        const bool  present = report.camera == CameraAvailability::Present;
-        const bool  enabled = connected() && !pending && !control && report.camera_light.has_value();
-        const char* note    = lost                 ? _("Choose Reconnect in the bottom-right status menu.") :
-                              pending              ? _("Waiting for printer…") :
-                              !report.camera_light ? _("The printer hasn’t reported a camera light.") :
-                                                     light_error;
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(light), report.camera_light.value_or(false));
-        gtk_widget_set_sensitive(light, enabled);
-        gtk_widget_set_tooltip_text(light, note ? note : _("Camera Light"));
+        const bool present = report.camera == CameraAvailability::Present;
+        sync_light(GTK_TOGGLE_BUTTON(light));
         if (lost || !light_error)
             adw_toast_overlay_dismiss_all(overlay);
         gtk_widget_set_sensitive(retry, connected() && present);
@@ -181,17 +181,32 @@ void PrinterMonitor::sync()
         gtk_label_set_text(GTK_LABEL(remaining), summary.remaining.c_str());
         gtk_label_set_text(GTK_LABEL(layer), summary.layer.c_str());
     }
-    syncing = false;
 }
 
-void PrinterMonitor::set_light(bool on)
+// Both buttons display the confirmed reading, including during a pending write.
+void PrinterMonitor::sync_light(GtkToggleButton* button)
+{
+    syncing = true;
+    gtk_toggle_button_set_active(button, connected() && report.camera_light.value_or(false));
+    syncing = false;
+    gtk_widget_set_sensitive(GTK_WIDGET(button), connected() && !pending && !control && report.camera_light.has_value());
+    const char* note = lost                 ? _("Connection Lost") :
+                       pending              ? _("Waiting for printer…") :
+                       !report.camera_light ? _("The printer hasn’t reported a camera light.") :
+                       light_error          ? light_error :
+                       *report.camera_light ? _("Turn Printer Light Off") :
+                                              _("Turn Printer Light On");
+    gtk_widget_set_tooltip_text(GTK_WIDGET(button), note);
+}
+
+void PrinterMonitor::set_light(bool on, std::function<void(const char*)> failure)
 {
     if (syncing || !connected() || control || pending || !report.camera_light || *report.camera_light == on)
         return;
     pending     = true;
     light_error = nullptr;
     sync();
-    service.set_light(report.device, on, [weak = weak_from_this()](auto result) {
+    service.set_light(report.device, on, [weak = weak_from_this(), failure = std::move(failure)](auto result) {
         auto self = weak.lock();
         if (!self || self->lost)
             return;
@@ -201,7 +216,9 @@ void PrinterMonitor::set_light(bool on)
         self->light_error = std::get<Problem>(result).reason == Error::Refused ? _("The printer refused the light change.") :
                                                                                  _("Light change unconfirmed. Check the printer.");
         self->sync();
-        if (self->camera)
+        if (failure)
+            failure(self->light_error);
+        else if (self->camera)
             adw_toast_overlay_add_toast(self->overlay, adw_toast_new(self->light_error));
     });
 }
@@ -432,7 +449,7 @@ void PrinterMonitor::unavailable(CameraError error)
         break;
     case CameraError::Connection:
         title       = lost ? _("Connection Lost") : _("Cannot Reach Camera");
-        description = lost ? _("Choose Reconnect in the bottom-right status menu.") :
+        description = lost ? _("Choose Reconnect in the bottom-right printer actions menu.") :
                              _("Check the printer’s network connection and try again.");
         break;
     case CameraError::NoDecoder:

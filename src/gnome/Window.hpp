@@ -1,6 +1,7 @@
 #pragma once
 #include "Viewport.hpp"
 #include "PrinterCoordinator.hpp"
+#include "PrinterList.hpp"
 #include <adwaita.h>
 #include <functional>
 #include <memory>
@@ -71,12 +72,12 @@ private:
     void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
     void        bind_files();
     void        remember(const App::fs::path& path);
-    std::string printer_addresses, last_printer_name, last_printer_model, printer_activity, filename_pattern;
+    std::string printer_addresses, last_printer_name, last_printer_model, filename_pattern;
     App::Lan::Device   last_printer; // Only the address is persisted. A local selection supplies the live identity.
     PrinterCoordinator printers;
     AdwDialog*         printer_dialog = nullptr;
     std::function<void(App::Lan::Action, Grant)> request_control;
-    App::Lan::Reports                            printer_choices;
+    PrinterList                                  printer_list;
     void                   probe_printers(std::optional<std::string> hosts, App::Lan::Completion<App::Lan::Reports> done, Grant owner = {});
     void                   bind_printers();
     void                   bind_monitor();
@@ -89,7 +90,7 @@ private:
     void                   finish_printer_job(Action finish);
     void                   printer_setup();
     void                   list_printers();
-    void                   check_printers(std::optional<std::string> hosts, App::Lan::Device expected = {});
+    void                   check_printers(std::optional<std::string> hosts, App::Lan::Device expected = {}, bool show_status = false);
     void                   select_printer(const App::Lan::Report& report);
     void                   show_printer(const App::Lan::Report& data);
     void                   print_controls();

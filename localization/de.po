@@ -1319,6 +1319,9 @@ msgstr "Druckerfehler "
 msgid "Idle"
 msgstr "Bereit"
 
+msgid "Free"
+msgstr "Frei"
+
 msgid "Paused"
 msgstr "Pausiert"
 
@@ -2084,8 +2087,8 @@ msgstr "Keine Kamera erkannt. Prüfen Sie das Kamerakabel."
 msgid "The printer hasn’t reported a camera."
 msgstr "Der Drucker hat keine Kamera gemeldet."
 
-msgid "Show the camera window"
-msgstr "Kamerafenster anzeigen"
+msgid "Show Printer Camera"
+msgstr "Druckerkamera anzeigen"
 
 msgid "Camera Light"
 msgstr "Kamerabeleuchtung"
@@ -2123,8 +2126,8 @@ msgstr "Schließen Sie andere Kameraprogramme und versuchen Sie es erneut."
 msgid "Cannot Reach Camera"
 msgstr "Kamera nicht erreichbar"
 
-msgid "Choose Reconnect in the bottom-right status menu."
-msgstr "Wählen Sie unten rechts im Statusmenü „Erneut verbinden“."
+msgid "Choose Reconnect in the bottom-right printer actions menu."
+msgstr "Wählen Sie unten rechts im Menü „Druckeraktionen“ die Option „Erneut verbinden“."
 
 msgid "Check the printer’s network connection and try again."
 msgstr "Prüfen Sie die Netzwerkverbindung des Druckers und versuchen Sie es erneut."
@@ -2186,9 +2189,6 @@ msgstr "Verbindung trennen und Druck fortsetzen"
 msgid "Bed"
 msgstr "Druckbett"
 
-msgid "Camera"
-msgstr "Kamera"
-
 msgid "Loaded Spools…"
 msgstr "Eingelegte Spulen…"
 
@@ -2204,11 +2204,34 @@ msgstr "Firmware"
 msgid "Connect by IP…"
 msgstr "Über IP-Adresse verbinden…"
 
-msgid "No printer"
-msgstr "Kein Drucker"
-
 msgid "Offline"
 msgstr "Offline"
 
 msgid "Wrong model"
 msgstr "Falsches Modell"
+
+msgid "Printer Actions"
+msgstr "Druckeraktionen"
+
+msgid "Disconnect"
+msgstr "Verbindung trennen"
+
+msgid "Turn Printer Light On"
+msgstr "Druckerlicht einschalten"
+
+msgid "Turn Printer Light Off"
+msgstr "Druckerlicht ausschalten"
+
+msgid "Not connected"
+msgstr "Nicht verbunden"
+
+#, c-format
+msgid "Error %d"
+msgstr "Fehler %d"
+
+msgid "Live"
+msgstr "Live"
+
+#, c-format
+msgid "Checked %s"
+msgstr "Geprüft um %s"

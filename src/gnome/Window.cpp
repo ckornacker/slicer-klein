@@ -125,16 +125,14 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     // Space for the toolbars depends on the sidebar's actual width and visibility.
     auto layout = ADW_BREAKPOINT_BIN(get("workspace-layout"));
     auto narrow = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 780sp"));
-    adw_breakpoint_add_setters(narrow, get("undo"), "visible", false, get("redo"), "visible", false, get("monitor-track"), "visible", false,
-                               nullptr);
+    adw_breakpoint_add_setters(narrow, get("undo"), "visible", false, get("redo"), "visible", false, nullptr);
     adw_breakpoint_bin_add_breakpoint(layout, narrow);
     auto small = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 680sp"));
     adw_breakpoint_add_setters(small, get("undo"), "visible", false, get("redo"), "visible", false, get("bed-info"), "visible", false,
                                get("compact-header"), "visible", true, get("printer-icon"), "visible", false, get("layer-text"),
                                "width-chars", 10, get("monitor-compact"), "visible", true, get("monitor-divider"), "visible", false,
-                               get("monitor-camera-label"), "visible", false, get("monitor-status"), "hexpand", true, get("monitor-track"),
-                               "visible", false, get("printer-selection"), "max-width-chars", 10, get("bottom"), "spacing", 2,
-                               get("summary"), "margin-end", 0, nullptr);
+                               get("printer-selection"), "max-width-chars", 10, get("printer-state"), "max-width-chars", 12, get("bottom"),
+                               "spacing", 2, get("summary"), "margin-end", 0, nullptr);
     // Keep the same controls and focus targets as the two toolbars wrap.
     auto relocate = [this, small](const char* wide, const char* compact) {
         auto move = [](AdwBin* source, AdwBin* target) {

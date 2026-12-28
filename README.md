@@ -464,18 +464,24 @@ starting a search. Changing the physical printer leaves your project's
 print setup and slice intact. The app remembers the last selected address
 separately from the configured list and connects only on request.
 
-- The bottom-right monitor follows the selected printer in **Prepare** and
-  **Preview**, including while idle. Select the arrow beside the status to
-  check the device, firmware, nozzle and bed temperatures or **Print History**.
-  **Loaded Spools…** shows reported spools. **Apply Colors** copies selected
-  PLA colors into the project and invalidates the slice.
-- Select the progress indicator or press **Ctrl+Shift+P** during a print to
-  open **Print Controls**. Check the job, layer and remaining time there.
-  Pause, resume and stop each ask for confirmation and recheck the active
-  job. When idle, the shortcut opens the monitor menu. After restart it
-  checks the last selected address.
-- **Camera** stays at the bottom right. Narrow windows show its icon only.
-  It is disabled until the connected printer reports a camera.
+- In **Prepare** and **Preview**, the header shows the selected printer's
+  name and availability. A paused print still counts as **Busy**. Open the
+  selector to compare printers, nozzle and bed temperatures, and firmware.
+  **Live** identifies the selected connection. Other results show when
+  they were checked. Saved addresses have no readings until checked.
+  Choose **Find Printers** to search again.
+- At the bottom right, select the video camera icon to open the live view
+  or the sun icon to toggle the light without opening the video. Both icons
+  stay visible at every window size. Each becomes available when the printer
+  reports that feature.
+- During a print, the bottom-right toolbar shows progress and time remaining
+  when available. Click the progress display or press **Ctrl+Shift+P** for
+  the current layer and **Print Controls**. Pause, resume and stop each ask
+  for confirmation and recheck the active job. When idle, the shortcut opens
+  the header selector. After restart it checks the last selected address.
+- Open the bottom-right **Printer Actions** menu for **Print History** or
+  **Loaded Spools…**. **Apply Colors** copies selected PLA colors into the
+  project and invalidates the slice.
 - The camera opens in its own window. Its progress strip shows the
   percentage, remaining time and layer when reported. Select the strip to
   open **Print Controls**. Closing the camera stops video playback.
@@ -490,10 +496,10 @@ separately from the configured list and connects only on request.
   no new picture arrives for 15 seconds, **Video Interrupted** replaces
   the frozen image. If playback keeps failing, check the
   [video plugins](#set-up-once). If the printer disconnects, choose
-  **Reconnect** in the bottom-right monitor menu.
+  **Reconnect** in the bottom-right **Printer Actions** menu.
 
-Closing a dialog or the camera keeps monitoring active. Use the disconnect
-button in the monitor menu to close the connection and viewer without
+Closing a dialog or the camera keeps monitoring active. Choose **Disconnect**
+in **Printer Actions** to close the connection and viewer without
 stopping the print. Checking another connection closes the old viewer.
 **Print History** lists the last 30 confirmed starts from this computer.
 It does not record completion.

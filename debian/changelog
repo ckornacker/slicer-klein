@@ -1,3 +1,12 @@
+slicer-klein (0~git20261228.8-0local1) UNRELEASED; urgency=medium
+
+  * Show each printer's availability and temperatures in the header
+    selector. Mark live readings and show when other printers were checked.
+  * Keep progress, print controls, camera and light in the bottom-right toolbar.
+    Show the confirmed light state in the toolbar and camera window.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Mon, 28 Dec 2026 20:30:18 +0100
+
 slicer-klein (0~git20261228.6-0local1) UNRELEASED; urgency=medium
 
   * Select a LAN printer beside Slice Plate or Print in the header.
