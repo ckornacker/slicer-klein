@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Desktop integration. The .in files hold the English text. Translations come from po/.
 find_program(DESKTOP_FILE_VALIDATE desktop-file-validate)
 find_program(APPSTREAMCLI appstreamcli)

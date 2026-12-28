@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Add a language to LINGUAS and a file with translatable text to POTFILES.in.
 file(STRINGS LINGUAS languages REGEX "^[^#]")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS LINGUAS POTFILES.in)

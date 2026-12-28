@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise the native service over loopback. No discovery, printer or Python packages."""
 import base64
 import hashlib

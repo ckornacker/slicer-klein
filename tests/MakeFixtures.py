@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Generate small local ZIP and sliced 3MF inputs without a printer."""
 from pathlib import Path
 import sys

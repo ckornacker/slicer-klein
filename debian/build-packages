@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Prepare the upstream tarballs outside debian/rules, then use the normal
 # Debian build sequence. All generated files stay out of the checkout.
 set -euo pipefail

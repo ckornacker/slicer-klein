@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 pkg_check_modules(GNOME REQUIRED IMPORTED_TARGET gtk4>=4.14 libadwaita-1>=1.8 epoxy)
 find_program(GLIB_COMPILE_RESOURCES glib-compile-resources REQUIRED)
 set(ASSETS "${CMAKE_CURRENT_BINARY_DIR}/resources.c")

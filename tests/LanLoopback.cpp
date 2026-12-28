@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Exercise the same asynchronous service as GTK on a private main context.
 #include "application/lan/Network.hpp"
 #include <fstream>

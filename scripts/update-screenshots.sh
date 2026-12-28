@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Refresh docs/images from the current build. Needs the Anycubic engine and a
 # desktop session with a floating window manager. Uses its own temporary settings.
 set -eu

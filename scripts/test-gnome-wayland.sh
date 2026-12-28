@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Run CTest inside an isolated headless Wayland session. Start at the repository root.
 set -eu
 build_dir=${1:-build-gnome}

@@ -1,4 +1,5 @@
 # German translations for Slicer Klein.
+# This file is distributed under the same license as the Slicer Klein package.
 msgid ""
 msgstr ""
 "Project-Id-Version: slicer-klein 1\n"
