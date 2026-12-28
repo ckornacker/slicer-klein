@@ -28,6 +28,7 @@
     </section>
     <section>
       <item><attribute name="label" translatable="yes">Inspect G-code or Sliced 3MF…</attribute><attribute name="action">win.inspect</attribute></item>
+      <item><attribute name="label" translatable="yes">Printer Status…</attribute><attribute name="action">win.printer-status</attribute><attribute name="hidden-when">action-disabled</attribute></item>
       <item><attribute name="label" translatable="yes">LAN Printers…</attribute><attribute name="action">win.printers</attribute></item>
       <item><attribute name="label" translatable="yes">Calibration…</attribute><attribute name="action">win.calibrate</attribute></item>
       <item><attribute name="label" translatable="yes">Output Settings…</attribute><attribute name="action">win.output</attribute></item>

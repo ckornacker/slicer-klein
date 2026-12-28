@@ -142,6 +142,18 @@ void Window::bind_printers()
             printer_addresses = normalized(line);
         } catch (const std::exception&) {}
     }
+    std::ifstream recent(setup_file.parent_path() / "last-printer");
+    if (std::getline(recent, line) && line.size() <= 15) {
+        try {
+            auto addresses = Lan::addresses(line);
+            if (addresses.size() == 1 && line == addresses.front())
+                last_printer = line;
+        } catch (const Lan::Problem&) {}
+    }
+    action("printer-status", "<Control><Shift>p", [this] {
+        if (!last_printer.empty())
+            check_printers(false, false, last_printer);
+    });
     action("printers", nullptr, [this] { printer_setup(false); });
     action("print", "<Control>p", [this] { printer_setup(true); });
 }
@@ -229,7 +241,7 @@ void Window::finish_printer_job(Action finish)
     }
 }
 
-void Window::check_printers(bool printing, bool discover)
+void Window::check_printers(bool printing, bool discover, std::string address)
 {
     if (busy)
         return;
@@ -243,7 +255,8 @@ void Window::check_printers(bool printing, bool discover)
     }
     checking_printers = true;
     begin_printer_job(discover ? _("Finding printers…") : _("Checking LAN printers…"));
-    printers->check(discover ? std::nullopt : std::optional{printer_addresses}, [this, printing, discover, output = result](auto reply) {
+    auto hosts = discover ? std::nullopt : std::optional{address.empty() ? printer_addresses : address};
+    printers->check(hosts, [this, printing, discover, output = result](auto reply) {
         finish_printer_job([&] {
             if (closing) {
                 printers->release();
@@ -266,7 +279,14 @@ void Window::check_printers(bool printing, bool discover)
                 printers->select(report.device);
                 if (discover)
                     printer_addresses = normalized(report.device.address);
-                store_text(setup_file.parent_path() / "printers", printer_addresses);
+                last_printer = normalized(report.device.address);
+                enable("printer-status", true);
+                try {
+                    store_text(setup_file.parent_path() / "last-printer", last_printer);
+                    store_text(setup_file.parent_path() / "printers", printer_addresses);
+                } catch (const std::exception& e) {
+                    toast(e.what());
+                }
                 if (printing)
                     review_print(report);
                 else
@@ -530,7 +550,7 @@ void Window::show_printer(const Report& data)
         if (printer_dialog != f.dialog || busy)
             return;
         leave_printer_dialog();
-        check_printers(false, false);
+        check_printers(false, false, report->device.address);
     });
     f.group(name_for(r), r.model + "  ·  " + r.firmware);
     auto state = f.detail("", "");

@@ -69,7 +69,7 @@ private:
     void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
     void        bind_files();
     void        remember(const App::fs::path& path);
-    std::string printer_addresses, filename_pattern;
+    std::string printer_addresses, last_printer, filename_pattern;
     std::unique_ptr<App::Lan::PrinterService>      printers;
     AdwDialog*                                     printer_dialog    = nullptr;
     bool                                           checking_printers = false;
@@ -79,7 +79,7 @@ private:
     void                                           begin_printer_job(const char* status);
     void                                           finish_printer_job(Action finish);
     void                                           printer_setup(bool printing);
-    void                                           check_printers(bool printing, bool discover);
+    void                                           check_printers(bool printing, bool discover, std::string address = {});
     void                                           show_printer(const App::Lan::Report& data);
     void                                           review_print(const App::Lan::Report& data);
     void                                           send_print(App::Lan::PrintRequest request);

@@ -2008,3 +2008,6 @@ msgstr "Klicken Sie mit gedrückter Strg-Taste auf zwei Modelle und wählen Sie 
 
 msgid "Drag to move. Ctrl-click to select more models. Open Design to add shapes, cut or measure."
 msgstr "Ziehen Sie Modelle zum Verschieben. Wählen Sie mit Strg und Klick weitere Modelle aus. Unter „Entwerfen“ können Sie Formen hinzufügen, schneiden und messen."
+
+msgid "Printer Status…"
+msgstr "Druckerstatus…"

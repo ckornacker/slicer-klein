@@ -403,7 +403,8 @@ void Window::bind_actions()
                                 {_("Slice Plate"), "win.slice"},
                                 {_("Cancel"), "win.cancel"},
                                 {_("Export G-code"), "win.export"},
-                                {_("Send to Printer"), "win.print"}});
+                                {_("Send to Printer"), "win.print"},
+                                {_("Printer Status"), "win.printer-status"}});
         adw_dialog_present(dialog, GTK_WIDGET(window()));
     });
     action("about", nullptr, [this] {
@@ -613,6 +614,7 @@ void Window::refresh()
     bool printable = preview && !busy && machine.model == "Anycubic Kobra 4";
     enable("print", printable);
     enable("printers", !busy);
+    enable("printer-status", !busy && !last_printer.empty());
     gtk_widget_set_visible(widget("print"), printable);
     if (printable) {
         gtk_widget_remove_css_class(widget("primary"), "suggested-action");
