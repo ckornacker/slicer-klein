@@ -13,6 +13,7 @@ using Action = std::function<void()>;
 void clicked(GtkWidget* widget, Action action);
 void changed(gpointer object, const char* property, Action action);
 void fired(gpointer object, const char* signal, Action action);
+void on_response(AdwAlertDialog* dialog, const char* response, Action action);
 
 class Window
 {
@@ -46,28 +47,35 @@ private:
     std::map<std::string, GtkWidget*>                      rows;
     std::map<std::string, std::vector<std::string>>        values;
     GtkWidget *                                            volume = nullptr, *help = nullptr, *model_size = nullptr, *model_tools = nullptr;
-    void                                                   action(const char* name, const char* shortcut, Action fn);
-    void                                                   enable(const char* name, bool on);
-    void                                                   bind_actions();
-    void                                                   setup();
-    void                                                   rename_plate();
-    void                                                   sync_settings();
-    void                                                   advanced();
+    // Editing keys that a focused text field must be able to handle first.
+    GtkShortcutController*             text_shortcuts = nullptr;
+    std::map<std::string, std::string> text_accels;
+    void                               action(const char* name, const char* shortcut, Action fn);
+    void                               enable(const char* name, bool on);
+    void                               bind_actions();
+    void                               setup();
+    void                               rename_plate();
+    void                               sync_settings();
+    void                               advanced();
     enum class FileAction { Open, Save, Gcode, Package };
-    void        choose(FileAction operation, Action after = {});
-    void        save(App::fs::path path, Action after = {});
-    void        ask_to_save(Action next);
-    void        job(const char* status, std::function<Action()> run);
-    void        slice(bool all = false);
-    void        inspect(const App::fs::path& path, unsigned plate = 0);
-    void        edit(App::Project next);
-    void        select(int index, bool extend = false);
-    void        bind_editor();
-    void        bind_design();
-    void        sync_editor(bool preview);
-    void        clear_tools();
-    void        show_measurement();
-    void        mesh_job(std::function<std::vector<App::Part>(std::vector<App::Part>)> operation, bool arrange = false);
+    void choose(FileAction operation, Action after = {});
+    void save(App::fs::path path, Action after = {});
+    void ask_to_save(Action next);
+    void job(const char* status, std::function<Action()> run);
+    void finish_closing(bool failed);
+    void slice(bool all = false);
+    void inspect(const App::fs::path& path, unsigned plate = 0);
+    void edit(App::Project next);
+    void select(int index, bool extend = false);
+    void bind_editor();
+    void bind_design();
+    void sync_editor(bool preview);
+    void clear_tools();
+    void show_measurement();
+    void mesh_job(std::function<std::vector<App::Part>(std::vector<App::Part>)> operation, bool arrange = false);
+    // A desktop portal can answer after this window is gone. Requests hold this weakly.
+    std::shared_ptr<Window*> lifetime = std::make_shared<Window*>(this);
+    unsigned                 choosing = 0; // Open file dialogs. Backups wait for the answer.
     void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
     void        bind_files();
     void        remember(const App::fs::path& path);

@@ -103,6 +103,8 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     gtk_window_set_application(window(), app);
     history.open(initial);
     view.attach_guides(GTK_DRAWING_AREA(get("guides")));
+    text_shortcuts = GTK_SHORTCUT_CONTROLLER(gtk_shortcut_controller_new());
+    gtk_widget_add_controller(widget("window"), GTK_EVENT_CONTROLLER(text_shortcuts));
     bind_actions();
     setup();
     bind_editor();
@@ -284,9 +286,19 @@ void Window::action(const char* name, const char* shortcut, Action fn)
                           }),
                           destroy_action, G_CONNECT_DEFAULT);
     g_action_map_add_action(G_ACTION_MAP(window()), G_ACTION(item));
-    if (shortcut) {
-        const char* keys[] = {shortcut, nullptr};
-        gtk_application_set_accels_for_action(app, ("win." + std::string(name)).c_str(), keys);
+    if (!shortcut)
+        return;
+    // GTK runs application accelerators before the focused widget sees a key.
+    // Handle keys that also edit text after it, or Delete would do nothing in
+    // the Transform fields. Menus show these with an accel attribute.
+    static const std::set<std::string> editing  = {"Delete",     "Home",       "<Control>a", "<Control>c",
+                                                   "<Control>x", "<Control>v", "<Control>z", "<Control><Shift>z"};
+    const auto                         detailed = "win." + std::string(name);
+    if (editing.count(shortcut)) {
+        text_accels[detailed] = shortcut;
+        gtk_shortcut_controller_add_shortcut(text_shortcuts, gtk_shortcut_new(gtk_shortcut_trigger_parse_string(shortcut),
+                                                                              gtk_named_action_new(detailed.c_str())));
+        return;
     }
 }
 void Window::enable(const char* name, bool on)
@@ -367,9 +379,6 @@ void Window::bind_actions()
     });
     action("duplicate", "<Control>d", [this] { add(project().plate().chosen()); });
     action("delete", "Delete", [this] {
-        auto focus = gtk_window_get_focus(window());
-        if (focus && GTK_IS_EDITABLE(focus))
-            return;
         auto  p     = project();
         auto& plate = p.plate();
         plate.remove_selected();
@@ -421,8 +430,11 @@ void Window::bind_actions()
         auto dialog  = adw_shortcuts_dialog_new();
         auto section = [&](const char* name, std::initializer_list<std::pair<const char*, const char*>> shortcuts) {
             auto group = adw_shortcuts_section_new(name);
-            for (auto& [label, action] : shortcuts)
-                adw_shortcuts_section_add(group, adw_shortcuts_item_new_from_action(label, action));
+            for (auto& [label, action] : shortcuts) {
+                auto text = text_accels.find(action);
+                adw_shortcuts_section_add(group, text == text_accels.end() ? adw_shortcuts_item_new_from_action(label, action) :
+                                                                             adw_shortcuts_item_new(label, text->second.c_str()));
+            }
             adw_shortcuts_dialog_add(ADW_SHORTCUTS_DIALOG(dialog), group);
         };
         section(_("Project"), {{_("New Project"), "win.new"},
