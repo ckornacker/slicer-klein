@@ -1,6 +1,7 @@
 #include "Viewport.hpp"
 #include <epoxy/gl.h>
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -278,6 +279,13 @@ void Viewport::release()
     bed_shader = bed_vbo = bed_texture = 0;
     bed_dirty = dirty = true;
 }
+void Viewport::copy_preferences(const Viewport& source)
+{
+    perspective  = source.perspective;
+    reverse_zoom = source.reverse_zoom;
+    swap_buttons = source.swap_buttons;
+}
+
 void Viewport::show(const Plate& next, Vec next_bed, std::shared_ptr<const Result> preview, const BedAssets& next_assets)
 {
     if (bed != next_bed || assets.model != next_assets.model || assets.texture != next_assets.texture) {
@@ -303,9 +311,18 @@ void Viewport::show(const Plate& next, Vec next_bed, std::shared_ptr<const Resul
         model_bounds.extend(part.bounds());
     if (plate.parts.empty() && result)
         model_bounds = result->extent;
-    if (model_only && !model_bounds.isEmpty())
+    if (model_only && !model_bounds.isEmpty()) {
         center = model_bounds.center();
-    else if (reset)
+        // Fit once per draft. Empty corners of the bounding box would make round shapes too small.
+        float radius_squared = 0;
+        for (const auto& part : plate.parts) {
+            auto relative = part.transform();
+            relative.translation() -= center;
+            for (const auto& vertex : *part.mesh)
+                radius_squared = std::max(radius_squared, (relative * vertex).squaredNorm());
+        }
+        draft_diameter = std::max(.01f, 2 * std::sqrt(radius_squared));
+    } else if (reset)
         fit();
     queue_view();
 }
@@ -346,8 +363,7 @@ void Viewport::fit(bool model)
     scale   = 1;
     aligned = false;
     // The slicer's home view looks from the origin towards the far corner.
-    yaw   = model_only ? -.52f : float(M_PI_4);
-    pitch = model_only ? .92f : float(M_PI_4);
+    yaw = pitch = float(M_PI_4);
     if (model && !model_bounds.isEmpty()) {
         center = model_bounds.center();
         if (!model_only)
@@ -359,15 +375,13 @@ void Viewport::fit(bool model)
 Eigen::Matrix4f Viewport::camera() const
 {
     float w = std::max(1, gtk_widget_get_width(GTK_WIDGET(area))), h = std::max(1, gtk_widget_get_height(GTK_WIDGET(area)));
-    auto  rotation   = Eigen::AngleAxisf(-pitch, Vec::UnitX()) * Eigen::AngleAxisf(yaw, Vec::UnitZ());
-    Vec   model_size = Vec::Ones();
-    if (!model_bounds.isEmpty())
-        model_size = model_bounds.sizes();
+    auto  rotation = Eigen::AngleAxisf(-pitch, Vec::UnitX()) * Eigen::AngleAxisf(yaw, Vec::UnitZ());
+    float diagonal = model_bounds.isEmpty() ? 1.f : model_bounds.sizes().norm();
     float unit;
     if (model_only) {
-        // Fit the projected box in the current allocation, including short, wide previews.
-        Vec span = rotation.toRotationMatrix().cwiseAbs() * model_size;
-        unit     = .86f * scale * std::min(w / std::max(.01f, span.x()), h / std::max(.01f, span.y()));
+        // Fit the sphere enclosing the draft so orbiting cannot change the zoom.
+        // At an eye distance of at least three radii, 10% spare room also covers perspective.
+        unit = .9f * scale * std::min(w, h) / draft_diameter;
     } else {
         // Leave room for the near corner and handle at 45 degrees, even in a short window.
         unit = scale * std::min(w / 1.53f, h / 1.28f) / std::max(bed.x(), bed.y());
@@ -375,13 +389,13 @@ Eigen::Matrix4f Viewport::camera() const
 
     // One world-space eye distance, independent of the window and zoom. At the focus plane
     // both projections have the same pixels/mm. Vertical FOV = 2 atan(h / (2 * unit * distance)).
-    const float     distance   = std::max({1000.f, 3.8f * std::max(bed.x(), bed.y()), 2.f * bed.z(), 1.5f * model_size.norm()});
+    const float     distance   = std::max({1000.f, 3.8f * std::max(bed.x(), bed.y()), 2.f * bed.z(), 1.5f * diagonal});
     const float     depth      = .75f * distance;
     Eigen::Matrix4f projection = Eigen::Matrix4f::Identity();
     projection(0, 0)           = 2 * unit / w;
     projection(1, 1)           = 2 * unit / h;
     projection(2, 2)           = -1 / depth;
-    if (perspective && !aligned && !model_only) {
+    if (perspective && !aligned) {
         // OpenGL frustum with near/far at distance +/- depth, normalized to w=1 at the target.
         projection(2, 3) = depth / distance;
         projection(3, 2) = -1 / distance;

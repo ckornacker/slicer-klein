@@ -54,7 +54,8 @@ Kobra 4 home view uses 45° yaw and tilt with a 1000 mm eye distance.
 Zoom changes the field of view. Keep the eye distance independent of zoom
 and window size so the plate retains its proportions. Exact axis commands
 temporarily use orthographic projection. Orbit and Fit restore the user's
-projection preference. Model-only CAD previews stay orthographic.
+projection preference. Design dialogs and the G-code viewer copy the main
+viewport's projection, scroll direction and orbit button when opened.
 
 [Profiles.cpp](../src/application/Profiles.cpp) matches each nozzle's
 `printer_model` to an installed `machine_model` record. Read `bed_model` and
@@ -107,8 +108,11 @@ The non-interactive guide overlay projects axis labels from the same
   Letter outlines come from Pango and Cairo. Native projects store the final
   mesh, without a feature history.
 - The model-only preview reuses the viewport camera and triangle picker.
-  Add Shape starts at the same angle as Reset View, even when a model is
-  selected. Only orient to a workplane when the operation uses a face.
+  Add Shape and Reset View use the plate's 45° home angles, even with a
+  model selected. Fit the sphere around the draft's transformed vertices
+  once per geometry update. Using the projected width or height would
+  change zoom during orbit. Only orient to a workplane when the operation
+  uses a face.
   Manifold's original mesh IDs identify new surfaces. Only the display copy
   receives colored volume spans. Never write preview colors to a project or
   send them to the slicer. Keep all geometry changes undoable and preserve

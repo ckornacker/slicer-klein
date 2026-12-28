@@ -18,6 +18,7 @@ class Viewport
 {
 public:
     explicit Viewport(GtkGLArea* area);
+    void copy_preferences(const Viewport& source);
     void show(const App::Plate& plate, App::Vec bed, std::shared_ptr<const App::Result> result, const App::BedAssets& assets = {});
     void layer(size_t number, bool isolate);
     void zoom(float factor);
@@ -77,6 +78,7 @@ private:
     float                                                    yaw = 0, pitch = 0, scale = 1, initial_scale = 1;
     App::Vec                                                 center = App::Vec::Zero(), origin = App::Vec::Zero();
     App::Bounds                                              model_bounds;
+    float                                                    draft_diameter = 1;
     float                                                    start_yaw = 0, start_pitch = 0;
     unsigned                                                 shader = 0, vao = 0, vbo = 0;
     unsigned                                                 path_shader = 0, path_vao = 0, path_vbo = 0;

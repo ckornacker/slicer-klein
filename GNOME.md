@@ -150,6 +150,12 @@ enable **Print Setup → Generate support** where needed.
 
 ## More Design tools
 
+Design previews use the plate's perspective, mouse buttons and scroll
+direction. **Reset View** centers the model at the plate's 45° home angle.
+Drag to turn the model at a steady zoom. **View from Above** shows a
+straight-on view for checking dimensions. Choosing a placement face
+turns that side toward you.
+
 - **Add Shape…** offers a box, rounded block, cylinder, tube, hexagon,
   rounded slot, open tray, key tag, sphere and cone. With one solid selected,
   choose **Join to model** to add material. For example, add a short tube

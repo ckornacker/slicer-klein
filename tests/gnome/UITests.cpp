@@ -187,14 +187,14 @@ bool marked(Window& w, int x, int y)
     return pixels[4 * 4 + 3] > 128;
 }
 
-void orbit_from_top(GtkWidget* canvas)
+void orbit_from_top(GtkWidget* canvas, unsigned button = 1)
 {
     g_autoptr(GListModel) controllers = gtk_widget_observe_controllers(canvas);
     for (unsigned i = 0; i < g_list_model_get_n_items(controllers); ++i) {
         g_autoptr(GObject) controller = G_OBJECT(g_list_model_get_item(controllers, i));
-        if (!GTK_IS_GESTURE_DRAG(controller) || gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(controller)) != 1)
+        if (!GTK_IS_GESTURE_DRAG(controller) || gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(controller)) != button)
             continue;
-        // A vertical background drag tilts the bed to 1.008 radians without changing its azimuth.
+        // A vertical background drag tilts the view to 1.008 radians without changing its azimuth.
         g_signal_emit_by_name(controller, "drag-begin", 5., 5.);
         g_signal_emit_by_name(controller, "drag-update", 0., 126.);
         g_signal_emit_by_name(controller, "drag-end", 0., 126.);
@@ -204,26 +204,38 @@ void orbit_from_top(GtkWidget* canvas)
     throw std::runtime_error("Missing orbit gesture");
 }
 
-double plate_taper(GtkWidget* canvas)
+struct Silhouette
 {
-    g_autoptr(GdkTexture) image = snapshot_widget(canvas, "plate taper");
+    int    width, height;
+    double taper;
+};
+
+Silhouette silhouette(GtkWidget* canvas, int min_width = 100)
+{
+    g_autoptr(GdkTexture) image = snapshot_widget(canvas, "viewport silhouette");
     int                 width = gdk_texture_get_width(image), height = gdk_texture_get_height(image);
     std::vector<guchar> pixels(width * height * 4);
     gdk_texture_download(image, pixels.data(), width * 4);
-    auto span = [&](int row) {
-        // Find both silhouettes against the light background, ignoring artwork and model inside.
-        auto background = [&](int x) { return pixels.at(4 * (row * width + x) + 1) > 200; };
-        int  left = 0, right = width - 1;
-        while (left < right && background(left))
-            ++left;
-        while (right > left && background(right))
-            --right;
-        require(left > 0 && right < width - 1 && right - left > 100, "Missing or clipped plate");
-        return right - left + 1;
+    // Find both edges against the light background, ignoring artwork and models inside.
+    auto span = [&](int start, int stride, int length) {
+        auto background = [&](int i) { return pixels.at(4 * (start + i * stride) + 1) > 200; };
+        int  first = 0, last = length - 1;
+        while (first < last && background(first))
+            ++first;
+        while (last > first && background(last))
+            --last;
+        require(first > 0 && last < length - 1 && last > first, "Missing or clipped silhouette");
+        return last - first + 1;
     };
     // Measure at the same fractions of the projected width, independent of window size and zoom.
-    int offset = std::round(.15 * span(height / 2));
-    return double(span(height / 2 + offset)) / span(height / 2 - offset);
+    auto horizontal = [&](int y) {
+        int size = span(y * width, 1, width);
+        require(size > min_width, "Unexpectedly narrow silhouette");
+        return size;
+    };
+    int middle = horizontal(height / 2);
+    int offset = std::round(.15 * middle);
+    return {middle, span(width / 2, width, height), double(horizontal(height / 2 + offset)) / horizontal(height / 2 - offset)};
 }
 
 void exercise_plate(Window& w)
@@ -308,17 +320,17 @@ void exercise_plate(Window& w)
     auto canvas = w.widget("canvas");
     act("top");
     check_axes("plate-top", "XY");
-    require(std::abs(plate_taper(canvas) - 1) < .01, "Top view has perspective");
+    require(std::abs(silhouette(canvas).taper - 1) < .01, "Top view has perspective");
     orbit_from_top(canvas);
     capture(w, "plate-tilt");
-    double taper = plate_taper(canvas);
+    double taper = silhouette(canvas).taper;
     require(taper > 1.11 && taper < 1.16, "Unexpected Kobra 4 perspective after orbit");
     act("zoom-out");
-    require(std::abs(plate_taper(canvas) - taper) < .015, "Zoom distorted perspective");
+    require(std::abs(silhouette(canvas).taper - taper) < .015, "Zoom distorted perspective");
     act("perspective");
     act("top");
     orbit_from_top(canvas);
-    require(std::abs(plate_taper(canvas) - 1) < .01, "Orbit ignored disabled perspective");
+    require(std::abs(silhouette(canvas).taper - 1) < .01, "Orbit ignored disabled perspective");
     act("perspective");
     act("zoom-in");
     adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_DARK);
@@ -441,18 +453,43 @@ void exercise_design(Window& w)
     auto box_span = [&] {
         ready();
         pump(350);
-        auto area                   = descendant(GTK_WIDGET(visible()), GTK_TYPE_GL_AREA);
-        g_autoptr(GdkTexture) image = snapshot_widget(area, "Add Shape box");
-        int                 width = gdk_texture_get_width(image), height = gdk_texture_get_height(image);
-        std::vector<guchar> pixels(width * height * 4);
-        gdk_texture_download(image, pixels.data(), width * 4);
-        // Compare the blue cube's center scanline against the light background.
-        int span = 0;
-        for (int x = 0; x < width; ++x)
-            if (pixels[4 * ((height / 2) * width + x) + 1] < 200)
-                ++span;
-        require(span > 0 && span < width, "Missing or clipped Add Shape box");
-        return double(span) / height;
+        auto area = descendant(GTK_WIDGET(visible()), GTK_TYPE_GL_AREA);
+        return double(silhouette(area, 40).width) / gtk_widget_get_height(area);
+    };
+    auto check_camera = [&](bool custom) {
+        // A thin square the size of the Kobra 4 bed should have the same perspective as the bed.
+        number("Width (mm)", 260);
+        number("Depth (mm)", 260);
+        number("Height (mm)", 1);
+        ready();
+        pump(300);
+        auto area = descendant(GTK_WIDGET(visible()), GTK_TYPE_GL_AREA);
+        auto home = silhouette(area, 40);
+        auto top  = icon_button(GTK_WIDGET(visible()), "view-app-grid-symbolic");
+        require(top && gtk_widget_activate(top), "Missing design top view");
+        pump(400);
+        auto above = silhouette(area, 40);
+        // A 45° yaw presents the diagonal. A 45° tilt foreshortens it by a factor of sqrt(2).
+        require(std::abs(home.width - std::sqrt(2.) * above.width) < 3 && std::abs(double(home.height) / above.width - 1) < .04,
+                "Add Shape did not open at the plate's home angle");
+        require(std::abs(above.taper - 1) < .01, "Add Shape top view has perspective");
+        orbit_from_top(area, custom ? 3 : 1);
+        capture(w, custom ? "cad-orthographic" : "cad-tilt");
+        auto tilted = silhouette(area, 40);
+        require(std::abs(tilted.width - above.width) <= 2, "Tilting changed Add Shape zoom");
+        require(std::abs(double(tilted.height) / above.height - std::cos(1.008)) < .03, "Add Shape did not follow the orbit gesture");
+        require(custom ? std::abs(tilted.taper - 1) < .01 : tilted.taper > 1.10 && tilted.taper < 1.17,
+                "Add Shape ignored the plate projection");
+        g_autoptr(GListModel) controllers = gtk_widget_observe_controllers(area);
+        gboolean handled                  = false;
+        for (unsigned i = 0; i < g_list_model_get_n_items(controllers); ++i) {
+            g_autoptr(GObject) controller = G_OBJECT(g_list_model_get_item(controllers, i));
+            if (GTK_IS_EVENT_CONTROLLER_SCROLL(controller))
+                g_signal_emit_by_name(controller, "scroll", 0., -1., &handled);
+        }
+        pump(250);
+        double factor = double(silhouette(area, 40).width) / tilted.width;
+        require(handled && std::abs(factor - (custom ? 1 / 1.13 : 1.13)) < .03, "Add Shape ignored scroll direction");
     };
     check_menus(w);
     require(!g_action_group_get_action_enabled(map, "hole"), "Hole requires a base");
@@ -462,9 +499,21 @@ void exercise_design(Window& w)
     act("shape");
     pump(550);
     auto initial_box = box_span();
+    check_camera(false);
+    auto home = icon_button(GTK_WIDGET(visible()), "view-restore-symbolic");
+    require(home && gtk_widget_activate(home), "Cannot reset tilted shape");
+    number("Width (mm)", 20);
+    number("Depth (mm)", 20);
+    number("Height (mm)", 20);
+    require(std::abs(box_span() - initial_box) < .02, "Reset View did not restore the initial framing");
     choose("Shape", unsigned(App::Structure::Sphere));
     ready();
     capture(w, "cad-base-warning");
+    auto sphere  = descendant(GTK_WIDGET(visible()), GTK_TYPE_GL_AREA);
+    auto outline = silhouette(sphere, 40);
+    require(outline.width > .8 * std::min(gtk_widget_get_width(sphere), gtk_widget_get_height(sphere)) &&
+                std::abs(outline.height - outline.width) <= 2,
+            "The sphere should fill the preview and stay round");
     choose("Shape", unsigned(App::Structure::Tag));
     auto width = field("Width (mm)");
     ready();
@@ -708,6 +757,16 @@ void exercise_design(Window& w)
     act("hole");
     apply();
     require(!w.preview(), "Design edit left stale G-code");
+    act("preferences");
+    adw_switch_row_set_active(ADW_SWITCH_ROW(field("Swap orbit and pan buttons")), true);
+    adw_switch_row_set_active(ADW_SWITCH_ROW(field("Reverse scroll to zoom")), true);
+    adw_switch_row_set_active(ADW_SWITCH_ROW(field("Perspective projection")), false);
+    require(gtk_widget_activate(adw_dialog_get_default_widget(visible())), "Cannot apply camera preferences");
+    pump(550);
+    act("shape");
+    check_camera(true);
+    adw_dialog_close(visible());
+    pump(500);
     act("lock");
     for (auto key : {"shape", "lettering", "emboss", "hole", "plane-cut", "combine"})
         require(!g_action_group_get_action_enabled(map, key), "Design allowed a locked plate edit");

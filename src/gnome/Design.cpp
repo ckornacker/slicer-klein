@@ -207,7 +207,7 @@ public:
     std::function<Build()>          read;
     std::function<void(BrushPoint)> on_pick;
 
-    DesignDialog(const char* title, Vec bed, Parts parts) : bed(bed), form(title, 630), original(std::move(parts))
+    DesignDialog(const char* title, Vec bed, Parts parts, const Viewport& view) : bed(bed), form(title, 630), original(std::move(parts))
     {
         auto toolbar = ADW_TOOLBAR_VIEW(adw_dialog_get_child(form.dialog));
         adw_dialog_set_content_width(form.dialog, 900);
@@ -226,9 +226,10 @@ public:
         gtk_box_append(GTK_BOX(layout), form.page);
         g_object_unref(form.page);
         auto small = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 760sp"));
-        adw_breakpoint_add_setters(small, G_OBJECT(layout), "orientation", GTK_ORIENTATION_VERTICAL, form.page, "width-request", -1,
-                                   preview, "height-request", 220, nullptr);
+        adw_breakpoint_add_setters(small, G_OBJECT(layout), "orientation", GTK_ORIENTATION_VERTICAL, layout, "homogeneous", true, form.page,
+                                   "width-request", -1, nullptr);
         adw_dialog_add_breakpoint(form.dialog, small);
+        scene->copy_preferences(view);
         scene->model_only = true;
         scene->colors     = {{1, "#4b98e8"}, {2, "#f69a4a"}, {3, "#41bc97"}, {4, "#1c447c"}};
         scene->show({}, bed, nullptr);
@@ -686,7 +687,7 @@ void combine_form(DesignDialog& d)
 void Window::bind_design()
 {
     auto open = [this](const char* title, const char* label, auto setup) {
-        auto draft = std::make_shared<DesignDialog>(title, profiles->machine(project()).bed, project().plate().chosen());
+        auto draft = std::make_shared<DesignDialog>(title, profiles->machine(project()).bed, project().plate().chosen(), view);
         setup(*draft);
         draft->show(window(), label, [this](Parts parts, bool create) {
             if (create) {
@@ -706,7 +707,7 @@ void Window::bind_design()
     action("combine", nullptr, [open] { open(_("Combine Models"), _("Combine"), combine_form); });
     action("place-on", nullptr, [this] {
         auto bed   = profiles->machine(project()).bed;
-        auto draft = std::make_shared<DesignDialog>(_("Place on Model"), bed, Parts{});
+        auto draft = std::make_shared<DesignDialog>(_("Place on Model"), bed, Parts{}, view);
         place_form(*draft, project().plate(), bed);
         draft->show(window(), _("Place"), [this](Parts parts, bool) {
             auto  p        = project();
