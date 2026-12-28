@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
 
-option(KLEIN_MCP "Build the local MCP server and desktop sharing" OFF)
+option(KLEIN_MCP "Build the local MCP server and desktop sharing" ON)
 add_subdirectory(src/application)
 add_subdirectory(src/gnome)
 if(KLEIN_MCP)

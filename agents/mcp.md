@@ -10,17 +10,19 @@ printer.
 ## Build and connect
 
 Start with the [desktop prerequisites](../README.md#build-and-launch) and
-the separately installed Anycubic engine and profiles. The optional MCP
-build uses CMake 3.23+ and the same C++17 compiler.
+the separately installed Anycubic engine and profiles. The default build
+uses CMake 3.23+ and a C++17 compiler.
 
 ```sh
-cmake --preset gnome -DKLEIN_MCP=ON
+cmake --preset gnome
 cmake --build --preset gnome --parallel 3
 realpath build-gnome/bin/slicer-klein-mcp
 ```
 
-This builds both the stdio server and the sharing UI. The default build
-leaves both off. For an offline build add
+The desktop target builds the stdio server and sharing UI. The server
+runs only when launched. Sharing requires an explicit grant in GTK. If a
+build directory previously cached `KLEIN_MCP=OFF`, pass `-DKLEIN_MCP=ON`
+when reconfiguring to enable both. For an offline build add
 `-DFETCHCONTENT_SOURCE_DIR_CXXMCP=/absolute/path/to/cxxmcp-1.3.0`
 alongside the Manifold override. Keep the STEP helper beside the server.
 

@@ -19,15 +19,15 @@ or submodule. At runtime, install **Anycubic Slicer Next for Linux** to
 supply the slicing executable, printer presets and matching plate artwork.
 The [tested package](agents/installed-anycubic.md) reports version 2.0.0.7.
 
-Build dependencies include CMake 3.21+, Make, a C++17 compiler with floating
+Build dependencies include CMake 3.23+, Make, a C++17 compiler with floating
 point `from_chars`, pkg-config, GTK 4.14+, libadwaita 1.8+, GLib 2.78+ with
 GIO Unix and GLib tools, epoxy, Pango/Cairo, libarchive, libxml2, Gmsh headers
 and shared library, gettext, libsoup 3, libmosquitto 2 and OpenSSL 3.
 Tests use Python 3 and the OpenSSL command-line tool. The camera test also
 uses the [video playback dependencies](#set-up-once).
 The build uses the repository's Eigen, NanoSVG and
-JSON headers and fetches a pinned Manifold 3.3.2 archive. Use the Adwaita icon
-theme and a driver with desktop OpenGL 3.3.
+JSON headers and fetches pinned Manifold 3.3.2 and cxxmcp 1.3.0 archives.
+Use the Adwaita icon theme and a driver with desktop OpenGL 3.3.
 
 ```sh
 cmake --preset gnome
@@ -35,10 +35,11 @@ cmake --build --preset gnome --parallel 3
 build-gnome/bin/slicer-klein
 ```
 
-Append file paths to the launch command to open them. To build just the
-application, configure with `-DBUILD_TESTING=OFF`. For an offline build,
-pass `-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold3d-3.3.2` at configure
-time. For an external Gmsh SDK, set `-DCMAKE_PREFIX_PATH=/path/to/sdk` to its
+Append file paths to the launch command to open them. To omit tests,
+configure with `-DBUILD_TESTING=OFF`. For an offline build, pass
+`-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold3d-3.3.2` and
+`-DFETCHCONTENT_SOURCE_DIR_CXXMCP=/path/to/cxxmcp-1.3.0` at configure time.
+For an external Gmsh SDK, set `-DCMAKE_PREFIX_PATH=/path/to/sdk` to its
 prefix containing `include/gmsh.h` and `lib/libgmsh.so`. Use
 `-DGNOME_BUNDLE_GMSH=ON` to install a private copy of that library with the
 STEP helper. The tested SDK was Gmsh 4.14.1. The default installation
@@ -62,10 +63,11 @@ export ANYCUBIC_PROFILES=/usr/share/AnycubicSlicerNext/resources/profiles/Anycub
 
 ## Connect a coding agent
 
-Build with `cmake --preset gnome -DKLEIN_MCP=ON` and then
-`cmake --build --preset gnome --parallel 3`. This optional build needs
-CMake 3.23+ and adds `build-gnome/bin/slicer-klein-mcp` and the
-**Agent Sharing…** menu. Sharing starts off.
+The standard build installs `slicer-klein-mcp` beside `slicer-klein` and
+adds **Agent Sharing…** to the desktop menu. Sharing starts off. A client
+launches the server over stdio. To omit both the server and sharing UI,
+configure with `-DKLEIN_MCP=OFF`. This also skips cxxmcp and supports
+CMake 3.21+.
 
 A local MCP client can work on multiple private projects and shared windows.
 Use `workspace_create` or `instance_attach` and pass the returned
