@@ -384,7 +384,8 @@ The application uses `$XDG_CONFIG_HOME/slicer-klein` or
 `~/.config/slicer-klein`. It stores print setups, recent paths, export
 naming and interface preferences there. During idle periods an unsaved
 project is backed up about every two minutes. After a crash use **Open
-Recent → Recovery copies** and save a separate project. **Preferences**
+Recent → Recovery copies** and save a separate project. Recovered copies stay
+in the configuration folder until you delete them. **Preferences**
 offers mouse options, the configuration folder and interface language.
 German translation covers the main controls, menus and LAN dialogs. Restart
 after changing language.
