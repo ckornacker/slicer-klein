@@ -144,7 +144,8 @@ void check_menus(Window& w)
         walk(G_MENU_MODEL(w.get(id)), id);
     for (auto action : {"shape", "lettering", "emboss", "hole", "plane-cut", "combine", "assemble", "parts", "separate", "measure"})
         require(owner.at(std::string("win.") + action) == "design-menu", std::string("Missing Design action: ") + action);
-    for (auto action : {"win.open", "win.sample", "win.add-plate", "win.print", "win.export", "win.organize", "win.arrange", "win.advanced"})
+    for (auto action : {"win.open", "win.sample", "win.add-plate", "win.print", "win.export", "win.organize", "win.arrange", "win.advanced",
+                        "win.printer-status"})
         require(!owner.count(action), std::string("Menu duplicates a button: ") + action);
     auto create                 = gtk_menu_button_get_menu_model(GTK_MENU_BUTTON(w.widget("create-model")));
     g_autoptr(GMenuModel) first = g_menu_model_get_item_link(G_MENU_MODEL(w.get("design-menu")), 0, G_MENU_LINK_SECTION);
@@ -285,41 +286,129 @@ void exercise_printers(Window& w, Test::MockPrinter& lan)
         require(current, "Missing printer dialog");
         return GTK_WIDGET(current);
     };
-    auto find_printer = [&](bool by_address) {
-        act("print");
-        if (by_address) {
-            gtk_editable_set_text(GTK_EDITABLE(row(dialog(), "Printer IP addresses")), lan.address().c_str());
+    auto selector     = w.widget("printer-selector");
+    auto menu         = GTK_MENU_BUTTON(w.get("printer-button"));
+    auto selected     = [&] { return std::string(gtk_label_get_text(GTK_LABEL(w.get("printer-selection")))); };
+    auto find_printer = [&](const std::string& addresses) {
+        gtk_menu_button_popup(menu);
+        pump(300);
+        require(gtk_widget_get_mapped(selector), "Missing header chooser");
+        if (!addresses.empty()) {
+            g_signal_emit_by_name(w.widget("printer-setup"), "clicked");
+            pump(450);
+            auto hosts = row(dialog(), "Printer IP addresses");
+            require(hosts, "Missing IP field");
+            gtk_editable_set_text(GTK_EDITABLE(hosts), addresses.c_str());
             require(gtk_widget_activate(adw_dialog_get_default_widget(ADW_DIALOG(dialog()))), "Cannot check address");
             pump(400);
-        } else {
-            auto find = row(dialog(), "Find Printers");
-            require(find, "Missing discovery action");
-            adw_action_row_activate(ADW_ACTION_ROW(find));
-        }
+        } else
+            g_signal_emit_by_name(w.widget("printer-find"), "clicked");
         wait(w);
-        auto studio = row(dialog(), "Studio  ·  192.168.10.42");
-        require(studio, "Missing simulated device");
+        auto studio = row(selector, "Studio");
+        require(studio && gtk_widget_get_mapped(studio), "Missing simulated device");
         return studio;
     };
-    for (bool by_address : {false, true}) {
-        require(!gtk_widget_is_sensitive(find_printer(by_address)), "A different printer model can receive this slice");
+    act("print");
+    require(gtk_widget_get_mapped(selector) && !lan.checks, "Print without a device bypassed the header chooser");
+    gtk_menu_button_popdown(menu);
+    for (auto& addresses : {std::string{}, lan.address()}) {
+        require(!gtk_widget_is_sensitive(find_printer(addresses)), "A different printer model can receive this slice");
         require(!lan.selected && !std::filesystem::exists(Gnome::config_directory() / "last-printer"),
                 "Wrong model became the selected printer");
-        adw_dialog_close(ADW_DIALOG(dialog()));
-        pump(480);
+        gtk_menu_button_popdown(menu);
+        pump(300);
     }
-    auto s1  = lan.sample();
-    s1.model = "Anycubic Kobra S1";
+    auto s1         = lan.sample();
+    s1.model        = "Anycubic Kobra S1";
+    auto other      = s1;
+    other.name      = "Workshop";
+    other.device    = {"192.168.10.44", "mock-workshop"};
+    auto mismatch   = lan.sample();
+    mismatch.name   = "Lab";
+    mismatch.device = {"192.168.10.45", "mock-lab"};
+    lan.nearby      = {other, mismatch};
     lan.publish(s1);
-    auto studio = find_printer(false);
-    require(gtk_widget_is_sensitive(studio), "Matching printer unavailable");
-    adw_action_row_activate(ADW_ACTION_ROW(studio));
-    pump(500);
-    require(row(dialog(), w.project().machine.c_str()) && button_named(dialog(), "Start Print"), "Missing reviewed S1 profile");
-    capture(w, "s1-review");
+    auto addresses = s1.device.address + " " + other.device.address;
+    auto first     = find_printer(addresses);
+    require(gtk_widget_is_sensitive(first) && row(selector, "Workshop") && !row(selector, "Lab"),
+            "Checking multiple IPs did not limit the chooser to the requested printers");
+    adw_action_row_activate(ADW_ACTION_ROW(first));
+    wait(w);
+    require(lan.address() == s1.device.address && lan.watching && selected() == "Studio" && !lan.sent, "Wrong printer by address");
+    auto checks = lan.checks;
+    act("print");
+    require(button_named(dialog(), "Start Print") && lan.checks == checks, "Print did not review the selected device directly");
     adw_dialog_close(ADW_DIALOG(dialog()));
     pump(480);
-    require(!lan.sent && !lan.selected, "Dismissed review sent a job or kept a device");
+    require(lan.watching && !lan.sent, "Dismissing review dropped the selection or printed");
+    auto studio   = find_printer({});
+    auto workshop = row(selector, "Workshop");
+    auto lab      = row(selector, "Lab");
+    require(gtk_widget_is_sensitive(studio) && workshop && gtk_widget_is_sensitive(workshop) && lab && !gtk_widget_is_sensitive(lab),
+            "The chooser must offer both matching devices and disable the mismatched model");
+    require(!gtk_widget_is_sensitive(row(selector, "192.168.10.43")), "LAN-disabled printer selectable");
+    capture(w, "choose-printer", 450, selector);
+    adw_action_row_activate(ADW_ACTION_ROW(workshop));
+    wait(w);
+    require(lan.address() == other.device.address && lan.watching && selected() == "Workshop" && !lan.sent,
+            "Wrong printer after discovery");
+    capture(w, "selected-printer");
+    gtk_menu_button_popup(menu);
+    capture(w, "printer-list", 350, selector);
+    auto target = row(selector, "Studio");
+    require(target && gtk_widget_is_sensitive(target), "Switching requires a new discovery");
+    adw_action_row_activate(ADW_ACTION_ROW(target));
+    wait(w);
+    require(selected() == "Studio" && lan.address() == s1.device.address, "The cached row connected the wrong device");
+    gtk_menu_button_popup(menu);
+    pump(300);
+    adw_action_row_activate(ADW_ACTION_ROW(row(selector, "Workshop")));
+    wait(w);
+    act("print");
+    require(row(dialog(), w.project().machine.c_str()) && button_named(dialog(), "Start Print"), "Missing reviewed S1 profile");
+    capture(w, "s1-review");
+    auto start = button_named(dialog(), "Start Print");
+    auto ready = row(dialog(), "Bed clear, nozzle and spools checked");
+    adw_combo_row_set_selected(ADW_COMBO_ROW(descendant(dialog(), ADW_TYPE_COMBO_ROW)), 1);
+    adw_switch_row_set_active(ADW_SWITCH_ROW(ready), true);
+    require(gtk_widget_is_sensitive(start), "Valid review unavailable");
+    auto changed                = other;
+    changed.slots.front().color = "#111111";
+    lan.publish(changed);
+    lan.publish(other);
+    require(!gtk_widget_is_sensitive(start) && !gtk_widget_is_sensitive(ready), "Changed spools did not invalidate review");
+    adw_dialog_close(ADW_DIALOG(dialog()));
+    pump(480);
+    require(!lan.sent && lan.watching, "Dismissal sent a job or dropped the selected printer");
+    std::string saved, last;
+    std::getline(std::ifstream(Gnome::config_directory() / "printers"), saved);
+    std::getline(std::ifstream(Gnome::config_directory() / "last-printer"), last);
+    require(saved == addresses && last == other.device.address, "Discovery replaced the address list or lost the selected printer");
+    other.status = App::Lan::Status::Printing;
+    lan.publish(other);
+    act("print");
+    require(!adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window())) && lan.watching && !lan.print_attempts &&
+                gtk_widget_get_mapped(w.widget("monitor")) && gtk_widget_get_mapped(w.widget("printer-popover")),
+            "Busy printer should only open monitoring");
+    adw_split_button_popdown(ADW_SPLIT_BUTTON(w.get("monitor-status")));
+    graphene_rect_t notifications, toolbar;
+    auto            root = GTK_WIDGET(w.window());
+    require(gtk_widget_compute_bounds(w.widget("toasts"), root, &notifications) &&
+                gtk_widget_compute_bounds(w.widget("monitor"), root, &toolbar) &&
+                notifications.origin.y + notifications.size.height <= toolbar.origin.y,
+            "Notifications cover the monitor");
+    lan.disconnect();
+    capture(w, "printer-lost", 2400);
+    // Replace a device after discovery but before selecting its cached row.
+    for (auto& device : lan.nearby)
+        if (device.device.address == s1.device.address)
+            device.device.fingerprint += "-replacement";
+    gtk_menu_button_popup(menu);
+    pump(300);
+    adw_action_row_activate(ADW_ACTION_ROW(row(selector, "Studio")));
+    wait(w);
+    require(ADW_IS_ALERT_DIALOG(dialog()) && !lan.watching && !lan.print_attempts && selected() == "Workshop",
+            "A different device silently inherited a cached selection");
 }
 
 void exercise_plate(Window& w)
@@ -887,10 +976,8 @@ GtkWindow* camera_window()
 void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
 {
     using namespace App::Lan;
-    auto menu  = GTK_MENU_BUTTON(w.get("printer-button"));
-    auto popup = w.widget("printer-popover");
-    // Headless Weston cannot supply a pointer serial for a popup grab.
-    gtk_popover_set_autohide(GTK_POPOVER(popup), false);
+    auto menu    = ADW_SPLIT_BUTTON(w.get("monitor-status"));
+    auto popup   = w.widget("printer-popover");
     auto visible = [&](const char* id) { return gtk_widget_get_visible(w.widget(id)); };
     auto text    = [&](const char* id) { return std::string(gtk_label_get_text(GTK_LABEL(w.get(id)))); };
     auto click   = [&](const char* id) {
@@ -901,42 +988,70 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     };
     auto dialog = [&] { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window())); };
     auto open   = [&] {
-        gtk_menu_button_popup(menu);
+        adw_split_button_popup(menu);
         wait(w);
         require(gtk_widget_get_mapped(popup) && !dialog(), "Status popover interrupted work");
     };
-    auto map = G_ACTION_GROUP(w.window());
-    require(gtk_widget_get_mapped(GTK_WIDGET(menu)) && !visible("monitor") && !lan.checks, "Automatic printer connection");
-    const auto idle = lan.sample();
-    auto       job  = idle;
-    job.status      = Status::Printing;
-    job.task        = "mock-task";
-    job.job         = "Tray.gcode";
-    job.progress    = 35;
-    job.minutes     = 23;
-    job.layer       = 70;
-    job.total       = 200;
-    job.nozzle      = 210;
-    job.bed         = 60;
+    auto map          = G_ACTION_GROUP(w.window());
+    auto camera       = w.widget("monitor-camera");
+    auto camera_ready = [&] { return gtk_widget_get_mapped(camera) && gtk_widget_is_sensitive(camera); };
+    require(gtk_widget_get_mapped(GTK_WIDGET(menu)) && gtk_widget_get_mapped(camera) && !camera_ready() &&
+                text("monitor-value") == "Offline" && !lan.checks,
+            "Automatic printer connection");
+    require(gtk_widget_is_ancestor(w.widget("printer-button"), w.widget("header")) && gtk_widget_is_ancestor(camera, w.widget("monitor")) &&
+                !w.get("printer-camera") && !w.get("printer-light"),
+            "Printer controls in the wrong toolbar");
+    auto idle    = lan.sample();
+    auto job     = idle;
+    job.status   = Status::Printing;
+    job.task     = "mock-task";
+    job.job      = "Tray.gcode";
+    job.progress = 35;
+    job.minutes  = 23;
+    job.layer    = 70;
+    job.total    = 200;
+    job.nozzle   = 210;
+    job.bed      = 60;
     lan.publish(job);
     g_action_group_activate_action(map, "sample", nullptr);
-    open();
+    g_action_group_activate_action(map, "printer-status", nullptr);
+    wait(w);
     require(lan.checks == 1 && lan.watching && !lan.streams && text("printer-name").find("Studio") != std::string::npos &&
                 text("printer-firmware") == job.firmware && text("printer-nozzle") == "210 °C" && text("printer-bed") == "60 °C",
             "Incomplete printer summary");
-    require(!visible("printer-state") && !gtk_widget_get_mapped(w.widget("printer-camera")) && !descendant(popup, GTK_TYPE_PROGRESS_BAR) &&
-                gtk_widget_get_mapped(w.widget("monitor-camera")),
-            "Device popover duplicates the print controls");
+    require(gtk_widget_get_mapped(popup) && !descendant(popup, GTK_TYPE_PROGRESS_BAR) && camera_ready() && !w.get("printer-last") &&
+                !button_named(popup, "Full Status"),
+            "Duplicated monitor controls");
     capture(w, "printer-popover", 150, popup);
     lan.publish(idle);
-    capture(w, "printer-idle", 300, popup);
-    require(!visible("monitor") && gtk_widget_get_mapped(w.widget("printer-camera")), "Idle printer lost camera access");
+    click("printer-close");
+    capture(w, "printer-idle");
+    auto check_layout = [&] {
+        auto            root = GTK_WIDGET(w.window());
+        graphene_rect_t bounds;
+        require(gtk_widget_compute_bounds(camera, root, &bounds) && bounds.origin.x + bounds.size.width <= gtk_widget_get_width(root) &&
+                    bounds.origin.y + bounds.size.height <= gtk_widget_get_height(root),
+                "Camera outside the workspace");
+        require(!pango_layout_is_ellipsized(gtk_label_get_layout(GTK_LABEL(w.get("printer-selection")))), "Clipped printer name");
+        auto            action = w.widget(w.preview() ? "print" : "primary");
+        graphene_rect_t selector, primary;
+        require(gtk_widget_compute_bounds(w.widget("printer-button"), root, &selector) &&
+                    gtk_widget_compute_bounds(action, root, &primary) && selector.origin.x + selector.size.width <= primary.origin.x &&
+                    primary.origin.x - selector.origin.x - selector.size.width < 18,
+                "Printer selector separated from primary action");
+    };
+    check_layout();
+    require(lan.watching && camera_ready() && text("printer-address") == lan.address() && text("monitor-value") == "Idle" &&
+                text("printer-selection") == "Studio",
+            "Idle status or selection lost");
     lan.publish(job);
     pump(200);
-    require(visible("monitor") && !gtk_widget_get_mapped(w.widget("printer-camera")), "Duplicate camera after a job starts");
-    click("printer-close");
+    require(camera_ready(), "Camera disappeared when a job started");
     click("monitor-status");
-    require(dialog() && row(GTK_WIDGET(dialog()), "Printing") && lan.checks == 1, "Full status replaced the session");
+    require(dialog() && row(GTK_WIDGET(dialog()), "Printing") && lan.checks == 1 && !row(GTK_WIDGET(dialog()), "Nozzle and bed") &&
+                !row(GTK_WIDGET(dialog()), "Printer Camera"),
+            "Print controls duplicated the device view or replaced the session");
+    capture(w, "print-controls", 350, GTK_WIDGET(dialog()));
     auto details = row(GTK_WIDGET(dialog()), "Progress");
     require(details && !g_strcmp0(adw_action_row_get_subtitle(ADW_ACTION_ROW(details)), "35%  ·  Layer 70 / 200  ·  23 min left"),
             "Print details missing");
@@ -952,6 +1067,12 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     require(w.preview() && lan.watching && text("monitor-value") == "35%" && text("summary").find("layers") != std::string::npos,
             "Preview replaced the live print");
     capture(w, "printer-preview");
+    check_layout();
+    auto paused   = job;
+    paused.status = Status::Paused;
+    lan.publish(paused);
+    capture(w, "printer-paused");
+    lan.publish(job);
     click("monitor-camera");
     auto viewer = camera_window();
     require(viewer && lan.streaming && !visible("printer-popover"), "Toolbar did not open camera");
@@ -973,13 +1094,15 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     auto strip = gtk_widget_get_ancestor(bar, GTK_TYPE_BUTTON);
     require(strip && gtk_widget_activate(strip), "Missing camera shortcut");
     pump(650);
-    require(dialog() && row(GTK_WIDGET(dialog()), "Printing"), "Camera did not open full status");
+    require(dialog() && button_named(GTK_WIDGET(dialog()), "Pause…"), "Camera did not open print controls");
     adw_dialog_close(dialog());
     pump(550);
     gtk_window_close(viewer);
     pump(350);
     require(!camera_window() && !lan.streaming && lan.watching && visible("monitor"), "Camera close lost the print");
     job.status = Status::Paused;
+    lan.publish(job);
+    require(text("monitor-value") == "Paused  42%" && camera_ready(), "Paused job lost progress or the camera");
     job.progress.reset();
     job.layer.reset();
     job.minutes.reset();
@@ -988,7 +1111,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     lan.publish(job);
     open();
     require(text("monitor-value") == "Paused" && !visible("monitor-bar") && text("monitor-time").empty() && text("printer-nozzle") == "—" &&
-                !visible("monitor-camera") && !visible("printer-actions"),
+                gtk_widget_get_mapped(camera) && !camera_ready(),
             "Missing reports left stale metrics or video controls");
     click("printer-close");
     require(lan.watching, "Paused job lost its watch");
@@ -996,42 +1119,48 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     lan.publish(job);
     require(text("monitor-value") == "Printer error 17", "Printer error was hidden");
     lan.disconnect();
-    require(!lan.watching && text("monitor-value") == "Connection Lost" && !visible("monitor-camera"), "Stale connection");
+    require(!lan.watching && text("monitor-value") == "Connection Lost" && gtk_widget_get_mapped(camera) && !camera_ready(),
+            "Stale connection");
     click("monitor-status");
-    require(lan.checks == 1 && !visible("printer-temperatures") && !visible("printer-actions"), "Unexpected automatic reconnect");
+    require(lan.checks == 1 && !visible("printer-temperatures") && !visible("printer-spools"), "Unexpected automatic reconnect");
     job.error = 0;
     lan.publish(job);
     click("printer-reconnect");
     wait(w);
     require(lan.checks == 2 && lan.watching && text("monitor-value") == "Paused", "Cannot reconnect");
+    open();
     click("printer-disconnect");
-    require(!lan.watching && !visible("monitor") && lan.controls.empty() && lan.changes.empty(), "Disconnect sent a command");
-    open();
-    click("printer-close");
+    require(!lan.watching && text("monitor-value") == "Offline" && !camera_ready() && lan.controls.empty() && lan.changes.empty(),
+            "Disconnect sent a command");
     lan.publish(idle);
-    require(!lan.watching && !visible("monitor"), "Idle printer retained in background");
     open();
-    require(lan.watching && text("printer-state") == "Idle" && !visible("monitor") && gtk_widget_get_mapped(w.widget("printer-camera")),
-            "Idle printer unavailable");
-    click("printer-camera");
+    require(!lan.watching && lan.checks == 2, "Opening details reconnected");
+    click("printer-reconnect");
+    wait(w);
+    require(lan.watching && text("monitor-value") == "Idle" && camera_ready(), "Idle printer unavailable");
+    click("monitor-camera");
     require(camera_window() && lan.streaming && lan.watching, "Idle camera did not retain the session");
     gtk_window_close(camera_window());
     pump(400);
-    require(!lan.watching && !visible("monitor"), "Idle camera leaked");
+    require(lan.watching && !lan.streaming && camera_ready(), "Idle camera did not close cleanly");
     open();
-    click("printer-full");
-    require(dialog() && row(GTK_WIDGET(dialog()), "Idle") && lan.watching, "Idle dialog did not retain the session");
+    click("printer-spools");
+    require(dialog() && lan.watching && !visible("printer-popover"), "Mapping did not retain the session");
+    auto apply   = button_named(GTK_WIDGET(dialog()), "Apply Colors");
+    auto mapping = descendant(GTK_WIDGET(dialog()), ADW_TYPE_COMBO_ROW);
+    require(apply && mapping && !gtk_widget_is_sensitive(apply), "Missing spool mapping");
+    adw_combo_row_set_selected(ADW_COMBO_ROW(mapping), 1);
+    require(gtk_widget_is_sensitive(apply), "Mapping a color did not enable Apply");
+    auto changed                = idle;
+    changed.slots.front().color = "#000000";
+    lan.publish(changed);
+    require(!gtk_widget_is_sensitive(apply) && !gtk_widget_is_sensitive(mapping), "Stale spools are still actionable");
     adw_dialog_close(dialog());
     pump(550);
-    require(!lan.watching, "Idle dialog leaked");
+    require(lan.watching && camera_ready(), "Spool dialog dropped the printer");
     open();
-    click("printer-close");
-    require(!lan.watching && !visible("monitor"), "Idle view leaked");
-    lan.publish(job);
-    gtk_menu_button_popup(menu);
-    gtk_menu_button_popdown(menu);
-    wait(w);
-    require(!lan.watching && !lan.selected && !visible("monitor") && !dialog(), "Dismissed check opened a view");
+    click("printer-disconnect");
+    require(!lan.watching && !lan.selected && !camera_ready() && !dialog(), "Disconnected session leaked");
 }
 
 void exercise_monitor(Window& w, Test::MockPrinter& lan)
@@ -1050,7 +1179,6 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     };
     require(!g_action_group_get_action_enabled(map, "printer-status") && !lan.checks, "First use tried to open a printer");
     auto button = GTK_MENU_BUTTON(w.get("printer-button"));
-    gtk_popover_set_autohide(gtk_menu_button_get_popover(button), false);
     gtk_menu_button_popup(button);
     pump(350);
     require(!lan.checks && gtk_widget_get_mapped(w.widget("printer-setup")) && gtk_widget_activate(w.widget("printer-setup")),
@@ -1059,24 +1187,25 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     gtk_editable_set_text(GTK_EDITABLE(row(dialog(), "Printer IP addresses")), "192.168.10.42");
     require(gtk_widget_activate(adw_dialog_get_default_widget(ADW_DIALOG(dialog()))), "Cannot connect");
     pump(900);
-    auto monitor = dialog();
-    auto open    = row(monitor, "Printer Camera");
-    auto toggle  = row(monitor, "Camera Light");
-    require(ADW_IS_SWITCH_ROW(toggle) && ADW_IS_ACTION_ROW(open) && lan.watching, "Missing camera controls");
+    auto popup = w.widget("printer-popover");
+    auto open  = w.widget("monitor-camera");
+    require(gtk_widget_get_mapped(open) && lan.watching && !gtk_widget_get_mapped(popup), "Missing camera shortcut");
+    auto open_camera = [&] {
+        require(gtk_widget_get_mapped(open) && gtk_widget_is_sensitive(open), "Camera unavailable");
+        g_signal_emit_by_name(open, "clicked");
+    };
     std::string address;
     std::ifstream(Gnome::config_directory() / "last-printer") >> address;
     require(address == "192.168.10.42", "Wrong saved printer");
     lan.accessory(CameraAvailability::Unknown, {});
-    require(!gtk_list_box_row_get_activatable(GTK_LIST_BOX_ROW(open)), "Unknown camera enabled");
+    require(!gtk_widget_is_sensitive(open), "Unknown camera enabled");
     lan.accessory(CameraAvailability::Missing, {});
-    require(!gtk_list_box_row_get_activatable(GTK_LIST_BOX_ROW(open)) && !gtk_widget_get_visible(toggle), "Missing camera enabled");
+    require(!gtk_widget_is_sensitive(open) && gtk_widget_get_mapped(open), "Missing camera enabled or hidden");
     capture(w, "lan-no-camera");
     lan.accessory(CameraAvailability::Present, {});
-    require(!gtk_widget_is_sensitive(toggle), "Unreported light enabled");
-    lan.accessory(CameraAvailability::Present, false);
-    require(gtk_widget_is_sensitive(toggle) && gtk_list_box_row_get_activatable(GTK_LIST_BOX_ROW(open)), "Accessories still disabled");
+    require(gtk_widget_is_sensitive(open), "Camera still disabled");
     capture(w, "lan-status");
-    adw_action_row_activate(ADW_ACTION_ROW(open));
+    open_camera();
     pump(500);
     auto win = camera_window();
     require(win && !gtk_window_get_modal(win) && gtk_window_get_resizable(win), "Camera not detachable");
@@ -1105,23 +1234,22 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     require(gtk_media_file_get_input_stream(GTK_MEDIA_FILE(original)), "Camera bypassed the checked stream");
     wait_for([&] { return gtk_media_stream_get_timestamp(original) > 0; }, "Camera video did not advance");
     auto light = GTK_TOGGLE_BUTTON(icon_button(video, "display-brightness-symbolic"));
-    auto sw    = ADW_SWITCH_ROW(toggle);
-    require(light && !gtk_toggle_button_get_active(light) && !adw_switch_row_get_active(sw), "Initial light mismatch");
-    adw_switch_row_set_active(sw, true);
-    require(!gtk_widget_is_sensitive(toggle) && !gtk_widget_is_sensitive(GTK_WIDGET(light)) && lan.changes == std::vector<bool>{true},
-            "Light change was not serialized");
+    require(light && !gtk_widget_is_sensitive(GTK_WIDGET(light)), "Unreported light enabled");
+    lan.accessory(CameraAvailability::Present, false);
+    require(!gtk_toggle_button_get_active(light) && gtk_widget_is_sensitive(GTK_WIDGET(light)), "Initial light mismatch");
+    gtk_toggle_button_set_active(light, true);
+    require(!gtk_widget_is_sensitive(GTK_WIDGET(light)) && lan.changes == std::vector<bool>{true}, "Light change was not serialized");
     lan.confirm_light(true);
-    require(gtk_toggle_button_get_active(light) && adw_switch_row_get_active(sw), "Light on state missing");
+    require(gtk_toggle_button_get_active(light), "Light on state missing");
     capture(w, "lan-camera", 350, video);
     gtk_toggle_button_set_active(light, false);
     lan.confirm_light(false);
-    require(gtk_toggle_button_get_active(light) && adw_switch_row_get_active(sw), "Refused light state retained");
+    require(gtk_toggle_button_get_active(light), "Refused light state retained");
     gtk_toggle_button_set_active(light, false);
     lan.confirm_light(true);
-    require(!gtk_toggle_button_get_active(light) && !adw_switch_row_get_active(sw), "Light off state missing");
+    require(!gtk_toggle_button_get_active(light), "Light off state missing");
     lan.accessory(CameraAvailability::Present, true);
-    require(gtk_toggle_button_get_active(light) && adw_switch_row_get_active(sw) && lan.changes == std::vector<bool>{true, false, false},
-            "Remote update echoed a command");
+    require(gtk_toggle_button_get_active(light) && lan.changes == std::vector<bool>{true, false, false}, "Remote update echoed a command");
     // The kiosk compositor forces every toplevel fullscreen. With a normal
     // desktop compositor exercise the full round trip as well.
     bool kiosk = gtk_window_is_fullscreen(win);
@@ -1136,16 +1264,14 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     if (!kiosk)
         require(!gtk_window_is_fullscreen(win), "Failed to leave fullscreen");
 
-    adw_dialog_close(ADW_DIALOG(monitor));
     w.present();
     pump(600);
     act("sample");
     require(w.project().plate().parts.size() == 1 && lan.streaming && lan.watching, "Camera blocked Prepare or closed with status");
     act("printer-status");
     require(lan.checks == 1 && lan.streams == 1 && camera_window() == win, "Reopened a live session");
-    monitor = dialog();
-    require(adw_switch_row_get_active(ADW_SWITCH_ROW(row(monitor, "Camera Light"))), "Reopened with stale light");
-    adw_action_row_activate(ADW_ACTION_ROW(row(monitor, "Printer Camera")));
+    require(gtk_widget_get_mapped(popup) && !icon_button(popup, "display-brightness-symbolic"), "Duplicated light control");
+    open_camera();
     pump(500);
     require(lan.streams == 1 && camera_window() == win, "Second camera opened");
 
@@ -1189,17 +1315,19 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     wait_for([&] { return playing(picture); }, "No video after a stall");
     lan.disconnect();
     require(!g_strcmp0(adw_status_page_get_title(status), "Connection Lost") && !gtk_widget_get_visible(retry) &&
-                !gtk_widget_is_sensitive(GTK_WIDGET(light)) && row(monitor, "Connection Lost"),
+                !gtk_widget_is_sensitive(GTK_WIDGET(light)) &&
+                !g_strcmp0(gtk_label_get_text(GTK_LABEL(w.get("monitor-value"))), "Connection Lost"),
             "Lost connection left stale controls");
-    adw_dialog_close(ADW_DIALOG(monitor));
     pump(500);
     gtk_window_close(win);
     pump(400);
     require(!camera_window() && !lan.watching && lan.releases == 1, "Camera leaked its session");
     act("printer-status");
+    require(gtk_widget_get_mapped(w.widget("printer-reconnect")) && gtk_widget_activate(w.widget("printer-reconnect")), "Cannot reconnect");
+    pump(480);
     wait(w);
     require(lan.checks == 2 && lan.watching, "Direct status did not reconnect");
-    adw_action_row_activate(ADW_ACTION_ROW(row(dialog(), "Printer Camera")));
+    open_camera();
     pump(450);
     require(lan.streaming && camera_window(), "Missing camera after reconnect");
     auto reconnected = GTK_PICTURE(descendant(GTK_WIDGET(camera_window()), GTK_TYPE_PICTURE));
@@ -1210,13 +1338,15 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     gtk_window_close(camera_window());
     require(g_get_monotonic_time() - before < 2 * G_TIME_SPAN_SECOND, "Stalled stream blocked close");
     pump(550);
-    require(!camera_window() && !lan.streaming && lan.watching && lan.releases == 1, "Camera dismissal disconnected status");
+    require(!camera_window() && !lan.streaming && lan.watching && lan.releases == 1, "Camera dismissal disconnected the printer");
+    act("printer-status");
+    wait(w);
     if (!kiosk)
         capture(w, "lan-after-camera");
-    adw_action_row_activate(ADW_ACTION_ROW(row(dialog(), "Printer Camera")));
+    open_camera();
     pump(450);
     require(lan.streaming && camera_window(), "Missing camera before shutdown");
-    // Leave both views open to exercise shutdown via the main window.
+    // Leave the viewer open to exercise shutdown via the main window.
 }
 
 void exercise_open(GtkApplication* app)
@@ -1581,51 +1711,55 @@ void exercise(Window& w, Test::MockPrinter& lan)
         return GTK_WIDGET(dialog);
     };
     act("print");
-    auto discovery = row(current_form("Send to Printer"), "Find Printers");
-    require(discovery, "Missing discovery action");
-    adw_action_row_activate(ADW_ACTION_ROW(discovery));
+    auto chooser = w.widget("printer-selector");
+    require(gtk_widget_get_mapped(chooser) && gtk_widget_get_mapped(w.widget("printer-find")), "Missing discovery action");
+    g_signal_emit_by_name(w.widget("printer-find"), "clicked");
     require(w.working() && g_action_group_get_action_enabled(map, "cancel"), "Cannot cancel discovery");
     g_action_group_activate_action(map, "cancel", nullptr);
     pump(550);
     require(!w.working() && !visible() && !lan.selected, "Cancelled discovery opened a stale dialog");
-    auto connect_printer = [&] {
-        activate_at(w.widget("print"), 0.5, "Print action inaccessible");
-        auto setup = current_form("Send to Printer");
+    auto select_printer = [&] {
+        gtk_menu_button_popup(GTK_MENU_BUTTON(w.get("printer-button")));
+        pump(350);
+        require(gtk_widget_get_mapped(w.widget("printer-setup")), "Missing IP setup");
+        g_signal_emit_by_name(w.widget("printer-setup"), "clicked");
+        auto setup = current_form("Connect by IP");
         auto hosts = row(setup, "Printer IP addresses");
         require(hosts && GTK_IS_EDITABLE(hosts), "Missing IP address field");
         auto check = adw_dialog_get_default_widget(ADW_DIALOG(setup));
-        if (content_of(hosts).empty()) {
-            require(!gtk_widget_get_sensitive(check), "Empty address is actionable");
-            gtk_editable_set_text(GTK_EDITABLE(hosts), "192.168.10.42");
-            capture(w, "lan-setup");
-        }
-        require(content_of(hosts) == "192.168.10.42", "Did not remember IP");
+        require(!gtk_widget_get_sensitive(check), "Empty address is actionable");
+        gtk_editable_set_text(GTK_EDITABLE(hosts), "192.168.10.42");
+        capture(w, "lan-setup");
         require(gtk_widget_activate(check), "Cannot check address");
         pump(400);
         wait(w);
+        require(lan.watching && !visible() && !lan.sent, "Connection bypassed review");
+    };
+    auto review_printer = [&] {
+        activate_at(w.widget("print"), 0.5, "Print action inaccessible");
         return current_form("Review Print");
     };
     require(g_action_group_get_action_enabled(map, "print"), "Print disabled after slicing");
-    auto review       = connect_printer();
+    select_printer();
+    auto review       = review_printer();
     auto start_button = button_named(review, "Start Print");
     auto ready        = row(review, "Bed clear, nozzle and spools checked");
     require(start_button && !gtk_widget_is_sensitive(start_button) && ready, "Missing readiness check");
     capture(w, "lan-review");
     adw_dialog_close(ADW_DIALOG(review));
     pump(550);
-    require(!lan.sent && !lan.selected && lan.releases == 1, "Dismissal printed a plate or kept the session");
-    act("print");
-    auto find = row(current_form("Send to Printer"), "Find Printers");
-    require(find, "Missing printer discovery");
-    adw_action_row_activate(ADW_ACTION_ROW(find));
+    require(!lan.sent && lan.selected && lan.watching, "Dismissal printed a plate or dropped the session");
+    gtk_menu_button_popup(GTK_MENU_BUTTON(w.get("printer-button")));
+    pump(300);
+    g_signal_emit_by_name(w.widget("printer-find"), "clicked");
     wait(w);
-    auto chooser = current_form("Choose Printer");
-    auto cloud   = row(chooser, "192.168.10.43");
-    auto studio  = row(chooser, "Studio  ·  192.168.10.42");
+    auto cloud  = row(chooser, "192.168.10.43");
+    auto studio = row(chooser, "Studio");
     require(cloud && !gtk_widget_is_sensitive(cloud) && studio, "Incorrect discovery results");
-    capture(w, "lan-chooser");
+    capture(w, "lan-chooser", 350, chooser);
     adw_action_row_activate(ADW_ACTION_ROW(studio));
-    review       = current_form("Review Print");
+    wait(w);
+    review       = review_printer();
     start_button = button_named(review, "Start Print");
     ready        = row(review, "Bed clear, nozzle and spools checked");
     auto spool   = ADW_COMBO_ROW(descendant(review, ADW_TYPE_COMBO_ROW));
@@ -1638,13 +1772,13 @@ void exercise(Window& w, Test::MockPrinter& lan)
     require(gtk_widget_is_sensitive(start_button) && gtk_widget_activate(start_button), "Cannot send plate");
     pump(490);
     wait(w);
-    auto monitor = current_form("Printer Status");
+    require(!visible() && gtk_widget_get_mapped(w.widget("monitor")) && lan.watching, "Print start blocked the workspace");
+    act("printer-status");
+    auto monitor = current_form("Print Controls");
     require(lan.sent && lan.sent.get() == &original->gcode && *lan.sent == contents, "Network did not share the reviewed preview");
-    require(row(monitor, "Printing") && row(monitor, "Nozzle and bed"), "Missing active printer status");
+    require(row(monitor, "Printing") && row(monitor, "Progress"), "Missing active printer status");
     capture(w, "lan-monitor");
-    auto camera = row(monitor, "Printer Camera");
-    require(camera && gtk_list_box_row_get_activatable(GTK_LIST_BOX_ROW(camera)) && row(monitor, "Camera Light"),
-            "Missing camera controls while printing");
+    require(gtk_widget_get_mapped(w.widget("monitor-camera")), "Missing camera shortcut while printing");
     // gnome-monitor exercises the separate toplevel. Kiosk mode stops
     // drawing the original surface after mapping a second toplevel.
     auto pause = button_named(monitor, "Pause…");
@@ -1660,7 +1794,7 @@ void exercise(Window& w, Test::MockPrinter& lan)
     adw_dialog_close(visible());
     pump(720);
     wait(w);
-    require(monitor == current_form("Printer Status") && lan.watching, "Control replaced the monitor");
+    require(monitor == current_form("Print Controls") && lan.watching, "Control replaced the monitor");
     require(row(monitor, "Paused") && button_named(monitor, "Resume…"), "Missing paused state");
     auto control = [&](const char* label, const char* state) {
         auto action = button_named(monitor, label);
@@ -1673,7 +1807,7 @@ void exercise(Window& w, Test::MockPrinter& lan)
         adw_dialog_close(visible());
         pump(720);
         wait(w);
-        require(monitor == current_form("Printer Status") && lan.watching, "Control replaced the monitor");
+        require(monitor == current_form("Print Controls") && lan.watching, "Control replaced the monitor");
         require(row(monitor, state), "Printer state did not change");
     };
     control("Resume…", "Printing");
@@ -1683,19 +1817,16 @@ void exercise(Window& w, Test::MockPrinter& lan)
     require(w.preview() == original, "Printing changed the active slice");
     using App::Lan::Action;
     require(lan.controls == std::vector<Action>{Action::Pause, Action::Resume, Action::Stop}, "Unexpected or repeated control");
-    require(!lan.selected && !lan.watching && lan.releases == 2, "Monitor leaked its connection");
-    act("printers");
-    auto history_link = row(current_form("LAN Printers"), "Print History");
-    require(history_link, "Missing LAN history");
-    adw_action_row_activate(ADW_ACTION_ROW(history_link));
+    require(lan.watching && lan.selected, "Monitor dropped the idle connection");
+    act("printer-status");
+    require(gtk_widget_get_mapped(w.widget("printer-history")), "Missing LAN history");
+    g_signal_emit_by_name(w.widget("printer-history"), "clicked");
     auto history_form = current_form("Print History");
     require(!row(history_form, "No local prints yet"), "Accepted job missing from history");
     capture(w, "lan-history");
     adw_dialog_close(ADW_DIALOG(history_form));
     pump(480);
-    adw_dialog_close(visible());
-    pump(480);
-    review = connect_printer();
+    review = review_printer();
     adw_dialog_close(ADW_DIALOG(review));
     pump(480);
 
@@ -2056,11 +2187,14 @@ int main()
         }
         auto  mock = std::make_unique<Test::MockPrinter>();
         auto& lan  = *mock;
-        if (g_getenv("SLICER_TEST_MCP") || g_getenv("SLICER_TEST_MONITOR_UI")) {
+        if (g_getenv("SLICER_TEST_MCP") || g_getenv("SLICER_TEST_MONITOR_UI") || g_getenv("SLICER_TEST_GERMAN")) {
             App::fs::create_directories(Gnome::config_directory());
             std::ofstream(Gnome::config_directory() / "last-printer") << lan.address();
         }
         Window w(GTK_APPLICATION(app), std::move(mock));
+        // Headless Weston cannot supply a pointer serial for a popup grab.
+        gtk_popover_set_autohide(GTK_POPOVER(w.get("printer-popover")), false);
+        gtk_popover_set_autohide(GTK_POPOVER(w.get("printer-selector")), false);
         w.present();
         pump(450);
         require(g_str_has_suffix(gtk_window_get_title(w.window()), " — Slicer Klein"), "Incorrect window title");
@@ -2087,6 +2221,14 @@ int main()
             require(dialog && row(GTK_WIDGET(dialog), "Breite (mm)"), "Missing German shape dimensions");
             adw_dialog_close(dialog);
             pump(400);
+            g_action_group_activate_action(G_ACTION_GROUP(w.window()), "printer-status", nullptr);
+            wait(w);
+            auto popup = w.widget("printer-popover");
+            require(gtk_widget_get_mapped(popup) && button_named(popup, "Eingelegte Spulen…"), "Missing German printer actions");
+            capture(w, "de-printer", 350, popup);
+            adw_split_button_popdown(ADW_SPLIT_BUTTON(w.get("monitor-status")));
+            pump(400);
+            require(lan.watching, "Idle printer no longer connected");
         } else if (g_getenv("SLICER_TEST_MONITOR"))
             exercise_monitor(w, lan);
         else if (g_getenv("SLICER_TEST_MONITOR_UI"))
@@ -2111,6 +2253,7 @@ int main()
             auto   mock  = std::make_unique<Test::MockPrinter>();
             auto&  again = *mock;
             Window reopened(GTK_APPLICATION(app), std::move(mock));
+            gtk_popover_set_autohide(GTK_POPOVER(reopened.get("printer-popover")), false);
             reopened.present();
             pump(400);
             auto map = G_ACTION_GROUP(reopened.window());
@@ -2119,6 +2262,13 @@ int main()
             g_action_group_activate_action(map, "printer-status", nullptr);
             wait(reopened);
             require(again.watching && again.checks == 1, "Did not contact the selected printer");
+            adw_split_button_popdown(ADW_SPLIT_BUTTON(reopened.get("monitor-status")));
+            gtk_popover_set_autohide(GTK_POPOVER(reopened.get("printer-selector")), false);
+            gtk_menu_button_popup(GTK_MENU_BUTTON(reopened.get("printer-button")));
+            pump(350);
+            require(row(reopened.widget("printer-selector"), "192.168.10.43") && row(reopened.widget("printer-selector"), "Studio") &&
+                        again.checks == 1,
+                    "Reconnecting hid another saved printer or probed it without permission");
             gtk_window_destroy(reopened.window());
         }
         App::fs::remove_all(config);

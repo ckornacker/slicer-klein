@@ -488,9 +488,6 @@ msgstr "Einzelne STL-Dateien…"
 msgid "Inspect G-code or Sliced 3MF…"
 msgstr "G-Code oder geslicte 3MF-Datei prüfen…"
 
-msgid "LAN Printers…"
-msgstr "LAN-Drucker…"
-
 msgid "Calibration…"
 msgstr "Kalibrierung…"
 
@@ -947,9 +944,6 @@ msgstr "Der Index ist möglicherweise veraltet. Verwenden Sie die Softwareverwal
 msgid "LAN Printers"
 msgstr "LAN-Drucker"
 
-msgid "Check printer status"
-msgstr "Druckerstatus prüfen"
-
 msgid "Printer IP addresses"
 msgstr "IP-Adressen der Drucker"
 
@@ -1352,9 +1346,6 @@ msgstr "Aktivieren Sie am Drucker Einstellungen → Netzwerk → LAN-Modus. Dadu
 msgid "Find Printers"
 msgstr "Drucker suchen"
 
-msgid "Look for nearby printers on this network"
-msgstr "Nach Druckern in diesem Netzwerk suchen"
-
 msgid "Connect by IP"
 msgstr "Über IP-Adresse verbinden"
 
@@ -1391,17 +1382,8 @@ msgstr "Prüfen Sie den LAN-Modus und geben Sie die am Drucker angezeigte IP-Adr
 msgid "Choose Printer"
 msgstr "Drucker auswählen"
 
-msgid "Printers on this network"
-msgstr "Drucker in diesem Netzwerk"
-
-msgid "If a printer does not respond, check LAN mode and its IP address."
-msgstr "Falls ein Drucker nicht antwortet, prüfen Sie den LAN-Modus und seine IP-Adresse."
-
 msgid "Check Printer"
 msgstr "Drucker prüfen"
-
-msgid "Change Addresses"
-msgstr "Adressen ändern"
 
 msgid "Printer Mismatch"
 msgstr "Falscher Drucker"
@@ -1505,17 +1487,11 @@ msgstr "Verbindung zur Kamera wird hergestellt…"
 msgid "Printer Status"
 msgstr "Druckerstatus"
 
-msgid "Refresh Reports"
-msgstr "Status aktualisieren"
+msgid "Print Controls"
+msgstr "Drucksteuerung"
 
 msgid "Progress"
 msgstr "Fortschritt"
-
-msgid "Nozzle and bed"
-msgstr "Düse und Druckbett"
-
-msgid "Last job"
-msgstr "Letzter Auftrag"
 
 msgid "Stop Print…"
 msgstr "Druck abbrechen…"
@@ -1541,8 +1517,11 @@ msgstr "Pausieren"
 msgid "The printer or the active job changed. Check the printer again."
 msgstr "Der Drucker oder der aktive Auftrag hat sich geändert. Prüfen Sie den Drucker erneut."
 
-msgid "Loaded spools"
+msgid "Loaded Spools"
 msgstr "Eingelegte Spulen"
+
+msgid "No spools reported."
+msgstr "Der Drucker hat keine Spulen gemeldet."
 
 msgid "Apply reported colors to the project. This will require a new slice."
 msgstr "Übernehmen Sie die gemeldeten Farben ins Projekt. Danach müssen Sie erneut slicen."
@@ -1589,17 +1568,14 @@ msgstr "Pausieren…"
 msgid " min left"
 msgstr " Min. verbleibend"
 
-msgid "Spools changed. Refresh to see the new assignments."
-msgstr "Die Spulen haben sich geändert. Aktualisieren Sie den Status, um die neue Zuordnung zu sehen."
+msgid "Spools changed. Reopen Loaded Spools to see the new assignments."
+msgstr "Die Spulen haben sich geändert. Öffnen Sie „Eingelegte Spulen“ erneut, um die neue Zuordnung zu sehen."
 
 msgid "Assign each color to a different project slot."
 msgstr "Ordnen Sie jede Farbe einem anderen Platz im Projekt zu."
 
 msgid "Connection Lost"
 msgstr "Verbindung verloren"
-
-msgid "Refresh to reconnect."
-msgstr "Aktualisieren Sie den Status, um die Verbindung wiederherzustellen."
 
 msgid "Turn on LAN Mode on the printer, then check its address again."
 msgstr "Aktivieren Sie den LAN-Modus am Drucker und prüfen Sie die Adresse erneut."
@@ -1625,8 +1601,8 @@ msgstr "Drucker nicht erreichbar. Prüfen Sie die Adresse und den LAN-Modus und 
 msgid "4. Print the plate"
 msgstr "4. Platte drucken"
 
-msgid "Use Export G-code (Ctrl+E) for USB. For compatible LAN printers, choose Print in Preview (Ctrl+P) and review the loaded spools."
-msgstr "Für USB wählen Sie „G-Code exportieren“ (Strg+E). Für kompatible LAN-Drucker wählen Sie in der Vorschau „Drucken“ (Strg+P) und prüfen die eingelegten Spulen."
+msgid "Use Export G-code (Ctrl+E) for USB. For LAN printing, select a printer in the header, then choose Print (Ctrl+P) in Preview and check the spools."
+msgstr "Für USB wählen Sie „G-Code exportieren“ (Strg+E). Für den LAN-Druck wählen Sie einen Drucker in der Kopfleiste, dann in der Vorschau „Drucken“ (Strg+P) und prüfen die Spulen."
 
 msgid "Print…"
 msgstr "Drucken…"
@@ -2099,9 +2075,6 @@ msgstr "Schließen Sie diesen Dialog und bitten Sie Ihren Agenten, sich mit dies
 msgid "Agent Sharing"
 msgstr "Agentenfreigabe"
 
-msgid "Printer Status…"
-msgstr "Druckerstatus…"
-
 msgid "The printer hasn’t reported a camera light."
 msgstr "Der Drucker hat keine Kamerabeleuchtung gemeldet."
 
@@ -2113,9 +2086,6 @@ msgstr "Der Drucker hat keine Kamera gemeldet."
 
 msgid "Show the camera window"
 msgstr "Kamerafenster anzeigen"
-
-msgid "Watch live video in a separate window"
-msgstr "Livebild in einem eigenen Fenster ansehen"
 
 msgid "Camera Light"
 msgstr "Kamerabeleuchtung"
@@ -2141,8 +2111,8 @@ msgstr "Erneut versuchen"
 msgid "Camera Not Detected"
 msgstr "Keine Kamera erkannt"
 
-msgid "Check the camera cable, then refresh Printer Status."
-msgstr "Prüfen Sie das Kamerakabel und aktualisieren Sie dann den Druckerstatus."
+msgid "Check the camera cable, then reconnect to the printer."
+msgstr "Prüfen Sie das Kamerakabel und verbinden Sie sich erneut mit dem Drucker."
 
 msgid "Video Unavailable"
 msgstr "Video nicht verfügbar"
@@ -2153,8 +2123,8 @@ msgstr "Schließen Sie andere Kameraprogramme und versuchen Sie es erneut."
 msgid "Cannot Reach Camera"
 msgstr "Kamera nicht erreichbar"
 
-msgid "Refresh or reopen Printer Status to reconnect."
-msgstr "Aktualisieren oder öffnen Sie den Druckerstatus erneut, um die Verbindung wiederherzustellen."
+msgid "Choose Reconnect in the bottom-right status menu."
+msgstr "Wählen Sie unten rechts im Statusmenü „Erneut verbinden“."
 
 msgid "Check the printer’s network connection and try again."
 msgstr "Prüfen Sie die Netzwerkverbindung des Druckers und versuchen Sie es erneut."
@@ -2219,8 +2189,8 @@ msgstr "Druckbett"
 msgid "Camera"
 msgstr "Kamera"
 
-msgid "Full Status"
-msgstr "Alle Details"
+msgid "Loaded Spools…"
+msgstr "Eingelegte Spulen…"
 
 msgid "Reconnect"
 msgstr "Erneut verbinden"
@@ -2230,3 +2200,15 @@ msgstr "Kein Drucker verbunden"
 
 msgid "Firmware"
 msgstr "Firmware"
+
+msgid "Connect by IP…"
+msgstr "Über IP-Adresse verbinden…"
+
+msgid "No printer"
+msgstr "Kein Drucker"
+
+msgid "Offline"
+msgstr "Offline"
+
+msgid "Wrong model"
+msgstr "Falsches Modell"

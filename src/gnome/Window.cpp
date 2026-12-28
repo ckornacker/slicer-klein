@@ -118,29 +118,43 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     });
     g_object_bind_property(get("split"), "show-sidebar", get("sidebar-toggle"), "active",
                            GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
-    auto narrow = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 930sp"));
-    adw_breakpoint_add_setters(narrow, get("split"), "collapsed", true, get("split"), "show-sidebar", false, get("undo"), "visible", false,
-                               get("redo"), "visible", false, get("monitor-track"), "visible", false, nullptr);
-    adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), narrow);
-    auto small = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 580sp"));
-    adw_breakpoint_add_setters(small, get("split"), "collapsed", true, get("split"), "show-sidebar", false, get("undo"), "visible", false,
-                               get("redo"), "visible", false, get("bed-info"), "visible", false, get("mode-toolbar"), "visible", true,
-                               get("layer-text"), "width-chars", 10, get("monitor-track"), "visible", false, get("monitor-time"), "visible",
-                               false, get("bottom"), "spacing", 2, get("summary"), "margin-end", 0, nullptr);
-    // Keep both workspace names legible alongside the printer and window controls.
-    auto place_mode = [header = ADW_BIN(get("mode-header")), toolbar = ADW_BIN(get("mode-toolbar"))](bool compact) {
-        auto source               = compact ? header : toolbar;
-        g_autoptr(GtkWidget) mode = GTK_WIDGET(g_object_ref(adw_bin_get_child(source)));
-        adw_bin_set_child(source, nullptr);
-        adw_bin_set_child(compact ? toolbar : header, mode);
+    auto sidebar = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 930sp"));
+    adw_breakpoint_add_setters(sidebar, get("split"), "collapsed", true, get("split"), "show-sidebar", false, nullptr);
+    adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), sidebar);
+
+    // Space for the toolbars depends on the sidebar's actual width and visibility.
+    auto layout = ADW_BREAKPOINT_BIN(get("workspace-layout"));
+    auto narrow = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 780sp"));
+    adw_breakpoint_add_setters(narrow, get("undo"), "visible", false, get("redo"), "visible", false, get("monitor-track"), "visible", false,
+                               nullptr);
+    adw_breakpoint_bin_add_breakpoint(layout, narrow);
+    auto small = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 680sp"));
+    adw_breakpoint_add_setters(small, get("undo"), "visible", false, get("redo"), "visible", false, get("bed-info"), "visible", false,
+                               get("compact-header"), "visible", true, get("printer-icon"), "visible", false, get("layer-text"),
+                               "width-chars", 10, get("monitor-compact"), "visible", true, get("monitor-divider"), "visible", false,
+                               get("monitor-camera-label"), "visible", false, get("monitor-status"), "hexpand", true, get("monitor-track"),
+                               "visible", false, get("printer-selection"), "max-width-chars", 10, get("bottom"), "spacing", 2,
+                               get("summary"), "margin-end", 0, nullptr);
+    // Keep the same controls and focus targets as the two toolbars wrap.
+    auto relocate = [this, small](const char* wide, const char* compact) {
+        auto move = [](AdwBin* source, AdwBin* target) {
+            g_autoptr(GtkWidget) child = GTK_WIDGET(g_object_ref(adw_bin_get_child(source)));
+            adw_bin_set_child(source, nullptr);
+            adw_bin_set_child(target, child);
+        };
+        auto from = ADW_BIN(get(wide));
+        auto to   = ADW_BIN(get(compact));
+        fired(small, "apply", [=] { move(from, to); });
+        fired(small, "unapply", [=] { move(to, from); });
     };
-    fired(small, "apply", [place_mode] { place_mode(true); });
-    fired(small, "unapply", [place_mode] { place_mode(false); });
+    relocate("file-header", "file-toolbar");
+    relocate("mode-header", "mode-toolbar");
+    relocate("monitor-inline", "monitor-compact");
 #ifdef KLEIN_MCP
     bind_sharing(small);
 #endif
     bind_monitor();
-    adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), small);
+    adw_breakpoint_bin_add_breakpoint(layout, small);
     tool(widget("tools"), "edit-copy-symbolic", _("Duplicate Model"), "win.duplicate");
     tool(widget("tools"), "object-rotate-left-symbolic", _("Rotate Model 90° Counterclockwise Around Z (Ctrl+R)"), "win.rotate");
     tool(widget("tools"), "view-grid-symbolic", _("Arrange Models"), "win.arrange");
@@ -625,8 +639,6 @@ void Window::refresh()
     enable("trace", !busy && preview && !tracing);
     enable("close-trace", !busy && preview && tracing);
     enable("layer-action", !busy && preview && !plate.locked);
-    auto primary = GTK_BUTTON(get("primary"));
-    gtk_widget_set_visible(GTK_WIDGET(primary), !busy || cancel != nullptr || printers.checking());
     bool printable = preview && !busy && machine.supports_lan_printing();
 #ifdef KLEIN_MCP
     enable("share-agent", !busy || sharing);
@@ -635,16 +647,10 @@ void Window::refresh()
     enable("printers", !busy);
     sync_monitor();
     gtk_widget_set_visible(widget("print"), printable);
-    if (printable) {
-        gtk_widget_remove_css_class(widget("primary"), "suggested-action");
-        gtk_button_set_icon_name(primary, "document-save-as-symbolic");
-        gtk_widget_set_tooltip_text(widget("primary"), _("Export G-code (Ctrl+E)"));
-    } else {
-        gtk_widget_add_css_class(widget("primary"), "suggested-action");
-        gtk_button_set_label(primary, busy ? _("Cancel") : preview ? _("Export G-code") : _("Slice Plate"));
-        gtk_widget_set_tooltip_text(widget("primary"), nullptr);
-    }
-    gtk_actionable_set_action_name(GTK_ACTIONABLE(primary), busy ? "win.cancel" : preview ? "win.export" : "win.slice");
+    gtk_widget_set_visible(widget("export-button"), printable);
+    gtk_widget_set_visible(widget("primary"), !printable && (!busy || cancel != nullptr || printers.checking()));
+    gtk_button_set_label(GTK_BUTTON(get("primary")), busy ? _("Cancel") : preview ? _("Export G-code") : _("Slice Plate"));
+    gtk_actionable_set_action_name(GTK_ACTIONABLE(get("primary")), busy ? "win.cancel" : preview ? "win.export" : "win.slice");
     gtk_spinner_set_spinning(GTK_SPINNER(get("spinner")), busy);
     gtk_widget_set_visible(widget("spinner"), busy);
     std::string summary;

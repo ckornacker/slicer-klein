@@ -386,8 +386,6 @@ void State::apply(const std::string& topic, const Json& packet)
             }
             project(current, "", true);
         }
-        if (data.contains("last_project"))
-            previous = data.at("last_project");
     } else if (kind == "tempature")
         temperatures(data);
     else if (kind == "peripherie" && data.contains("camera")) {
@@ -476,8 +474,6 @@ Report State::report() const
         r.camera = CameraAvailability::Present;
     if (r.matches("Anycubic Kobra 4") && r.camera == CameraAvailability::Present)
         r.camera_light = camera_light;
-    r.previous       = label(field(previous, "filename"));
-    r.previous_state = label(field(previous, "state"));
     return r;
 }
 

@@ -152,8 +152,8 @@ void Window::bind_profiles()
                  _("Drag to move. Ctrl-click to select more models. Open Design to add shapes, cut or measure."));
         f.detail(_("3. Check every layer"),
                  _("Choose Preview to slice. Inspect the first layer, support and filament changes before exporting."));
-        f.detail(_("4. Print the plate"), _("Use Export G-code (Ctrl+E) for USB. For compatible LAN printers, choose Print in Preview "
-                                            "(Ctrl+P) and review the loaded spools."));
+        f.detail(_("4. Print the plate"), _("Use Export G-code (Ctrl+E) for USB. For LAN printing, select a printer in the header, "
+                                            "then choose Print (Ctrl+P) in Preview and check the spools."));
         f.group(_("Local installation"));
         std::string version, stamp;
         std::ifstream(profiles->resources() / "build-version.txt") >> version;

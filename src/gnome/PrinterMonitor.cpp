@@ -39,6 +39,8 @@ PrinterSummary::PrinterSummary(const Report& report) : state(status_text(report)
         percent       = App::decimal(progress) + "%";
         if (!report.error && report.status == Status::Printing)
             value = percent;
+        else if (!report.error && report.status == Status::Paused)
+            value = state + "  " + percent;
     }
     if (report.minutes)
         remaining = App::decimal(*report.minutes) + _(" min left");
@@ -65,21 +67,17 @@ PrinterMonitor::~PrinterMonitor()
         service.release();
 }
 
-void PrinterMonitor::attach(GtkWidget* open, GtkWidget* toggle, Update changed_report, std::function<void()> on_disconnect)
+void PrinterMonitor::bind_window(std::function<void()> changed)
 {
-    camera_row   = open;
-    switch_row   = toggle;
+    refresh = std::move(changed);
+    watch();
+    sync();
+}
+
+void PrinterMonitor::attach(Update changed_report, std::function<void()> on_disconnect)
+{
     update       = std::move(changed_report);
     disconnected = std::move(on_disconnect);
-    auto weak    = weak_from_this();
-    fired(open, "activated", [weak] {
-        if (auto self = weak.lock())
-            self->open_camera();
-    });
-    changed(toggle, "active", [weak, toggle] {
-        if (auto self = weak.lock(); self && self->switch_row == toggle)
-            self->set_light(adw_switch_row_get_active(ADW_SWITCH_ROW(toggle)));
-    });
     watch();
     sync();
 }
@@ -111,34 +109,23 @@ void PrinterMonitor::watch()
     }
 }
 
-// Transfer a background watch to print review without closing its selected
-// broker connection. Never dismantle a user's status or video view here.
+// Stop observation without tearing down the broker session used for the transfer.
 void PrinterMonitor::hand_off()
 {
-    g_assert(!has_view());
     watching = false;
     service.unwatch();
 }
 
 void PrinterMonitor::detach()
 {
-    camera_row = switch_row = nullptr;
-    update                  = {};
-    disconnected            = {};
+    update       = {};
+    disconnected = {};
     sync();
 }
 
 bool PrinterMonitor::has_view() const
 {
-    return camera || camera_row || popover || (local() && connected() && PrinterSummary::printing(report));
-}
-
-void PrinterMonitor::show_popover(bool visible)
-{
-    popover = visible;
-    if (visible && !lost)
-        watch();
-    sync();
+    return camera || update || pending || control || (local() && connected() && PrinterSummary::printing(report));
 }
 
 void PrinterMonitor::receive(const Report& data)
@@ -165,40 +152,26 @@ void PrinterMonitor::controlling(bool active)
 
 void PrinterMonitor::sync()
 {
-    // A window keeps an active print visible after the last transient view
-    // closes. Background watches owned by an agent have their own lifetime.
-    if (local() && watching && !has_view()) {
+    // The local toolbar remains a live view even when the printer becomes idle.
+    if (lost && watching && !has_view()) {
         watching = false;
         service.release();
     }
     if (refresh)
         refresh();
-    syncing             = true;
-    const bool  present = report.camera == CameraAvailability::Present;
-    const bool  enabled = connected() && !pending && !control && report.camera_light.has_value();
-    const char* note    = lost                 ? _("Refresh to reconnect.") :
-                          pending              ? _("Waiting for printer…") :
-                          !report.camera_light ? _("The printer hasn’t reported a camera light.") :
-                                                 light_error;
-    if (camera_row) {
-        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(camera_row), connected() && present);
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(camera_row), lost ? _("Refresh to reconnect.") :
-                                                                report.camera == CameraAvailability::Missing ?
-                                                                       _("No camera detected. Check the camera cable.") :
-                                                                !present ? _("The printer hasn’t reported a camera.") :
-                                                                camera   ? _("Show the camera window") :
-                                                                           _("Watch live video in a separate window"));
-        gtk_widget_set_visible(switch_row, present);
-        adw_switch_row_set_active(ADW_SWITCH_ROW(switch_row), report.camera_light.value_or(false));
-        gtk_widget_set_sensitive(switch_row, enabled);
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(switch_row), note ? note : "");
-    }
     if (camera) {
-        if (lost || !light_error)
-            adw_toast_overlay_dismiss_all(overlay);
+        syncing             = true;
+        const bool  present = report.camera == CameraAvailability::Present;
+        const bool  enabled = connected() && !pending && !control && report.camera_light.has_value();
+        const char* note    = lost                 ? _("Choose Reconnect in the bottom-right status menu.") :
+                              pending              ? _("Waiting for printer…") :
+                              !report.camera_light ? _("The printer hasn’t reported a camera light.") :
+                                                     light_error;
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(light), report.camera_light.value_or(false));
         gtk_widget_set_sensitive(light, enabled);
         gtk_widget_set_tooltip_text(light, note ? note : _("Camera Light"));
+        if (lost || !light_error)
+            adw_toast_overlay_dismiss_all(overlay);
         gtk_widget_set_sensitive(retry, connected() && present);
         const PrinterSummary summary(report);
         gtk_widget_set_visible(strip, connected() && PrinterSummary::printing(report));
@@ -315,7 +288,7 @@ void PrinterMonitor::open_camera()
     adw_toolbar_view_set_content(toolbar, GTK_WIDGET(overlay));
     strip = gtk_button_new();
     gtk_widget_add_css_class(strip, "flat");
-    gtk_widget_set_tooltip_text(strip, _("Full Status"));
+    gtk_widget_set_tooltip_text(strip, _("Print Controls"));
     auto box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 5));
     track    = gtk_progress_bar_new();
     gtk_box_append(box, track);
@@ -451,7 +424,7 @@ void PrinterMonitor::unavailable(CameraError error)
     switch (error) {
     case CameraError::Missing:
         title       = _("Camera Not Detected");
-        description = _("Check the camera cable, then refresh Printer Status.");
+        description = _("Check the camera cable, then reconnect to the printer.");
         break;
     case CameraError::Stream:
         title       = _("Video Unavailable");
@@ -459,7 +432,7 @@ void PrinterMonitor::unavailable(CameraError error)
         break;
     case CameraError::Connection:
         title       = lost ? _("Connection Lost") : _("Cannot Reach Camera");
-        description = lost ? _("Refresh or reopen Printer Status to reconnect.") :
+        description = lost ? _("Choose Reconnect in the bottom-right status menu.") :
                              _("Check the printer’s network connection and try again.");
         break;
     case CameraError::NoDecoder:

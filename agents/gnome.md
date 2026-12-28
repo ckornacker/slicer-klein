@@ -192,20 +192,26 @@ The non-interactive guide overlay projects axis labels from the same
   checks are explicit and cancellable. Probe candidates concurrently, release
   unselected sessions and keep the chosen connection through review, transfer,
   controls and monitoring. The MQTT thread only queues bounded reports.
-  A disconnect invalidates the session. Refresh initiates a new check.
+  A disconnect invalidates the session. Reconnect initiates a new check.
+- The header selector beside Slice Plate or Print is the only physical
+  printer chooser. Recheck a cached row's address and fingerprint before
+  switching. Keep the last selected private IP separate from the address
+  list. Never initiate discovery or connect at startup. Print reviews
+  the live selection. Invalidate an open review if its spools change,
+  the printer leaves idle or the connection is lost.
 - [PrinterMonitor.cpp](../src/gnome/PrinterMonitor.cpp) shares one watch
-  across the device popover, job indicator, status dialog and camera.
-  Detach dialog callbacks on close and stop video when its window closes.
-  The local indicator keeps the watch while printing or paused. Release
-  idle sessions when the last view closes. Explicit disconnect, a fresh
-  printer check or closing the main window also releases a local watch.
-  Keep the last selected private IP separate from the address list.
-  `win.printer-status` reuses a live session or probes that one address on
-  request. Never initiate discovery or connect at startup.
+  across the bottom-right toolbar, device popover, Print Controls, Loaded
+  Spools and camera. Keep the camera shortcut visible in all states and
+  the light control in the viewer. Detach dialog callbacks on close and
+  stop video when its window closes. A local watch persists through idle
+  until disconnect, a fresh check or window close. An agent may reuse the
+  same idle device, but cannot replace a live local watch.
+  `win.printer-status` opens Print Controls for an active job. Otherwise it
+  opens the monitor menu, reusing a live session or checking the last selection.
 - Deliver callbacks on the creating main context. Keep weak references in
   queued updates. During a dialog transition, detach the outgoing owner
   before closing it. An old
-  `closed` signal must never tear down a new view. Keep the status dialog
+  `closed` signal must never tear down a new view. Keep Print Controls
   open while verifying a control. Cancel a search freely, but preserve an
   uncertain outcome once a command could have reached the printer.
 - [Network.cpp](../src/application/lan/Network.cpp) uses GIO for SSDP,
@@ -281,11 +287,11 @@ appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 | --- | --- |
 | gnome-workspace | [Catch2](../tests/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
 | gnome-kobra | Same binary with the installed tag. The catalog cases slice each installed machine profile, reopen the package and check multicolor paths on automatic filament change setups. Also checks materials, layer actions and negative geometry. |
-| gnome-printers | GTK switches from a Kobra 2 Max to a Kobra S1, verifies export and LAN actions, rejects a mismatched mock and checks the matching print review. |
+| gnome-printers | GTK switches from a Kobra 2 Max to a Kobra S1, verifies export and LAN actions, rejects a mismatched model, switches between matching printers in the header and checks stale identities, review, saved addresses and busy printer monitoring. |
 | gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
 | gnome-open | Checks initial and subsequent 3MF and STL opens, missing STEP support, cancel, plate locks, adding models with undo, and independent project windows. |
 | gnome-monitor | Tests GTK playback of a non-seekable H.264 stream, native dimensions, end of stream, malformed media, stalls, retry, light changes and refusals, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
-| gnome-monitor-ui | Checks the device popover, live print indicator across Prepare and Preview, camera shortcuts and strip, missing readings, connection loss, reconnect and automatic release using the mock printer. |
+| gnome-monitor-ui | Checks the device popover, stale spool assignments, Print Controls, live print indicator across Prepare and Preview, the persistent camera button and video strip, missing readings, connection loss, reconnect and explicit disconnect using the mock printer. |
 | gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
 | gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks the About dialog, embedded icon, unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome_tests '[design]'` for [solid tests](../tests/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |

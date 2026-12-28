@@ -67,8 +67,13 @@ bool PrinterCoordinator::matches(const Device& device) const
 
 bool PrinterCoordinator::can_select(const Grant& grant, const Report& report) const
 {
-    return owns(grant) && grant->active && !pending && report.supported && !report.device.fingerprint.empty() &&
-           (!monitor || (!has_view() && matches(report.device)));
+    if (!grant || !grant->active || pending || !report.supported || report.device.fingerprint.empty())
+        return false;
+    if (!monitor)
+        return owns(grant);
+    // A grant can use the idle device already selected in GTK, but cannot
+    // replace its session or take over a camera, job or dialog.
+    return (owns(grant) || monitor->local()) && !monitor->has_view() && matches(report.device);
 }
 
 bool PrinterCoordinator::observe(const Grant& grant, GtkWindow* parent, const Report& initial, PrinterMonitor::Clock::time_point sampled)
@@ -87,6 +92,8 @@ bool PrinterCoordinator::prepare_review(const Grant& grant, const Report& report
 {
     if (!can_select(grant, report))
         return false;
+    if (monitor && monitor->local())
+        return true;
     if (monitor) {
         monitor->hand_off();
         monitor.reset();

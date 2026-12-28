@@ -30,7 +30,7 @@ public:
     bool can_select(const Grant& grant, const App::Lan::Report& report) const;
     bool observe(const Grant& grant, GtkWindow* parent, const App::Lan::Report& initial, PrinterMonitor::Clock::time_point sampled);
     bool prepare_review(const Grant& grant, const App::Lan::Report& report);
-    bool has_view() const { return monitor && monitor->has_view(); }
+    bool has_view() const { return monitor && (monitor->has_view() || (monitor->local() && live())); }
     const std::shared_ptr<PrinterMonitor>& watch() const { return monitor; }
     bool                                   owns(const Grant& grant) const { return grant && owner == grant; }
     size_t                                 attempts() const { return start_attempts; }

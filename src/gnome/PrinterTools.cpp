@@ -298,14 +298,17 @@ void PrinterTools::request(const Json& a, Reply reply)
         if (action == "monitor" || action == "colors") {
             require(available(), "Finish the current window action first.");
             require(p.observe(grant, window.window(), entry.report, entry.received), "Request refresh for this printer.");
-            window.show_printer(p.watch()->current());
+            if (action == "colors")
+                window.loaded_spools();
+            else
+                window.show_printer(p.watch()->current());
         } else {
             require(action == "pause" || action == "resume" || action == "stop", "Unknown printer control.");
             auto command = action == "pause" ? Lan::Action::Pause : action == "resume" ? Lan::Action::Resume : Lan::Action::Stop;
             require(!entry.job.empty() && entry.job == a.at("job_id") && can_control(entry.report, command),
                     "Check status for the current job before requesting a control.");
             if (!window.printer_dialog)
-                window.show_printer(entry.report);
+                window.print_controls();
             window.request_control(command, grant);
         }
     }
@@ -336,7 +339,8 @@ Json PrinterTools::print(const std::string& name, const Json& a)
             else
                 window.review_print(report, next);
         } catch (...) {
-            p.release();
+            if (!p.watch() || !p.watch()->local())
+                p.release();
             throw;
         }
         review           = next;

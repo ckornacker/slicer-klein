@@ -39,7 +39,7 @@ struct Report
 {
     Device                device;
     Status                status = Status::Unavailable;
-    std::string           model, name, firmware, job, task, previous, previous_state;
+    std::string           model, name, firmware, job, task;
     bool                  supported = false;
     CameraAvailability    camera    = CameraAvailability::Unknown;
     std::optional<bool>   camera_light;

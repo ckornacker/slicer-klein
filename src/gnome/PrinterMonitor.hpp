@@ -13,7 +13,7 @@ struct PrinterSummary
     double      fraction = 0;
 };
 
-// The toolbar, status dialog and camera are independent views of one printer session.
+// The toolbar, printer popover, controls and camera share one printer session.
 // The window coordinator owns the monitor. Service and widget callbacks hold weak references.
 class PrinterMonitor final : public std::enable_shared_from_this<PrinterMonitor>
 {
@@ -34,13 +34,13 @@ public:
     size_t                  job_generation() const { return generation; }
     void                    watch();
     void                    hand_off();
-    void                    bind_window(std::function<void()> changed) { refresh = std::move(changed); }
-    void                    show_popover(bool visible);
+    void                    bind_window(std::function<void()> changed);
     void                    open_camera();
-    void attach(GtkWidget* camera_row, GtkWidget* switch_row, App::Lan::Update update, std::function<void()> disconnected);
-    void detach();
-    void receive(const App::Lan::Report& data);
-    void controlling(bool active);
+    void                    set_light(bool on);
+    void                    attach(App::Lan::Update update, std::function<void()> disconnected);
+    void                    detach();
+    void                    receive(const App::Lan::Report& data);
+    void                    controlling(bool active);
 
 private:
     App::Lan::PrinterService& service;
@@ -50,8 +50,6 @@ private:
     size_t                    generation = 0;
     App::Lan::Update          update;
     std::function<void()>     disconnected, refresh;
-    bool                      popover    = false;
-    GtkWidget *               camera_row = nullptr, *switch_row = nullptr;
     bool                      watching = false, lost = false, syncing = false, pending = false, control = false;
     const char*               light_error = nullptr;
 
@@ -65,7 +63,6 @@ private:
     GSource*         stall   = nullptr;
     GtkWidget *      strip = nullptr, *track = nullptr, *progress = nullptr, *remaining = nullptr, *layer = nullptr;
     void             sync();
-    void             set_light(bool on);
     void             stream();
     void             display(App::Lan::Video video);
     void             stop_video();

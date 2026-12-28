@@ -52,7 +52,7 @@ private:
     std::string                          address, model_id, model, reported_model, fingerprint;
     std::string                          name, firmware, status, stream;
     std::optional<bool>                  has_camera, camera_light;
-    Json                                 job, previous, holder;
+    Json                                 job, holder;
     Json                                 metrics = Json::object();
     std::map<std::pair<int, int>, Spool> slots;
     std::map<std::string, int>           errors;

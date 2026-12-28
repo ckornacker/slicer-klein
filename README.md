@@ -431,15 +431,18 @@ missing. Printing and status updates work independently of video playback.
    On the printer, enable **Settings → Network → LAN Mode** and note its IP
    address. This disconnects Anycubic cloud services. See the
    [Kobra 4 LAN guide](https://help.anycubic.com/en/fdm-3d-printer/kobra-4-combo/lan-connection-guide).
-2. Slice the plate for your printer in **Preview**. Inspect the first layer, supports,
-   custom commands and filament changes. Choose **Print…** or **Ctrl+P**.
-   Only the current project slice can be sent. External jobs opened in the
-   viewer and post-processed copies are separate.
-3. Choose **Find Printers** to send a local discovery request, or enter
-   the private IPv4 address and choose **Check**. You can enter up to 16
-   addresses separated by spaces. Select the intended printer by name and
-   address. **Cancel** or **Esc** stops a search. A busy printer opens its
-   status view.
+2. Choose the physical printer from the selector beside **Slice Plate**
+   or **Print…** in the header. Use **Find Printers** to search the LAN
+   or **Connect by IP…** to check up to 16 private IPv4 addresses separated
+   by spaces. **Cancel** or **Esc** stops a search. Select a result by
+   name, model and address. A single compatible IP connects directly.
+   Unreachable devices, printers with LAN Mode off and models that don't
+   match Print Setup are disabled in the list.
+3. In **Preview**, inspect the first layer, supports, custom commands and
+   filament changes. Choose **Print…** or **Ctrl+P** to review the selected
+   printer. If you need a compatible device, this opens the header selector.
+   A busy printer stays in monitoring. Only the current project slice can
+   be sent. External jobs and post-processed copies are separate.
 4. In **Review Print**, match the physical nozzle, plate and material to the
    settings shown. Confirm each color assignment. For one material you can
    choose the external spool. For multiple colors use separate matching PLA
@@ -449,54 +452,55 @@ missing. Printing and status updates work independently of video playback.
 5. Clear the bed, check the nozzle and spools, then enable the readiness
    switch and select **Start Print**. The printer downloads the previewed
    G-code and can start heating immediately. Stay nearby for the first layer.
+   Once the printer confirms the start, progress appears in the workspace.
    If confirmation is lost, **check the printer screen before retrying**.
    There is no automatic retry.
 
 ### Monitor and troubleshoot
 
-Use the printer button in the header, even with an empty plate. On first
-use, choose **LAN Printers…** and enter an IP or use **Find Printers**.
-The button then checks the last selected printer when you open it. The app
-doesn't connect at startup. Use **LAN Printers…** to switch printers.
+The header selects one printer per window, even on an empty plate.
+Opening the selector shows saved addresses and recent results without
+starting a search. Changing the physical printer leaves your project's
+print setup and slice intact. The app remembers the last selected address
+separately from the configured list and connects only on request.
 
-- The header popover shows the printer name, model, firmware and reported
-  nozzle and bed temperatures. When idle, it offers **Camera** and **Full
-  Status**.
-- During a print, follow progress in the bottom toolbar in both Prepare
-  and Preview. Select the progress indicator for **Printer Status** or
-  use **Ctrl+Shift+P**. This follows the printer's active job even when
-  you edit or slice a different plate. The camera button appears beside
-  progress when the printer reports a camera.
+- The bottom-right monitor follows the selected printer in **Prepare** and
+  **Preview**, including while idle. Select the arrow beside the status to
+  check the device, firmware, nozzle and bed temperatures or **Print History**.
+  **Loaded Spools…** shows reported spools. **Apply Colors** copies selected
+  PLA colors into the project and invalidates the slice.
+- Select the progress indicator or press **Ctrl+Shift+P** during a print to
+  open **Print Controls**. Check the job, layer and remaining time there.
+  Pause, resume and stop each ask for confirmation and recheck the active
+  job. When idle, the shortcut opens the monitor menu. After restart it
+  checks the last selected address.
+- **Camera** stays at the bottom right. Narrow windows show its icon only.
+  It is disabled until the connected printer reports a camera.
 - The camera opens in its own window. Its progress strip shows the
   percentage, remaining time and layer when reported. Select the strip to
-  return to **Printer Status**. Closing the camera stops video playback.
+  open **Print Controls**. Closing the camera stops video playback.
   Use **F11** to toggle fullscreen and **Esc** to leave it. The viewer keeps
   the camera’s aspect ratio and follows its frame rate automatically.
   Playback starts muted. There are no frame-rate settings to adjust.
-- Use **Camera Light** in the status dialog or the sun button in the video
-  window. Both show the state reported by the printer. The controls stay
-  disabled until the Kobra 4 reports a camera light. Closing the viewer
-  leaves the light in its current state.
+- Use the sun button in the video window to toggle **Camera Light**
+  when the printer reports a light. Closing the viewer leaves the light
+  in its current state.
 - If the printer reports no camera, check the camera connection. For an
   unavailable stream, close other viewers and select **Try Again**. If
   no new picture arrives for 15 seconds, **Video Interrupted** replaces
   the frozen image. If playback keeps failing, check the
-  [video plugins](#set-up-once). If the printer disconnects, refresh or
-  reopen **Printer Status**.
+  [video plugins](#set-up-once). If the printer disconnects, choose
+  **Reconnect** in the bottom-right monitor menu.
 
-The status dialog updates progress, layer, remaining time and temperatures
-when reported. Pause, resume and stop each ask for confirmation and recheck
-the active job. Closing the dialog leaves monitoring active while printing
-or paused. Use the disconnect button in the header popover to end monitoring
-and close the viewer without stopping the print. Otherwise an idle printer
-disconnects when its last view closes. Checking a new connection closes
-the old viewer. **Apply Colors** copies selected PLA colors into the
-project and invalidates the slice. **Print History** lists the last 30
-confirmed starts from this computer. It does not record completion.
+Closing a dialog or the camera keeps monitoring active. Use the disconnect
+button in the monitor menu to close the connection and viewer without
+stopping the print. Checking another connection closes the old viewer.
+**Print History** lists the last 30 confirmed starts from this computer.
+It does not record completion.
 
 - If discovery fails, try the IP directly. If LAN Mode is off, enable it at
   the printer. Close other LAN clients or camera viewers if they compete for
-  the connection. Use **Refresh** after reconnecting.
+  the connection.
 - If the app asks you to check the spools again, verify the loaded material
   and slot on the printer. Slicer Klein checks the ACE inventory again at
   the start of a print. If the printer reported an external spool sensor,

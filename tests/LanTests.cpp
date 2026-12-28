@@ -117,7 +117,8 @@ TEST_CASE("LAN reports redact connection details and merge partial jobs", "[lan]
     CHECK(state.refusal == 10115);
     state.apply("info", {{"data", {{"project", nullptr}, {"last_project", {{"filename", "next.gcode"}, {"state", "finished"}}}}}});
     CHECK(state.report().task == "");
-    CHECK(state.report().previous_state == "finished");
+    CHECK(state.report().job.empty());
+    CHECK_FALSE(state.started("next.gcode"));
 }
 
 TEST_CASE("Kobra 4 starts require the reviewed printer and fresh spools", "[lan]")

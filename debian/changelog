@@ -1,3 +1,12 @@
+slicer-klein (0~git20261228.6-0local1) UNRELEASED; urgency=medium
+
+  * Select a LAN printer beside Slice Plate or Print in the header.
+  * Keep printer status, controls and camera access in the bottom-right
+    monitor in both Prepare and Preview.
+  * Use the printer catalog from the installed Anycubic Slicer Next.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Mon, 28 Dec 2026 19:17:21 +0100
+
 slicer-klein (0~git20261228.5-0local1) UNRELEASED; urgency=medium
 
   * Keep print progress and camera access visible while editing a project.

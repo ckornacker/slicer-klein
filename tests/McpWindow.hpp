@@ -172,6 +172,11 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         adw_dialog_close(visible());
         pump(550);
     };
+    auto close_printer_menu = [&] {
+        require(!visible() && gtk_widget_get_mapped(w.widget("printer-popover")), "Expected the printer menu");
+        adw_split_button_popdown(ADW_SPLIT_BUTTON(w.get("monitor-status")));
+        pump(370);
+    };
     auto redacted = [&](const Json& data) {
         for (auto hidden : {"192.168.", "fingerprint", "mock-device", "mock-task", "camera", "light", "address", "Plate123.gcode"})
             require(data.dump().find(hidden) == std::string::npos, "Leaked printer details");
@@ -211,7 +216,9 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         };
         act("printer-status");
         wait(w);
-        dismiss();
+        g_signal_emit_by_name(w.widget("printer-disconnect"), "clicked");
+        pump(400);
+        require(!lan.watching, "Explicit disconnect left the watch open");
         auto connect_printer = [&] {
             print = revision(call("project_inspect"));
             inspect();
@@ -226,10 +233,20 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         detach();
         act("printer-status");
         wait(w);
+        require(ADW_IS_ALERT_DIALOG(visible()) && !lan.watching, "Automatic reconnect accepted a replacement");
         dismiss();
+        gtk_menu_button_popup(GTK_MENU_BUTTON(w.get("printer-button")));
+        pump(350);
+        auto replacement = row(w.widget("printer-selector"), "Studio");
+        require(replacement && gtk_widget_is_sensitive(replacement), "Cannot explicitly select the replacement");
+        adw_action_row_activate(ADW_ACTION_ROW(replacement));
+        wait(w);
+        require(lan.watching, "Replacement selection failed");
         pair(false, true, true);
-        auto attempts = lan.print_attempts;
-        lan.load_color("#112233");
+        auto attempts              = lan.print_attempts;
+        auto spools                = lan.sample();
+        spools.slots.front().color = "#112233";
+        lan.publish(spools);
         require(!connect_printer().at("can_start_unattended"), "Mismatched ACE spool accepted");
         call("print_start_unattended", print, true);
         require(lan.watching && lan.print_attempts == attempts && !visible(), "Failed preflight disturbed the printer");
@@ -280,7 +297,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         wait(w);
         require(state() == "accepted" && !call("capabilities").at("unattended_print") && lan.print_attempts == attempts + 2,
                 "Unattended start was repeated or lost");
-        dismiss();
+        require(!visible() && gtk_widget_get_mapped(w.widget("monitor")), "Unattended start interrupted the workspace");
 
         toggle();
         sharing(false);
@@ -522,12 +539,20 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     pump(440);
     // Open video from GTK only. Agent reads must preserve both native views.
     require(lan.streams == 0 && lan.changes.empty(), "Agent touched printer peripherals");
-    auto camera = row(GTK_WIDGET(visible()), "Printer Camera");
-    adw_action_row_activate(ADW_ACTION_ROW(camera));
+    close_printer_menu();
+    require(gtk_widget_get_mapped(w.widget("monitor-camera")) && gtk_widget_activate(w.widget("monitor-camera")),
+            "The local print toolbar has no camera shortcut");
     pump(510);
     auto viewer = camera_window();
     require(viewer && lan.streaming, "Missing local viewer");
     checks = lan.checks;
+    selected("monitor");
+    pump(350);
+    require(gtk_widget_get_mapped(w.widget("printer-popover")), "Monitor did not open the printer menu");
+    selected("colors");
+    pump(480);
+    require(visible() && button_named(GTK_WIDGET(visible()), "Apply Colors") && !gtk_widget_get_visible(w.widget("printer-popover")),
+            "Spool mapping did not replace the printer menu");
     dismiss();
     selected("refresh", true);
     request("discover", true);
@@ -548,7 +573,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     lan.disconnect();
     selected("status", true);
     control("resume", true);
-    dismiss();
+    close_printer_menu();
     refresh();
     auto reconnected = status();
     require(reconnected.at("job_id") != live.at("job_id"), "Job handle survived reconnection");
@@ -564,6 +589,10 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
             "Unexpected or repeated control");
     control("stop", true);
     dismiss();
+    require(lan.watching && !call("capabilities").at("printing").at("can_query"), "Idle toolbar lost its watch");
+    act("printer-status");
+    g_signal_emit_by_name(w.widget("printer-disconnect"), "clicked");
+    pump(400);
     lan.change_device();
     selected("refresh", true);
     selected("status", true);

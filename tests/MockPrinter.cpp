@@ -1,4 +1,5 @@
 #include "MockPrinter.hpp"
+#include <algorithm>
 #include <fcntl.h>
 #include <glib-unix.h>
 #include <gio/gunixinputstream.h>
@@ -28,10 +29,15 @@ MockPrinter::~MockPrinter()
 void MockPrinter::check(std::optional<std::string> hosts, Lan::Completion<Lan::Reports> done)
 {
     g_assert(!pending && !watching);
-    g_assert(!hosts || hosts == report.device.address);
     ++checks;
     results = {report};
-    if (!hosts) {
+    results.insert(results.end(), nearby.begin(), nearby.end());
+    if (hosts) {
+        auto requested = Lan::addresses(*hosts);
+        auto skip = [&](const Lan::Report& r) { return std::find(requested.begin(), requested.end(), r.device.address) == requested.end(); };
+        results.erase(std::remove_if(results.begin(), results.end(), skip), results.end());
+        g_assert(results.size() == requested.size());
+    } else {
         Lan::Report cloud;
         cloud.device.address = "192.168.10.43";
         cloud.status         = Lan::Status::Cloud;
@@ -63,6 +69,9 @@ void MockPrinter::cancel()
 
 void MockPrinter::select(const Lan::Device& device)
 {
+    for (auto& other : nearby)
+        if (other.device.address == device.address)
+            std::swap(report, other);
     g_assert(device.address == report.device.address && device.fingerprint == report.device.fingerprint);
     selected = true;
 }

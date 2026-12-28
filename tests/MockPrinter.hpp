@@ -45,6 +45,7 @@ public:
         notify(report);
     }
     std::optional<Lan::Error> print_error;
+    Lan::Reports              nearby;
     bool                      defer_print     = false;
     bool                      expect_external = false;
     void                      finish_print()
