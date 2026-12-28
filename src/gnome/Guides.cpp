@@ -74,8 +74,67 @@ int Viewport::handle_at(double x, double y) const
     return -1;
 }
 
+void Viewport::draw_axis_labels(cairo_t* cr, int width, int height) const
+{
+    const Screen base = project_point(Vec::Zero());
+    if (base == behind_camera)
+        return;
+    const bool dark                = adw_style_manager_get_dark(adw_style_manager_get_default());
+    const Vec  light_ink[]         = {{.76f, .09f, .12f}, {.02f, .42f, .22f}, {.06f, .32f, .75f}};
+    const Vec  dark_ink[]          = {{1, .48f, .44f}, {.36f, .9f, .62f}, {.43f, .72f, 1}};
+    g_autoptr(PangoLayout) layout  = gtk_widget_create_pango_layout(GTK_WIDGET(area), "");
+    g_autoptr(PangoAttrList) attrs = pango_attr_list_new();
+    pango_attr_list_insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
+    pango_layout_set_attributes(layout, attrs);
+    std::vector<Eigen::AlignedBox2f> occupied;
+    cairo_save(cr);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+    cairo_set_line_width(cr, 3);
+    const Screen tips[] = {project_point(axis_length * Vec::UnitX()), project_point(axis_length * Vec::UnitY()),
+                           project_point(axis_length * Vec::UnitZ())};
+    // Reserve Z first. The two in-plane labels can move to either side of the rim.
+    for (int i : {2, 0, 1}) {
+        const Screen tip = tips[i];
+        if (tip == behind_camera || (tip - base).norm() < 6)
+            continue; // Looking straight down this axis.
+        pango_layout_set_text(layout, "XYZ" + i, 1);
+        PangoRectangle ink;
+        pango_layout_get_pixel_extents(layout, &ink, nullptr);
+        Screen half(ink.width * .5f, ink.height * .5f);
+        Screen direction = (tip - base).normalized();
+        Screen outside   = Screen::Zero();
+        if (i < 2) {
+            // Keep X and Y just outside the sheet as the camera orbits.
+            outside = Screen(-direction.y(), direction.x());
+            if (outside.dot(tips[1 - i] - base) > 0)
+                outside = -outside;
+        }
+        for (float offset : {12.f, 0.f, -12.f}) {
+            Screen              pos    = tip + direction * (half.maxCoeff() + 5) + outside * offset;
+            Screen              margin = half + Screen(3, 3);
+            Eigen::AlignedBox2f box(pos - margin, pos + margin);
+            if (box.min().minCoeff() < 0 || box.max().x() > width || box.max().y() > height ||
+                std::any_of(occupied.begin(), occupied.end(), [&](const auto& other) { return box.intersects(other); }))
+                continue;
+            occupied.push_back(box);
+            cairo_move_to(cr, std::round(pos.x() - half.x() - ink.x), std::round(pos.y() - half.y() - ink.y));
+            pango_cairo_layout_path(cr, layout);
+            double halo = dark ? .10 : 1.;
+            cairo_set_source_rgba(cr, halo, halo, halo, .95);
+            cairo_stroke_preserve(cr);
+            const auto& color = dark ? dark_ink[i] : light_ink[i];
+            cairo_set_source_rgb(cr, color.x(), color.y(), color.z());
+            cairo_fill(cr);
+            break;
+        }
+    }
+    cairo_restore(cr);
+}
+
 void Viewport::draw_guides(cairo_t* cr, int width, int height)
 {
+    if (!model_only && bed.x() > 0 && bed.y() > 0)
+        draw_axis_labels(cr, width, height);
     if (result || plate.parts.empty() || (!labels && !handles && !measurement))
         return;
     g_autoptr(PangoLayout) layout = gtk_widget_create_pango_layout(GTK_WIDGET(area), "");

@@ -57,9 +57,15 @@ void Window::inspect(const fs::path& path, unsigned plate)
                     });
                 });
             });
-            auto area = GTK_GL_AREA(gtk_gl_area_new());
-            adw_toolbar_view_set_content(toolbar, GTK_WIDGET(area));
+            auto area    = GTK_GL_AREA(gtk_gl_area_new());
+            auto overlay = GTK_OVERLAY(gtk_overlay_new());
+            auto guides  = gtk_drawing_area_new();
+            gtk_widget_set_can_target(guides, false);
+            gtk_overlay_set_child(overlay, GTK_WIDGET(area));
+            gtk_overlay_add_overlay(overlay, guides);
+            adw_toolbar_view_set_content(toolbar, GTK_WIDGET(overlay));
             auto scene = new Viewport(area);
+            scene->attach_guides(GTK_DRAWING_AREA(guides));
             g_object_set_data_full(G_OBJECT(area), "viewport", scene, [](gpointer data) { delete static_cast<Viewport*>(data); });
             auto        match   = profiles->machines().find(output->machine);
             bool        known   = match != profiles->machines().end();

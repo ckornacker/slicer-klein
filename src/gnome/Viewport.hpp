@@ -50,6 +50,7 @@ private:
     void                   bind_vertices(unsigned buffer);
     void                   upload_bed();
     void                   draw_bed();
+    void                   draw_axis_labels(cairo_t*, int width, int height) const;
 
     GtkGLArea*                                               area;
     GtkDrawingArea*                                          guides = nullptr;

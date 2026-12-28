@@ -193,11 +193,31 @@ void exercise_plate(Window& w)
         g_action_group_activate_action(G_ACTION_GROUP(w.window()), name, nullptr);
         pump(100);
     };
+    auto check_axes = [&](const char* name, const std::string& expected) {
+        g_autoptr(GdkTexture) image = snapshot_widget(w.widget("guides"), name);
+        int                 width = gdk_texture_get_width(image), height = gdk_texture_get_height(image);
+        std::vector<guchar> pixels(width * height * 4);
+        g_autoptr(GdkTextureDownloader) download = gdk_texture_downloader_new(image);
+        gdk_texture_downloader_set_format(download, GDK_MEMORY_R8G8B8A8);
+        gdk_texture_downloader_download_into(download, pixels.data(), width * 4);
+        // Only the three axis letters should draw on this otherwise transparent overlay.
+        std::string axes;
+        for (int channel = 0; channel < 3; ++channel) {
+            int count = 0;
+            for (size_t i = 0; i < pixels.size(); i += 4)
+                if (pixels[i + 3] > 200 && pixels[i + channel] > std::max(pixels[i + (channel + 1) % 3], pixels[i + (channel + 2) % 3]) + 25)
+                    ++count;
+            if (count > 5)
+                axes += "XYZ"[channel];
+        }
+        require(axes == expected, std::string(name) + " expected " + expected + " axis labels, got " + axes);
+    };
     auto check_sheet = [&](const char* name, float size, float y) {
         act("home");
         act("top");
         act("zoom-out");
         capture(w, name);
+        check_axes(name, "XY");
         g_autoptr(GdkTexture) image = snapshot_widget(w.widget("canvas"), name);
         int                 width = gdk_texture_get_width(image), height = gdk_texture_get_height(image);
         std::vector<guchar> pixels(width * height * 4);
@@ -219,6 +239,13 @@ void exercise_plate(Window& w)
     capture(w, "plate-close-up");
     act("home");
     capture(w, "plate");
+    check_axes("plate", "XYZ");
+    act("front");
+    capture(w, "plate-front");
+    check_axes("plate-front", "XZ");
+    act("left");
+    capture(w, "plate-left");
+    check_axes("plate-left", "YZ");
     check_sheet("plate-kobra4", 260, -7);
     auto printer = ADW_COMBO_ROW(row(w.widget("setup"), "Printer model"));
     auto models  = GTK_STRING_LIST(adw_combo_row_get_model(printer));
@@ -236,10 +263,12 @@ void exercise_plate(Window& w)
     require(w.preview() && !w.preview()->paths.empty(), "Could not preview key tag");
     act("home");
     capture(w, "plate-preview");
+    check_axes("plate-preview", "XYZ");
     check_sheet("plate-preview-top", 260, -7);
     act("home");
     adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_DARK);
     capture(w, "plate-dark", 800);
+    check_axes("plate-dark", "XYZ");
 }
 
 void exercise_design(Window& w)
