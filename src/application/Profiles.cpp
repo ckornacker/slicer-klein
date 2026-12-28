@@ -147,26 +147,31 @@ Profiles::Profiles(const fs::path& directory) : resource_root(directory.parent_p
     data->filament = load(directory / "filament");
     data->process  = load(directory / "process");
     for (auto& [name, m] : data->machine) {
-        auto area = m.value("printable_area", Json::array());
-        if (area.size() != 4 || area.front() != "0x0")
-            continue;
-        std::string corner = area.at(2);
-        Machine     item;
-        item.name      = name;
-        item.model     = scalar(m, "printer_model");
-        item.assets    = beds[item.model];
-        item.nozzle    = scalar(m, "nozzle_diameter");
-        item.bed       = Vec(std::stof(corner), std::stof(corner.substr(corner.find('x') + 1)), std::stof(scalar(m, "printable_height")));
-        item.minimum   = std::stod(scalar(m, "min_layer_height"));
-        item.maximum   = std::stod(scalar(m, "max_layer_height"));
-        item.filaments = compatible(data->filament, name);
-        item.processes = compatible(data->process, name);
-        if (item.filaments.empty() || item.processes.empty())
-            continue;
-        item.filament     = preferred(item.filaments, scalar(m, "default_filament_profile"), name, "Anycubic PLA @" + name);
-        item.process      = preferred(item.processes, scalar(m, "default_print_profile"), name, "0.20mm Standard @" + name);
-        item.tool_changes = has_tool_change(m);
-        printers[name]    = std::move(item);
+        try {
+            auto area = m.value("printable_area", Json::array());
+            if (area.size() != 4 || area.front() != "0x0")
+                continue;
+            std::string corner = area.at(2);
+            Machine     item;
+            item.name    = name;
+            item.model   = scalar(m, "printer_model");
+            item.assets  = beds[item.model];
+            item.nozzle  = scalar(m, "nozzle_diameter");
+            item.bed     = Vec(std::stof(corner), std::stof(corner.substr(corner.find('x') + 1)), std::stof(scalar(m, "printable_height")));
+            item.minimum = std::stod(scalar(m, "min_layer_height"));
+            item.maximum = std::stod(scalar(m, "max_layer_height"));
+            item.filaments = compatible(data->filament, name);
+            item.processes = compatible(data->process, name);
+            if (item.filaments.empty() || item.processes.empty())
+                continue;
+            item.filament     = preferred(item.filaments, scalar(m, "default_filament_profile"), name, "Anycubic PLA @" + name);
+            item.process      = preferred(item.processes, scalar(m, "default_print_profile"), name, "0.20mm Standard @" + name);
+            item.tool_changes = has_tool_change(m);
+            printers[name]    = std::move(item);
+        } catch (const std::exception& e) {
+            // One damaged installed profile must not hide every other printer.
+            g_warning("Ignoring printer profile %s: %s", name.c_str(), e.what());
+        }
     }
     if (printers.empty())
         throw std::runtime_error("No compatible printer, nozzle and material profiles were found.");

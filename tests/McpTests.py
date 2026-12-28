@@ -20,8 +20,9 @@ META = {PREFIX + "protocolVersion": VERSION, PREFIX + "clientCapabilities": {}}
 
 class Client:
     def __init__(self, binary, root):
-        self.process = subprocess.Popen([binary, "--root", str(root)], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, env=dict(os.environ, XDG_RUNTIME_DIR=str(root)))
+        self.process = subprocess.Popen([binary, "--root", str(root)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        # Debug logging must stay off the protocol stream.
+                                        env=dict(os.environ, XDG_RUNTIME_DIR=str(root), G_MESSAGES_DEBUG="all"))
         self.serial = 0
         self.outputs = {}
 

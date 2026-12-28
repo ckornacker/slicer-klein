@@ -314,8 +314,13 @@ TEST_CASE("A catalog without the reference printer chooses only compatible insta
         "name":"Test PLA", "compatible_printers":["Small","Standard"], "instantiation":"true", "filament_type":["PLA"],
         "nozzle_temperature":["215"], "nozzle_temperature_range_low":["190"], "nozzle_temperature_range_high":["225"]
     })";
+    // One damaged entry must not hide the remaining printers.
+    std::ofstream(temp.path / "machine" / "damaged.json") << R"({
+        "name":"Damaged", "instantiation":"true", "printable_area":["0x0","250x0","250x230","0x230"]
+    })";
     Profiles profiles(temp.path);
-    auto     p = profiles.defaults();
+    CHECK(profiles.machines().size() == 2);
+    auto p = profiles.defaults();
     CHECK(p.machine == "Standard");
     CHECK(p.process == "Normal");
     CHECK(p.filament == "Test PLA");

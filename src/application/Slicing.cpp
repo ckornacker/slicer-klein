@@ -2,6 +2,7 @@
 #include "AtomicFile.hpp"
 #include "Geometry.hpp"
 #include <gio/gio.h>
+#include <glib/gi18n.h>
 #include <archive.h>
 #include <archive_entry.h>
 #include <array>
@@ -98,6 +99,8 @@ void run(const std::vector<std::string>&              args,
     g_autoptr(GSubprocess) child = g_subprocess_launcher_spawnv(launcher, argv.data(), &error);
     if (!child)
         throw std::runtime_error(error->message);
+    const auto started = g_get_monotonic_time();
+    g_debug("Engine %s started in %s", g_subprocess_get_identifier(child), dir.c_str());
     // Synchronous work stays on the job thread, including child termination and reaping.
     g_autoptr(GMainContext) context = g_main_context_new();
     g_main_context_push_thread_default(context);
@@ -134,6 +137,9 @@ void run(const std::vector<std::string>&              args,
             g_usleep(30000);
     }
     g_main_context_pop_thread_default(context);
+    const bool crashed = g_subprocess_get_if_signaled(child);
+    g_debug("Engine finished after %.1f s with %s %d%s", (g_get_monotonic_time() - started) / 1e6, crashed ? "signal" : "exit status",
+            crashed ? g_subprocess_get_term_sig(child) : g_subprocess_get_exit_status(child), cancel.load() ? " (cancelled)" : "");
     check(cancel);
     auto report = nlohmann::json::parse(std::ifstream(dir / "result.json"), nullptr, false);
     if (!g_subprocess_get_successful(child) || !report.is_object() || report.value("return_code", -1) != 0) {
@@ -144,6 +150,10 @@ void run(const std::vector<std::string>&              args,
         while (std::getline(log, line))
             if (!line.empty())
                 last = line;
+        // Distinguish an engine crash from a rejected job. A crash often leaves no message.
+        if (crashed)
+            throw std::runtime_error(_("The slicing engine stopped unexpectedly. Try again or check its installation.") +
+                                     std::string(" (") + g_strsignal(g_subprocess_get_term_sig(child)) + ")");
         throw std::runtime_error("Slicing failed. " + last.substr(0, 320));
     }
 }

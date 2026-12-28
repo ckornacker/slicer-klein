@@ -26,7 +26,7 @@ target_link_libraries(gnome_ui PUBLIC klein_automation)
 # The bundled SDK and application can use different versions of nlohmann JSON.
 # Only serialized messages cross the boundary in Connection.hpp.
 add_executable(slicer-klein-mcp Server.cpp)
-target_link_libraries(slicer-klein-mcp PRIVATE cxxmcp::protocol klein_automation)
+target_link_libraries(slicer-klein-mcp PRIVATE cxxmcp::protocol klein_automation PkgConfig::MCP_DEPS)
 target_compile_options(slicer-klein-mcp PRIVATE -Wall -Wextra)
 add_dependencies(slicer-klein-mcp slicer-klein-step)
 # A targeted desktop build must also produce its installed companion.
