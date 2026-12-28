@@ -48,3 +48,5 @@ target_include_directories(slicer_application SYSTEM PUBLIC ${PROJECT_SOURCE_DIR
     PRIVATE ${PROJECT_SOURCE_DIR}/deps_src)
 target_link_libraries(slicer_application PRIVATE LibXml2::LibXml2 PkgConfig::ARCHIVE PkgConfig::GIO PkgConfig::CAIRO manifold)
 target_compile_options(slicer_application PRIVATE -Wall -Wextra)
+
+add_subdirectory(lan)

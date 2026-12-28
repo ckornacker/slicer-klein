@@ -1,0 +1,97 @@
+#pragma once
+
+#include <gio/gio.h>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+namespace SlicerKlein::App::Lan {
+enum class Error { Unavailable, Cloud, Busy, Changed, Filament, Refused, Slice, Uncertain, Cancelled, TooManyHosts };
+struct Problem
+{
+    Error reason = Error::Unavailable;
+    int   code   = 0;
+};
+
+// Strict, deduplicated private IPv4 input for both preferences and connections.
+std::vector<std::string> addresses(std::string input);
+
+struct Device
+{
+    std::string address, fingerprint;
+};
+enum class Status { Unavailable, Cloud, Unknown, Idle, Busy, Printing, Paused };
+struct Spool
+{
+    int         box = -1, index = -1;
+    std::string material, color;
+    bool        operator==(const Spool& other) const
+    {
+        return box == other.box && index == other.index && material == other.material && color == other.color;
+    }
+};
+struct Report
+{
+    Device                device;
+    Status                status = Status::Unavailable;
+    std::string           model, name, firmware, job, task, previous, previous_state;
+    bool                  kobra = false, camera = false;
+    int                   error = 0;
+    std::optional<double> bed, nozzle, progress, minutes, layer, total;
+    std::vector<Spool>    slots;
+};
+
+struct Paint
+{
+    unsigned    index = 0;
+    std::string material, color;
+    bool        operator==(const Paint& other) const { return index == other.index && material == other.material && color == other.color; }
+};
+// Read the actual engine header for review. The transport validates it again before sending.
+std::vector<Paint> slice_paints(std::string_view bytes);
+
+struct PrintRequest
+{
+    Device                             device;
+    std::string                        machine;
+    std::shared_ptr<const std::string> gcode;
+    std::vector<Paint>                 paints;
+    std::vector<std::optional<Spool>>  targets; // nullopt denotes the external spool
+};
+enum class Action { Pause, Resume, Stop };
+struct Control
+{
+    Device      device;
+    std::string task;
+    Action      action;
+};
+using Command                      = std::variant<PrintRequest, Control>;
+using Progress                     = std::function<void(int)>;
+using Reports                      = std::vector<Report>;
+template<class T> using Completion = std::function<void(std::variant<T, Problem>)>;
+using Update                       = std::function<void(const Report&)>;
+using Frame                        = std::function<void(GBytes*)>; // borrowed RGB, or null on decoder failure
+constexpr int frame_width = 640, frame_height = 360, frame_stride = frame_width * 3;
+
+// All calls and callbacks run on the creating main context. Only one foreground
+// operation at a time. Closing a view detaches its callbacks synchronously.
+class PrinterService
+{
+public:
+    virtual ~PrinterService() = default;
+    // Only nullopt requests discovery. An empty address string is invalid.
+    virtual void check(std::optional<std::string> hosts, Completion<Reports> done)       = 0;
+    virtual void execute(Command command, Progress progress, Completion<Report> done)    = 0;
+    virtual void cancel()                                                                = 0;
+    virtual void select(const Device& device)                                            = 0;
+    virtual void watch(Device device, Update update, std::function<void()> disconnected) = 0;
+    virtual void camera(Frame show)                                                      = 0; // empty stops video
+    virtual void unwatch()                                                               = 0;
+    virtual void release()                                                               = 0;
+};
+std::unique_ptr<PrinterService> printer_service();
+} // namespace SlicerKlein::App::Lan

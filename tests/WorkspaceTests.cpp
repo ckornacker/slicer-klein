@@ -1,6 +1,7 @@
 #define CATCH_CONFIG_RUNNER
 #include <catch2/catch.hpp>
 #include "application/Anycubic.hpp"
+#include "application/lan/Protocol.hpp"
 #include "application/Slicing.hpp"
 #include <fstream>
 
@@ -119,6 +120,11 @@ TEST_CASE("Kobra 4 profiles and real engine output agree", "[installed]")
         REQUIRE_THROWS(slice(profiles, p, engine, true));
         auto result = slice(profiles, p, engine, false);
         REQUIRE(result.paths.front().temperature == Approx(215));
+        Lan::PrintRequest request;
+        request.machine = p.machine;
+        request.gcode   = std::make_shared<const std::string>(result.gcode);
+        request.paints  = Lan::slice_paints(result.gcode);
+        CHECK_NOTHROW(Lan::validate_slice(request));
         Temp temp;
         auto job = temp.path / "sliced.3mf";
         export_package(job, result);
