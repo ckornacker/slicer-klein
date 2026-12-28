@@ -52,12 +52,17 @@ jobs:
           cd source
           apt-get build-dep -y --no-install-recommends .
           dpkg-buildpackage --no-sign -b -j2
-      - name: Check and install the binary package
+      - name: Check the desktop package without STEP
         run: |
           lintian --allow-root --fail-on error ./*.changes
-          apt-get install -y --no-install-recommends ./slicer-klein_*.deb
+          apt-get install -y ./slicer-klein_*.deb
+          test ! -e /usr/bin/slicer-klein-step
           source/debian/tests/installed
           python3 -IB source/tests/McpTests.py /usr/bin/slicer-klein-mcp --ipc
+      - name: Install and test the optional STEP converter
+        run: |
+          apt-get install -y --no-install-recommends ./slicer-klein-step_*.deb
+          source/debian/tests/installed --step
       - uses: actions/upload-artifact@v7
         with:
           name: slicer-klein-${{ matrix.suite }}

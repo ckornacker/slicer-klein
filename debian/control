@@ -42,13 +42,26 @@ Depends:
  ${misc:Depends},
  ${shlibs:Depends},
 Recommends: anycubicslicernext
-Suggests: gstreamer1.0-plugins-bad, gstreamer1.0-plugins-good
+Suggests: gstreamer1.0-plugins-bad, gstreamer1.0-plugins-good, slicer-klein-step
 Description: GNOME application for preparing Anycubic 3D prints
  Import and edit models, arrange plates, inspect toolpaths and export
- G-code or sliced 3MF files. A separate Gmsh helper imports STEP files.
+ G-code or sliced 3MF files. Install slicer-klein-step for STEP import.
  The included Model Context Protocol (MCP) server lets local clients
  work on private projects or explicitly shared desktop windows.
  .
  Slicer Klein needs the engine and printer profiles from a separate
  installation of Anycubic Slicer Next for Linux. Custom installations
  can be selected with ANYCUBIC_ENGINE and ANYCUBIC_PROFILES.
+
+Package: slicer-klein-step
+Architecture: linux-any
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Breaks: slicer-klein (<< 0~git20261228.3-0local1~)
+Replaces: slicer-klein (<< 0~git20261228.3-0local1~)
+Description: STEP import helper for Slicer Klein
+ Convert STEP and STP models to binary STL meshes using Gmsh.
+ Slicer Klein and its MCP server automatically use this helper when
+ importing STEP models, including those inside ZIP archives.
+ The converter can also be run directly from the command line.

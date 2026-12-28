@@ -2,6 +2,7 @@
 #include <archive.h>
 #include <archive_entry.h>
 #include <gio/gio.h>
+#include <glib/gi18n.h>
 #include <libxml/parser.h>
 #include <fstream>
 #include <algorithm>
@@ -110,13 +111,13 @@ std::vector<Part> import_models(const fs::path& path)
     if (ext == ".step" || ext == ".stp") {
         auto output = temp.path / "mesh.stl";
         auto helper = fs::read_symlink("/proc/self/exe").parent_path() / "slicer-klein-step";
-        if (!fs::exists(helper))
-            throw std::runtime_error("Install slicer-klein-step beside the slicer executable.");
+        if (!g_file_test(helper.c_str(), G_FILE_TEST_IS_EXECUTABLE))
+            throw std::runtime_error(_("Install the slicer-klein-step package to import STEP and STP files."));
         g_autoptr(GError) err = nullptr;
         g_autoptr(GSubprocess)
             proc = g_subprocess_new(G_SUBPROCESS_FLAGS_NONE, &err, helper.c_str(), fs::absolute(path).c_str(), output.c_str(), nullptr);
         if (!proc || !g_subprocess_wait_check(proc, nullptr, &err))
-            throw std::runtime_error("Could not convert this STEP file. Check the CAD model and slicer-klein-step installation.");
+            throw std::runtime_error(_("Could not convert this STEP file. Check the CAD model and slicer-klein-step installation."));
         auto p   = load_mesh(output);
         p.source = path;
         p.name   = path.filename().string();

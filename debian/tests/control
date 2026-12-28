@@ -1,5 +1,8 @@
 Tests: installed
-Depends: @, appstream, binutils, desktop-file-utils, python3
+Depends: slicer-klein, appstream, binutils, desktop-file-utils, python3
 
 Test-Command: python3 -IB tests/McpTests.py /usr/bin/slicer-klein-mcp --ipc
-Depends: @, python3
+Depends: slicer-klein, python3
+
+Test-Command: debian/tests/installed --step
+Depends: slicer-klein-step, binutils, python3

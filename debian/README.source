@@ -6,6 +6,12 @@ and run debian/build-packages as an unprivileged user. The helper also
 needs git, curl, ca-certificates, dpkg-dev and xz-utils. Ubuntu needs the
 Universe component for Gmsh and Mosquitto.
 
+One source build produces two binary packages. The desktop and MCP server
+are in slicer-klein. It only Suggests slicer-klein-step, so a normal APT
+installation leaves out the converter and its Gmsh dependencies. Install
+the helper separately for STEP/STP import, including after upgrading from
+an older combined package. Gmsh remains a build dependency for the helper.
+
 The helper takes the version from debian/changelog. It archives the working
 copies of tracked upstream files and copies debian/ into a temporary build
 tree. Add new upstream files to Git before packaging. Use a clean checkout
@@ -75,17 +81,19 @@ Tests
 -----
 
 The build runs gnome-workspace, gnome-lan and mcp-stdio and tests the staged
-files. The installed-package test checks the copyright and all three
-executables. It exercises the MCP protocol, converts a tetrahedron from STEP
-to binary STL and checks 3MF and STL associations, AppStream metadata,
-the icon and the translation catalog.
-Run it from the source tree on a test system with the package and test
-dependencies installed. The autopkgtest suite also checks the local Unix
+files of each package separately. The desktop test checks the MCP protocol,
+3MF and STL associations, AppStream metadata, the icon, the translation
+catalog and the absence of Gmsh linkage. The STEP test converts a
+tetrahedron to binary STL. Both tests check the installed copyright.
+Run each test from the source tree with its package and test dependencies
+installed. The autopkgtest suite also checks the local Unix
 socket connection to two simulated desktop windows.
 
     debian/tests/installed
+    debian/tests/installed --step
     version=$(dpkg-parsechangelog -SVersion)
     autopkgtest "build-deb/slicer-klein_${version}_$(dpkg --print-architecture).deb" \
+        "build-deb/slicer-klein-step_${version}_$(dpkg --print-architecture).deb" \
         "build-deb/slicer-klein_${version}.dsc" -- schroot resolute
 
 DEB_BUILD_OPTIONS=nocheck skips the build-time tests. See agents/gnome.md

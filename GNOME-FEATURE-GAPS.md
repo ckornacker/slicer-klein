@@ -25,7 +25,7 @@ distinguishes UI tests, real engine output and offline mocks.
 
 | # | Workflow | GTK status | Current behavior and limits |
 | ---: | --- | --- | --- |
-| 1 | Import models | Available | Open STL, OBJ, AMF, SVG and STEP/STP, including models inside ZIP files. STEP is tessellated by Gmsh. SVG imports as an extrusion. |
+| 1 | Import models | Available | Open STL, OBJ, AMF, SVG and STEP/STP, including models inside ZIP files. STEP requires the optional `slicer-klein-step` converter, which uses Gmsh. SVG imports as an extrusion. |
 | 2 | Open an upstream 3MF project | Partial | Recover plate mapping, component transforms, parts, roles, materials, whole-triangle paint and recognized ranges. Unsupported nested modifiers and ambiguous plate mappings can prevent import. |
 | 3 | Restore project settings | Partial | Resolve exact installed IDs and validated overrides. Foreign scripts, unrecognized parameters and split-triangle annotations are omitted. Review the copy before slicing. |
 | 4 | Share an editable project | Partial | Save all native plates and settings. Export → Anycubic Project writes model metadata, assemblies, paint, bed type, locks and order. The CLI needs blank plate names. Some local overrides and layer actions require a native save. |

@@ -51,7 +51,7 @@ Json operations()
     add("shape", "Create a solid at bed center. Width is diameter for round shapes. Key tag defaults to 60 × 18 × 3 with a 5 mm hole.",
         plus(geometry, create), {"kind"});
     add("text", "Freestanding lettering. Height is glyph height, depth is extrusion.", plus(lettering, create), {"text"});
-    add("import", "Import STL, OBJ, AMF, SVG, STEP/STP or ZIP and arrange. Alias names first part.",
+    add("import", "Import STL, OBJ, AMF, SVG or ZIP and arrange. STEP/STP requires slicer-klein-step. Alias names first part.",
         {{"path", text()}, {"as", text()}, {"depth_mm", dim}}, {"path"});
     part("replace", "Reload geometry from a named file and preserve transform.", {{"path", text()}}, {"path"});
     for (auto key : {"emboss", "engrave"})

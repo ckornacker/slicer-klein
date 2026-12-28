@@ -1,3 +1,12 @@
+slicer-klein (0~git20261228.3-0local1) UNRELEASED; urgency=medium
+
+  * Split the STEP converter and its Gmsh dependencies into the optional
+    slicer-klein-step package. Handle upgrades from the combined package.
+  * Explain how to enable STEP import when the helper is missing.
+  * Test the desktop and STEP packages separately.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Mon, 28 Dec 2026 14:55:00 +0100
+
 slicer-klein (0~git20261228.2-0local1) UNRELEASED; urgency=medium
 
   * Build with distribution Eigen, NanoSVG, nlohmann JSON and tl::expected.

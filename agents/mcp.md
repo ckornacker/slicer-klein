@@ -24,7 +24,8 @@ runs only when launched. Sharing requires an explicit grant in GTK. If a
 build directory previously cached `KLEIN_MCP=OFF`, pass `-DKLEIN_MCP=ON`
 when reconfiguring to enable both. For an offline build add
 `-DFETCHCONTENT_SOURCE_DIR_CXXMCP=/absolute/path/to/cxxmcp-1.3.0`
-alongside the Manifold override. Keep the STEP helper beside the server.
+alongside the Manifold override. For STEP/STP import, install the optional
+`slicer-klein-step` helper beside the server.
 
 For [Codex](https://developers.openai.com/codex/mcp/), use the executable's
 absolute path in the MCP server entry in `~/.codex/config.toml`. Replace

@@ -1072,6 +1072,17 @@ void exercise_open(GtkApplication* app)
             "STL did not join the current plate with its print setup");
     act("undo");
     require(before.same_slice(current->project(), 0), "Cannot undo adding an STL");
+    // A STEP import failure must leave the entire selection uncommitted.
+    auto step = folder / "part.STP";
+    std::ofstream(step) << "ISO-10303-21;";
+    current->open({mesh, step});
+    wait(*current);
+    require(before.same_slice(current->project(), 0), "Failed STEP import left a partial import");
+    const auto helper   = App::fs::read_symlink("/proc/self/exe").parent_path() / "slicer-klein-step";
+    const auto expected = App::fs::exists(helper) ? "Could not convert this STEP file" : "Install the slicer-klein-step package";
+    require(g_strstr_len(adw_alert_dialog_get_body(dialog()), -1, expected), "Incorrect STEP import guidance");
+    capture(*current, "optional-step");
+    respond("close");
     // A bad file in a multi-selection must not leave the first project's models behind.
     g_autoptr(GFile) good    = g_file_new_for_path(second.c_str());
     g_autoptr(GFile) missing = g_file_new_for_path((folder / "missing.3mf").c_str());

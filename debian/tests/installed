@@ -1,5 +1,6 @@
 #!/usr/bin/python3
-"""Exercise either the staged package or the installed Debian package."""
+"""Exercise either binary package in its staging directory or on the system."""
+from argparse import ArgumentParser
 from configparser import ConfigParser
 from pathlib import Path
 from subprocess import check_call, check_output
@@ -7,7 +8,12 @@ from tempfile import TemporaryDirectory
 import struct
 import sys
 
-prefix = Path(sys.argv[1] if len(sys.argv) > 1 else "/") / "usr"
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("--step", action="store_true", help="check the optional STEP converter")
+parser.add_argument("root", nargs="?", type=Path, default=Path("/"))
+args = parser.parse_args()
+prefix = args.root / "usr"
+package = "slicer-klein-step" if args.step else "slicer-klein"
 source = Path(__file__).resolve().parents[2]
 app = prefix / "bin/slicer-klein"
 helper = prefix / "bin/slicer-klein-step"
@@ -15,14 +21,26 @@ server = prefix / "bin/slicer-klein-mcp"
 share = prefix / "share"
 app_id = "io.github.ckornacker.SlicerKlein"
 
-copyright_text = (share / "doc/slicer-klein/copyright").read_text()
+copyright_text = (share / "doc" / package / "copyright").read_text()
 if "License: GPL-3+\n" not in copyright_text or "/usr/share/common-licenses/GPL-3" not in copyright_text:
     sys.exit("Missing license in the installed copyright")
 
-for binary in (app, helper, server):
+for binary in ((helper,) if args.step else (app, server)):
     dynamic = check_output(["readelf", "-d", binary])
     if b"RPATH" in dynamic or b"RUNPATH" in dynamic:
         sys.exit(f"Unexpected library search path in {binary}")
+    if not args.step and b"libgmsh.so" in dynamic:
+        sys.exit(f"Unexpected Gmsh dependency in {binary}")
+
+if args.step:
+    with TemporaryDirectory() as work:
+        stl = Path(work) / "tetrahedron.stl"
+        check_call([helper, Path(__file__).with_name("tetrahedron.step"), stl])
+        mesh = stl.read_bytes()
+        triangles, = struct.unpack_from("<I", mesh, 80)
+        if triangles < 4 or len(mesh) != 84 + 50 * triangles:
+            sys.exit("STEP helper produced an empty or malformed binary STL")
+    sys.exit(0)
 
 check_call([app, "--help"])
 # Reuse the upstream client with a disposable exchange directory and runtime.
@@ -45,11 +63,3 @@ check_call(["appstreamcli", "validate", "--no-net", share / f"metainfo/{app_id}.
 for asset in (f"icons/hicolor/scalable/apps/{app_id}.svg", "locale/de/LC_MESSAGES/slicer-klein.mo"):
     if not (share / asset).stat().st_size:
         sys.exit(f"Empty asset: {asset}")
-
-with TemporaryDirectory() as work:
-    stl = Path(work) / "tetrahedron.stl"
-    check_call([helper, Path(__file__).with_name("tetrahedron.step"), stl])
-    mesh = stl.read_bytes()
-    triangles, = struct.unpack_from("<I", mesh, 80)
-    if triangles < 4 or len(mesh) != 84 + 50 * triangles:
-        sys.exit("STEP helper produced an empty or malformed binary STL")

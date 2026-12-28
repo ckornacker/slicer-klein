@@ -1,7 +1,6 @@
 #!/usr/bin/make -f
 
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
-docdir = debian/slicer-klein/usr/share/doc/slicer-klein
 
 %:
 	dh $@ --buildsystem=cmake --builddirectory=build-debian
@@ -30,8 +29,8 @@ override_dh_auto_test:
 		-R '^(gnome-(workspace|lan)|mcp-stdio)$$'
 endif
 
-execute_after_dh_installdocs:
-	rm -r $(docdir)/LICENSE.txt $(docdir)/LICENSES
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+execute_after_dh_installdocs:
 	debian/tests/installed debian/slicer-klein
+	debian/tests/installed --step debian/slicer-klein-step
 endif

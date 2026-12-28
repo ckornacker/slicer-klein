@@ -2176,3 +2176,9 @@ msgstr "Nicht alle Druckplatten wurden vollständig geslict."
 
 msgid "Slice inputs changed. Slice again."
 msgstr "Die Eingaben haben sich geändert. Slicen Sie erneut."
+
+msgid "Install the slicer-klein-step package to import STEP and STP files."
+msgstr "Installieren Sie das Paket slicer-klein-step, um STEP- und STP-Dateien zu importieren."
+
+msgid "Could not convert this STEP file. Check the CAD model and slicer-klein-step installation."
+msgstr "Die STEP-Datei konnte nicht konvertiert werden. Prüfen Sie das CAD-Modell und die Installation von slicer-klein-step."

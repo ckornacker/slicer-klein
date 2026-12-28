@@ -61,7 +61,7 @@ cmake --install build-gnome --prefix "$HOME/.local"
 update-desktop-database "$HOME/.local/share/applications"
 ```
 
-Keep `slicer-klein-step` beside `slicer-klein`. The desktop
+For STEP import, keep `slicer-klein-step` beside `slicer-klein`. The desktop
 launcher uses the ID `io.github.ckornacker.SlicerKlein` and expects the
 installation’s bin directory on `PATH`. For a different trusted engine
 installation, override both defaults with paths from that installation.
@@ -85,9 +85,21 @@ debian/build-packages
 sudo apt install "./build-deb/slicer-klein_$(dpkg-parsechangelog -SVersion)_$(dpkg --print-architecture).deb"
 ```
 
-The unsigned package includes the application, STEP helper, MCP server,
+The unsigned package includes the application, MCP server,
 desktop integration, German translations and manual pages. Install
 **Anycubic Slicer Next** separately for its engine and printer profiles.
+
+For STEP and STP import, install the optional converter. This also handles
+STEP models inside ZIP archives. The command keeps the Gmsh runtime libraries
+and skips their recommended development packages and documentation.
+
+```sh
+sudo apt install --no-install-recommends "./build-deb/slicer-klein-step_$(dpkg-parsechangelog -SVersion)_$(dpkg --print-architecture).deb"
+```
+
+Both packages are built together, so building still requires Gmsh headers.
+If you upgrade from a combined package, install `slicer-klein-step` to keep
+STEP import.
 
 Rebuild for each target release. The same source package works with
 standard Debian build tools on systems providing the versions in
@@ -143,6 +155,7 @@ the whole import. To edit a saved Slicer Klein project in place, use
    Press **F9** to reveal the sidebar in a small window.
 2. Choose **Open File…** on an empty plate or the folder button in **Prepare**
    to add STL, OBJ, AMF, SVG or STEP/STP models, including those in a ZIP file.
+   STEP/STP requires the optional `slicer-klein-step` helper.
    You can also drop files on the window or choose **Try a Key Tag**.
    Open one 3MF project at a time. Use **Open Recent** for previous files
    and crash recovery.
