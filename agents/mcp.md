@@ -82,7 +82,7 @@ Use matching builds of the server and desktop for the local bridge.
 
 ## Work in a desktop window
 
-1. Launch the MCP-enabled `slicer-klein`. Select the two-person button in
+1. Launch the MCP-enabled `slicer-klein`. Select the chain-link icon in
    the header (bottom toolbar in narrow windows) or **Agent Sharing** in
    the main menu. Note the window ID and close the information dialog.
 2. Ask the agent to call `instances_list` and pass that ID as `instance_id`

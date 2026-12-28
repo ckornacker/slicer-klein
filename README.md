@@ -111,7 +111,7 @@ See [debian/README.source](debian/README.source) for offline builds,
 
 The standard build installs `slicer-klein-mcp` beside `slicer-klein` and
 adds an **Agent Sharing** toggle to the header and the main menu. In narrow
-windows the two-person button moves to the bottom toolbar. Sharing starts
+windows the chain-link icon moves to the bottom toolbar. Sharing starts
 off. Select the button to share this window, then approve each connection.
 Select it again to disconnect. A client launches the server over stdio.
 To omit both the server and sharing UI,

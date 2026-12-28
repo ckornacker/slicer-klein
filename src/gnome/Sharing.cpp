@@ -449,7 +449,7 @@ void Window::bind_sharing(AdwBreakpoint* small)
     });
     auto make_button = [] {
         auto button = gtk_toggle_button_new();
-        gtk_button_set_icon_name(GTK_BUTTON(button), "system-users-symbolic");
+        gtk_button_set_icon_name(GTK_BUTTON(button), "insert-link-symbolic");
         gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Agent Sharing"), -1);
         gtk_widget_set_tooltip_text(button, _("Share with an Agent"));
         changed(button, "active", [button] {

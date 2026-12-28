@@ -55,9 +55,9 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     };
     auto call     = [&](std::string name, Json args = Json::object(), bool fail = false) { return collect(invoke(name, args), fail); };
     auto revision = [](const Json& p) { return Json{{"document_id", p.at("document_id")}, {"expected_generation", p.at("generation")}}; };
-    auto button   = icon_button(w.widget("header"), "system-users-symbolic");
+    auto button   = icon_button(w.widget("header"), "insert-link-symbolic");
     if (button && !gtk_widget_get_mapped(button))
-        button = icon_button(w.widget("bottom"), "system-users-symbolic");
+        button = icon_button(w.widget("bottom"), "insert-link-symbolic");
     require(GTK_IS_TOGGLE_BUTTON(button) && !g_strcmp0(gtk_actionable_get_action_name(GTK_ACTIONABLE(button)), "win.share-agent"),
             "Missing agent sharing toggle");
     auto sharing = [&](bool on) {
