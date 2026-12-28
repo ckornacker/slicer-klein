@@ -13,7 +13,7 @@ The current tally is **28 available, 21 partial, 4 experimental and 4 missing**.
 - **Partial** identifies the subset available and the specific limitation.
 - **Experimental** means the workflow uses a community protocol and has
   simulation, loopback or offline test coverage. Physical Kobra 4, ACE and
-  camera operation still need supervised validation.
+  camera and light operation still need supervised validation.
 - **Missing** means there is no corresponding GTK workflow.
 
 A control may be hidden if the installed preset has no supported value.
@@ -140,10 +140,10 @@ availability in the original application varies by firmware and account.
 | # | Workflow | GTK status | Current behavior and limits |
 | ---: | --- | --- | --- |
 | 47 | Sign in and pair | Missing | No account registration, login, network plugin setup or printer pairing. [Quick start][quick-start] and [Kobra 4 manual][manual]. |
-| 48 | Connect over LAN | Experimental | Find Printers uses local SSDP discovery. Check queries up to 16 private IPv4 addresses. LAN mode disconnects cloud services. [Kobra 4 LAN guide][lan]. |
-| 49 | Send and monitor a job | Experimental | Preview → Print sends the current Kobra 4 G-code after review. Confirmation requires a complete transfer and matching active job. Live progress, temperatures, layer, remaining time and optional FFmpeg camera. [Software 2.0][software]. |
+| 48 | Connect over LAN | Experimental | Find Printers uses local SSDP discovery. Check queries up to 16 private IPv4 addresses. Printer Status (Ctrl+Shift+P) reconnects to the last selection. LAN mode disconnects cloud services. [Kobra 4 LAN guide][lan]. |
+| 49 | Send and monitor a job | Experimental | Preview → Print sends the current Kobra 4 G-code after review. Confirmation requires a complete transfer and matching active job. Live progress, temperatures, layer, remaining time and a separate camera window with fullscreen and playback limits. Video requires FFmpeg. [Software 2.0][software]. |
 | 50 | Match loaded filament | Experimental | Import PLA colors, review and recheck matching material and color on the first ACE, or select one external spool. Physical checks still required. No second ACE dispatch. [Software 2.0][software]. |
-| 51 | Manage hardware | Experimental | Confirm pause, resume or stop in the current Kobra 4 status dialog. No manual motion, heating, printer-side calibration or firmware updates. [Release notes][releases]. |
+| 51 | Manage hardware | Experimental | Confirm pause, resume or stop in the current Kobra 4 status dialog. Control the reported camera light from status or video. No manual motion, heating, printer-side calibration or firmware updates. [Release notes][releases]. |
 | 52 | Reuse files and jobs | Missing | Print History lists local starts only. Cloud and printer file management, reprinting from history and cross-device filament sync are absent. [Software 2.0][software]. |
 | 53 | Browse an account | Missing | No embedded MakerOnline account, collections, likes or messages. [Kobra 4 manual][manual]. |
 | 54 | Run a print farm | Missing | Check several addresses and choose one printer at a time. There is no fleet grouping, queue, job assignment or coordinated control. [Farm Mode guide][farm]. |

@@ -299,7 +299,7 @@ setups before sending a job.
 the [community protocol documentation](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
 It runs locally without Python, a cloud account or an Anycubic network plugin.
 The GTK workflow and network protocol have been tested with simulated printers.
-A supervised print on physical hardware is still needed.
+Printing, live video and camera light control still need supervised validation on a physical Kobra 4.
 
 ### Set up once
 
@@ -338,16 +338,36 @@ application no longer uses it.
 
 ### Monitor and troubleshoot
 
-Open **LAN Printers…** from the main menu to check a printer without slicing.
+Choose **LAN Printers…** in the main menu and connect by IP or use **Find
+Printers**. You can do this with an empty plate. After the first connection,
+**Printer Status…** (**Ctrl+Shift+P**) goes straight to the last selected
+printer. The app only connects when you ask. To switch printers, return to
+**LAN Printers…**.
+
+- In **Printer Status**, select **Printer Camera**. The video opens in its
+  own window. Close the status dialog to work on a plate while you watch.
+  Use **F11** to toggle fullscreen and **Esc** to leave it. The viewer keeps
+  the camera’s aspect ratio and limits playback to **15 fps** by default.
+  Choose **5**, **15** or **30 fps** without reopening the stream. A lower
+  limit reduces display updates. The app still receives and decodes the
+  full stream. Actual frame rate and resolution depend on the camera and
+  network.
+- Use **Camera Light** in the status dialog or the sun button in the video
+  window. Both show the state reported by the printer. The controls stay
+  disabled until the Kobra 4 reports a camera light. Closing the viewer
+  leaves the light in its current state.
+- If the printer reports no camera, check the camera connection. For an
+  unavailable stream, close other viewers and select **Try Again**. If
+  FFmpeg is missing, install it and retry. A lost printer connection
+  requires refreshing or reopening **Printer Status**.
+
 The status dialog updates progress, layer, remaining time and temperatures
-when reported. The app keeps one connection to the selected printer through
-review, transfer, monitoring and camera use. Pause, resume and stop each ask
-for confirmation and recheck the active job. Closing the status dialog
-disconnects the session and leaves the print running. The camera button
-appears if the printer reports a stream. **Apply Colors** copies selected
-PLA colors into the project and invalidates the slice. **Print History**
-lists the last 30 confirmed starts from this computer. It does not record
-completion.
+when reported. Pause, resume and stop each ask for confirmation and recheck
+the active job. The dialog and video share one session. Closing the last
+view disconnects and leaves the print running. Checking a new connection
+closes the old viewer. **Apply Colors** copies selected PLA colors into the
+project and invalidates the slice. **Print History** lists the last 30
+confirmed starts from this computer. It does not record completion.
 
 - If discovery fails, try the IP directly. If LAN Mode is off, enable it at
   the printer. Close other LAN clients or camera viewers if they compete for
@@ -369,8 +389,9 @@ completion.
   The initial selection cannot authenticate the printer against a trusted CA.
 - The client serves up to 512 MiB directly from the reviewed preview in
   memory. The printer can retain the downloaded file. The app saves
-  addresses in `printers` and job metadata in `lan-history.json` in the
-  configuration directory. It does not save credentials or video there.
+  addresses in `printers`, the selected IP in `last-printer` and job metadata
+  in `lan-history.json` in the configuration directory. It does not save
+  credentials or video there.
 
 ## Validation
 
