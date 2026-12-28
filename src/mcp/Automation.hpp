@@ -80,9 +80,7 @@ struct Job
     std::string                   id = session_id(), state = "running", error;
     std::atomic_bool              cancel{false};
     std::atomic_int               percent{0};
-    std::string                   document;
-    size_t                        generation = 0;
-    Project                       snapshot;
+    std::unique_ptr<SlicePlan>    plan;
     std::future<Results>          future;
     std::map<size_t, std::string> outputs;
     ~Job()

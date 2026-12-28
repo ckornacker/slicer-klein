@@ -21,6 +21,8 @@ a feature, printer or profile from the public tree exists in a package.
    field's units, scope, range, underlying scalar or array, installed default,
    JSON emitted by prepare and actual output in G-code.
 3. [Editor.cpp](../src/gnome/Editor.cpp) edits a copy of the active project.
+   [Controller](../src/application/Controller.hpp) handles plate operations,
+   layer actions, validation and single-step commits for GTK and MCP.
    [Workspace](../src/application/Workspace.hpp) shares immutable triangle
    meshes between history snapshots. A Part's position is its XY center and
    bottom Z. Rotation is in degrees. Its volumes are consecutive triangle spans
@@ -33,7 +35,12 @@ a feature, printer or profile from the public tree exists in a package.
    implements manifold operations, adaptive layers, paint and mesh analysis.
    Check dimensions, transforms, open edges, volume, winding and preserved
    settings with small deterministic meshes.
-5. [Slicing.cpp](../src/application/Slicing.cpp) runs the matching installed
+5. Both callers create a `SlicePlan` on the document owner. The worker
+   slices one plate or all populated plates from a snapshot. Back on the
+   owner, the plan checks the document, revision, plate IDs and inputs
+   before publishing the entire batch. Single-plate jobs keep the rest
+   of the cache intact.
+   [Slicing.cpp](../src/application/Slicing.cpp) runs the matching installed
    Anycubic CLI in a private directory. Simple jobs use transformed STLs.
    Scoped jobs use a generated 3MF with material arrays, assembly metadata,
    painting and layer profiles. Layer actions use the CLI's custom G-code

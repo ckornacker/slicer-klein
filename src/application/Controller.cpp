@@ -1,7 +1,121 @@
 #include "Controller.hpp"
 #include "Geometry.hpp"
+#include <algorithm>
+#include <cmath>
 #include <glib/gi18n.h>
+#include <stdexcept>
 namespace SlicerKlein::App {
+void append_plate(Project& p, std::string name, bool duplicate)
+{
+    if (p.plates.size() >= 256)
+        throw std::invalid_argument(_("Too many plates."));
+    Plate next = duplicate ? p.plate() : Plate{};
+    next.name  = std::move(name);
+    if (duplicate) {
+        next.locked = false;
+        next.id     = session_id();
+        for (auto& part : next.parts)
+            part.id = session_id();
+    }
+    p.plates.push_back(std::move(next));
+    p.active = p.plates.size() - 1;
+}
+
+void remove_plate(Project& p)
+{
+    if (p.plates.size() <= 1 || p.plate().locked)
+        throw std::invalid_argument(_("Keep one plate and unlock before removing."));
+    p.plates.erase(p.plates.begin() + p.active);
+    p.active = std::min(p.active, p.plates.size() - 1);
+}
+
+void move_plate(Project& p, size_t index)
+{
+    if (index >= p.plates.size())
+        throw std::out_of_range(_("Unknown plate index."));
+    auto first = p.plates.begin();
+    if (index < p.active)
+        std::rotate(first + index, first + p.active, first + p.active + 1);
+    else if (index > p.active)
+        std::rotate(first + p.active, first + p.active + 1, first + index + 1);
+    p.active = index;
+}
+
+void set_layer_action(Project& p, double z, std::optional<unsigned> slot, std::optional<std::string> command)
+{
+    auto& plate = p.plate();
+    if (plate.locked || !(z > 0) || !std::isfinite(z) || (slot && *slot > 8) || (command && (slot || command->empty())))
+        throw std::invalid_argument(_("Choose a valid layer and at most one action."));
+    plate.changes.erase(z);
+    plate.custom.erase(z);
+    if (command) {
+        plate.custom[z]     = std::move(*command);
+        p.commands_approved = false;
+    } else if (slot)
+        plate.changes[z] = *slot;
+}
+
+SlicePlan::SlicePlan(const History& h, std::optional<size_t> plate)
+    : snapshot(h.project), document(h.document_id()), generation(h.generation()), all(!plate)
+{
+    if (plate) {
+        if (*plate >= snapshot.plates.size())
+            throw std::out_of_range(_("Unknown plate index."));
+        indices.push_back(*plate);
+    } else {
+        for (size_t i = 0; i < snapshot.plates.size(); ++i)
+            if (!snapshot.plates[i].parts.empty())
+                indices.push_back(i);
+    }
+    if (indices.empty())
+        throw std::invalid_argument(_("No populated plates."));
+}
+
+Results SlicePlan::run(const Profiles&                       profiles,
+                       const fs::path&                       engine,
+                       const std::atomic_bool&               cancel,
+                       std::function<void(int, std::string)> progress) const
+{
+    auto    input = snapshot;
+    Results batch;
+    for (auto index : indices) {
+        if (cancel)
+            throw std::runtime_error("Cancelled");
+        input.active = index;
+        auto update  = [&](int percent, std::string text) {
+            if (progress)
+                progress(int((batch.size() * 100 + std::clamp(percent, 0, 100)) / indices.size()),
+                         all ? input.plate().name + "  ·  " + text : text);
+        };
+        try {
+            auto result = slice(profiles, input, engine, cancel, update);
+            batch.emplace(index, std::make_shared<Result>(std::move(result)));
+        } catch (const std::exception& e) {
+            if (all)
+                throw std::runtime_error(input.plate().name + " — " + e.what());
+            throw;
+        }
+    }
+    return batch;
+}
+
+void SlicePlan::publish(const History& h, Results& results, const Results& batch) const
+{
+    if (h.document_id() != document || h.generation() != generation)
+        throw std::runtime_error(_("Document changed since slicing started. Slice again."));
+    if (batch.size() != indices.size())
+        throw std::runtime_error(_("Incomplete slice batch."));
+    auto next = all ? Results{} : results;
+    for (auto index : indices) {
+        auto result = batch.find(index);
+        if (result == batch.end() || !result->second || !h.project.same_slice(snapshot, index) ||
+            h.project.plates[index].id != snapshot.plates[index].id)
+            throw std::runtime_error(_("Slice inputs changed. Slice again."));
+        next[index] = result->second;
+    }
+    results.swap(next);
+}
+
 bool prepare_edit(const Profiles& profiles, Project& next)
 {
     bool reset = false;

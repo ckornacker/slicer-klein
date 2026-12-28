@@ -327,15 +327,13 @@ void Window::bind_actions()
         edit(std::move(p));
     });
     action("add-plate", "<Control>t", [this] {
-        auto p   = project();
-        p.active = p.plates.size();
-        p.plates.push_back({std::string(_("Plate")) + " " + std::to_string(p.active + 1), {}, -1});
+        auto p = project();
+        append_plate(p, std::string(_("Plate")) + " " + std::to_string(p.plates.size() + 1));
         edit(std::move(p));
     });
     action("remove-plate", nullptr, [this] {
         auto p = project();
-        p.plates.erase(p.plates.begin() + p.active);
-        p.active = std::min(p.active, p.plates.size() - 1);
+        remove_plate(p);
         edit(std::move(p));
     });
     action("duplicate", "<Control>d", [this] { add(project().plate().chosen()); });
@@ -691,20 +689,6 @@ void Window::job(const char* status, std::function<Action()> run)
             t->error = e.what();
         }
         g_task_return_boolean(task, true);
-    });
-}
-
-void Window::slice()
-{
-    cancel        = std::make_shared<std::atomic_bool>(false);
-    auto snapshot = project();
-    job(_("Slicing plate…"), [this, snapshot, flag = cancel, catalog = profiles, binary = engine] {
-        auto output = std::make_shared<Result>(App::slice(*catalog, snapshot, binary, *flag, progress()));
-        return [this, output] {
-            results[project().active] = output;
-            plate_result(output);
-            view.fit(true);
-        };
     });
 }
 

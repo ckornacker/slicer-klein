@@ -509,30 +509,13 @@ Json Session::run(const Json& call, History& h, Results& results)
         return inspect_slice(*lookup(a.at("slice_id"), results), a);
     if (name == "slice_start") {
         require(!job || job->state != "running", "Collect the current job with job_status first.");
-        auto next        = std::make_unique<Job>();
-        next->document   = h.document_id();
-        next->generation = h.generation();
-        next->snapshot   = p;
-        std::vector<size_t> indices;
-        if (a.value("all", false)) {
-            require(!a.contains("plate_id"), "Choose all or one plate.");
-            for (size_t i = 0; i < p.plates.size(); i++)
-                if (!p.plates[i].parts.empty())
-                    indices.push_back(i);
-        } else
-            indices.push_back(plate_index(p));
-        require(!indices.empty(), "No populated plates.");
-        next->future = std::async(std::launch::async, [task = next.get(), profiles = profiles, indices] {
-            Results batch;
-            auto    snapshot = task->snapshot;
-            for (auto index : indices) {
-                snapshot.active = index;
-                auto update     = [&](int percent, std::string) {
-                    task->percent = int((batch.size() * 100 + std::clamp(percent, 0, 100)) / indices.size());
-                };
-                batch[index] = std::make_shared<Result>(slice(*profiles, snapshot, Anycubic::engine(), task->cancel, update));
-            }
-            return batch;
+        auto next = std::make_unique<Job>();
+        bool all  = a.value("all", false);
+        require(!all || !a.contains("plate_id"), "Choose all or one plate.");
+        next->plan   = std::make_unique<SlicePlan>(h, all ? std::nullopt : std::optional{plate_index(p)});
+        next->future = std::async(std::launch::async, [task = next.get(), profiles = profiles] {
+            return task->plan->run(*profiles, Anycubic::engine(), task->cancel,
+                                   [task](int percent, std::string) { task->percent = percent; });
         });
         job          = std::move(next);
         return {{"job_id", job->id}, {"state", "running"}};
@@ -545,24 +528,16 @@ Json Session::run(const Json& call, History& h, Results& results)
             try {
                 auto batch = job->future.get();
                 require(!job->cancel, "Cancelled");
-                require(h.document_id() == job->document && h.generation() == job->generation,
-                        "Document changed since slicing started. Slice again.");
+                job->plan->publish(h, results, batch);
                 for (auto& [i, r] : batch)
-                    require(p.same_slice(job->snapshot, i) && p.plates[i].id == job->snapshot.plates[i].id,
-                            "Slice inputs changed. Slice again.");
-                auto next = results;
-                for (auto& [i, r] : batch) {
-                    next[i]         = r;
                     job->outputs[i] = identify(r);
-                }
-                results.swap(next);
                 job->state   = "complete";
                 job->percent = 100;
             } catch (const std::exception& e) {
                 job->state = job->cancel ? "cancelled" : "failed";
                 job->error = e.what();
             }
-            job->snapshot = Project{};
+            job->plan.reset();
         }
         Json out = {{"job_id", job->id},
                     {"state", job->state},

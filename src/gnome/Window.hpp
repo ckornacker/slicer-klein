@@ -56,7 +56,7 @@ private:
     void        save(App::fs::path path, Action after = {});
     void        ask_to_save(Action next);
     void        job(const char* status, std::function<Action()> run);
-    void        slice();
+    void        slice(bool all = false);
     void        inspect(const App::fs::path& path, unsigned plate = 0);
     void        edit(App::Project next);
     void        select(int index, bool extend = false);
@@ -91,12 +91,12 @@ private:
     std::shared_ptr<Sharing> sharing;
     void                     bind_sharing();
 #endif
-    void                                           bind_profiles();
-    void                                           bind_preview();
-    std::function<void(int, std::string)>          progress(std::string prefix = {});
-    void                                           plate_result(std::shared_ptr<App::Result> output);
-    void                                           switch_plate(size_t index);
-    void                                           slice_all();
+    void                                  bind_profiles();
+    void                                  bind_preview();
+    std::function<void(int, std::string)> progress();
+    void                                  plate_result(std::shared_ptr<App::Result> output);
+    void                                  switch_plate(size_t index);
+
     std::vector<App::Part>                         clipboard;
     std::map<size_t, std::shared_ptr<App::Result>> results;
     std::vector<App::fs::path>                     recent;

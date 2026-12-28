@@ -1,4 +1,5 @@
 #include "Forms.hpp"
+#include "application/Controller.hpp"
 #include <algorithm>
 #include <sstream>
 
@@ -30,11 +31,11 @@ void Window::plate_result(std::shared_ptr<Result> output)
     syncing = false;
     refresh();
 }
-std::function<void(int, std::string)> Window::progress(std::string prefix)
+std::function<void(int, std::string)> Window::progress()
 {
     auto flag = std::weak_ptr<std::atomic_bool>(cancel);
-    return [this, flag, prefix](int percent, std::string text) {
-        auto update = new Action([this, flag, message = prefix + std::to_string(percent) + "%  ·  " + text] {
+    return [this, flag](int percent, std::string text) {
+        auto update = new Action([this, flag, message = std::to_string(percent) + "%  ·  " + text] {
             if (!flag.expired() && cancel == flag.lock())
                 gtk_label_set_text(GTK_LABEL(get("summary")), message.c_str());
         });
@@ -47,29 +48,21 @@ std::function<void(int, std::string)> Window::progress(std::string prefix)
             update, [](gpointer data) { delete static_cast<Action*>(data); });
     };
 }
-void Window::slice_all()
+void Window::slice(bool all)
 {
-    cancel        = std::make_shared<std::atomic_bool>(false);
-    auto snapshot = project();
-    job(_("Slicing plates…"), [this, p = snapshot, flag = cancel, catalog = profiles, binary = engine]() mutable {
-        decltype(results) batch;
-        for (size_t i = 0; i < p.plates.size(); i++) {
-            p.active = i;
-            if (p.plate().parts.empty())
-                continue;
-            try {
-                batch[i] = std::make_shared<Result>(App::slice(*catalog, p, binary, *flag, progress(p.plate().name + "  ·  ")));
-            } catch (const std::exception& e) {
-                throw std::runtime_error(p.plate().name + " — " + e.what());
-            }
-        }
-        return [this, batch = std::move(batch)]() mutable {
-            results = std::move(batch);
-            switch_plate(results.count(project().active) ? project().active : results.begin()->first);
-            view.fit(true);
-            toast(_("All populated plates sliced"));
-        };
-    });
+    auto plan = std::make_shared<SlicePlan>(history, all ? std::nullopt : std::optional{project().active});
+    cancel    = std::make_shared<std::atomic_bool>(false);
+    job(all ? _("Slicing plates…") : _("Slicing plate…"),
+        [this, plan, all, flag = cancel, catalog = profiles, binary = engine, update = progress()] {
+            auto batch = plan->run(*catalog, binary, *flag, update);
+            return [this, plan, all, batch = std::move(batch)] {
+                plan->publish(history, results, batch);
+                switch_plate(results.count(project().active) ? project().active : batch.begin()->first);
+                view.fit(true);
+                if (all)
+                    toast(_("All populated plates sliced"));
+            };
+        });
 }
 void Window::show_layer_tools()
 {
@@ -102,26 +95,21 @@ void Window::show_layer_tools()
     for (auto& [height, slot] : pl.changes)
         f.detail(decimal(height) + " mm", options.at(slot + 1));
     f.show(window(), _("Apply"), [=] {
-        auto  p        = project();
-        auto& actions  = p.plate().changes;
-        auto& commands = p.plate().custom;
-        commands.erase(z);
+        auto p = project();
         if (active(clear)) {
-            actions.clear();
-            commands.clear();
+            p.plate().changes.clear();
+            p.plate().custom.clear();
         } else if (index_of(row) >= custom) {
             auto text = index_of(row) == custom                   ? content(code) :
                         p.commands.count("template_custom_gcode") ? p.commands.at("template_custom_gcode") :
                                                                     profiles->value(p, "template_custom_gcode");
             if (text.empty())
                 throw std::runtime_error(_("Enter a command or define a template in Output Settings."));
-            actions.erase(z);
-            commands[z]         = text;
-            p.commands_approved = false;
-        } else if (index_of(row))
-            actions[z] = index_of(row) - 1;
-        else
-            actions.erase(z);
+            set_layer_action(p, z, {}, text);
+        } else {
+            auto selection = index_of(row);
+            set_layer_action(p, z, selection ? std::optional<unsigned>(selection - 1) : std::nullopt, {});
+        }
         profiles->validate(p);
         edit(std::move(p));
         toast(index_of(row) >= custom && !active(clear) ? _("Review your commands in Output Settings before slicing") :
@@ -130,7 +118,7 @@ void Window::show_layer_tools()
 }
 void Window::bind_preview()
 {
-    action("slice-all", "<Control><Shift>Return", [this] { slice_all(); });
+    action("slice-all", "<Control><Shift>Return", [this] { slice(true); });
     action("export-all", nullptr, [this] {
         path_dialog(
             _("Export Sliced Plates"), "",

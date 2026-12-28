@@ -178,15 +178,8 @@ void Draft::apply(const Json& operations, const Profiles& profiles, const fs::pa
                 return;
             }
             if (op == "duplicate_plate" || op == "add_plate") {
-                Plate next  = op == "duplicate_plate" ? pl : Plate{};
-                next.name   = a.value("name", "Plate " + std::to_string(p.plates.size() + 1));
-                next.locked = false;
-                next.id     = session_id();
-                for (auto& part : next.parts)
-                    part.id = session_id();
-                bind(next.id);
-                p.active = p.plates.size();
-                p.plates.push_back(std::move(next));
+                append_plate(p, a.value("name", "Plate " + std::to_string(p.plates.size() + 1)), op == "duplicate_plate");
+                bind(p.plate().id);
                 return;
             }
             if (op == "plate" && a.size() == 2 && a.contains("locked")) {
@@ -198,20 +191,11 @@ void Draft::apply(const Json& operations, const Profiles& profiles, const fs::pa
                 pl.name     = a.value("name", pl.name);
                 pl.bed_type = a.value("bed_type", pl.bed_type);
                 pl.locked   = a.value("locked", pl.locked);
-                auto i      = a.value("index", p.active);
-                require(i < p.plates.size(), "Unknown plate index.");
-                if (i != p.active) {
-                    auto item = std::move(pl);
-                    p.plates.erase(p.plates.begin() + p.active);
-                    p.plates.insert(p.plates.begin() + i, std::move(item));
-                    p.active = i;
-                }
+                move_plate(p, a.value("index", p.active));
                 return;
             }
             if (op == "remove_plate") {
-                require(p.plates.size() > 1, "Keep one plate.");
-                p.plates.erase(p.plates.begin() + p.active);
-                p.active = std::min(p.active, p.plates.size() - 1);
+                remove_plate(p);
                 return;
             }
             if (op == "shape" || op == "text") {
@@ -298,15 +282,13 @@ void Draft::apply(const Json& operations, const Profiles& profiles, const fs::pa
                 return;
             }
             if (op == "layer_action") {
-                auto z = a.at("z_mm").get<double>();
-                pl.changes.erase(z);
-                pl.custom.erase(z);
-                if (a.contains("code")) {
-                    require(!a.contains("slot"), "Choose code or slot.");
-                    pl.custom[z]        = a.at("code").get<std::string>();
-                    p.commands_approved = false;
-                } else if (a.contains("slot"))
-                    pl.changes[z] = a.at("slot");
+                std::optional<unsigned>    slot;
+                std::optional<std::string> code;
+                if (a.contains("slot"))
+                    slot = a.at("slot").get<unsigned>();
+                if (a.contains("code"))
+                    code = a.at("code").get<std::string>();
+                set_layer_action(p, a.at("z_mm"), slot, std::move(code));
                 return;
             }
             if (op == "material") {

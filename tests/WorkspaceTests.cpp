@@ -1,6 +1,7 @@
 #define CATCH_CONFIG_RUNNER
 #include <catch2/catch.hpp>
 #include "application/Anycubic.hpp"
+#include "application/Controller.hpp"
 #include "application/lan/Protocol.hpp"
 #include "application/Slicing.hpp"
 #include <fstream>
@@ -36,6 +37,86 @@ int main(int argc, char** argv)
         return 77;
     }
     return Catch::Session().run(argc, argv);
+}
+
+TEST_CASE("Plate edits preserve independent identities, locks and layer command approval")
+{
+    Project p;
+    REQUIRE_THROWS(remove_plate(p));
+    p.plate().parts.push_back(sample_part());
+    p.plate().locked = true;
+    REQUIRE_THROWS(set_layer_action(p, 0.2, 1, {}));
+    append_plate(p, "Copy", true);
+    REQUIRE_FALSE(p.plate().locked);
+    REQUIRE(p.plate().id != p.plates.front().id);
+    REQUIRE(p.plate().parts.front().id != p.plates.front().parts.front().id);
+    auto copy = p.plate().id;
+    append_plate(p, "Blank");
+    REQUIRE(p.plate().parts.empty());
+    remove_plate(p);
+    move_plate(p, 0);
+    REQUIRE(p.plates.front().id == copy);
+    REQUIRE(p.active == 0);
+    move_plate(p, 1);
+    REQUIRE(p.plate().id == copy);
+    REQUIRE_THROWS(move_plate(p, 2));
+    p.commands_approved = true;
+    set_layer_action(p, 0.2, 0, {});
+    REQUIRE(p.plate().changes.at(0.2) == 0);
+    REQUIRE_THROWS(set_layer_action(p, 0.2, 2, "G4"));
+    REQUIRE(p.plate().changes.size() == 1);
+    set_layer_action(p, 0.2, {}, "G4");
+    REQUIRE_FALSE(p.commands_approved);
+    REQUIRE(p.plate().changes.empty());
+    REQUIRE(p.plate().custom.at(0.2) == "G4");
+    set_layer_action(p, 0.2, {}, {});
+    REQUIRE(p.plate().custom.empty());
+    p.plate().locked = true;
+    REQUIRE_THROWS(remove_plate(p));
+}
+
+TEST_CASE("Slice publication verifies the entire batch before replacing any cached plate")
+{
+    History h;
+    REQUIRE_THROWS(SlicePlan(h, std::nullopt));
+    h.project.plate().parts.push_back(sample_part());
+    append_plate(h.project, "Second", true);
+    append_plate(h.project, "Empty");
+    SlicePlan all(h, std::nullopt);
+    Results   batch{{0, std::make_shared<Result>()}, {1, std::make_shared<Result>()}};
+    Results   previous{{0, std::make_shared<Result>()}, {1, std::make_shared<Result>()}};
+    auto      cache = previous;
+    SECTION("Partial, unexpected or null results")
+    {
+        REQUIRE_THROWS(all.publish(h, cache, {{0, batch.at(0)}}));
+        REQUIRE_THROWS(all.publish(h, cache, {{0, batch.at(0)}, {2, batch.at(1)}}));
+        REQUIRE_THROWS(all.publish(h, cache, {{0, batch.at(0)}, {1, nullptr}}));
+    }
+    SECTION("Stale generation")
+    {
+        h.commit(h.project);
+        REQUIRE_THROWS(all.publish(h, cache, batch));
+    }
+    SECTION("Replaced plate with identical inputs")
+    {
+        h.project.plates[1].id = session_id();
+        REQUIRE_THROWS(all.publish(h, cache, batch));
+    }
+    SECTION("Changed inputs")
+    {
+        h.project.plates[1].parts.front().scale = 2;
+        REQUIRE_THROWS(all.publish(h, cache, batch));
+    }
+    SECTION("Single plate preserves unrelated cached outputs")
+    {
+        SlicePlan(h, 0).publish(h, cache, {{0, batch.at(0)}});
+        REQUIRE(cache.at(0) == batch.at(0));
+        REQUIRE(cache.at(1) == previous.at(1));
+        all.publish(h, cache, batch);
+        REQUIRE(cache == batch);
+        return;
+    }
+    REQUIRE(cache == previous);
 }
 
 TEST_CASE("Positions, scale, history and saved revision")

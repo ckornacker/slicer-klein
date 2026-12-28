@@ -2134,3 +2134,27 @@ msgstr "Die Kamera sendet keine Bilder mehr. Versuchen Sie es erneut, um die Wie
 
 msgid "Print review expired. Check the plate and printer again."
 msgstr "Die Druckfreigabe ist abgelaufen. Überprüfen Sie die Platte und den Drucker erneut."
+
+msgid "Too many plates."
+msgstr "Zu viele Druckplatten."
+
+msgid "Keep one plate and unlock before removing."
+msgstr "Mindestens eine Druckplatte muss erhalten bleiben. Entsperren Sie die Druckplatte vor dem Entfernen."
+
+msgid "Unknown plate index."
+msgstr "Unbekannter Druckplattenindex."
+
+msgid "Choose a valid layer and at most one action."
+msgstr "Wählen Sie eine gültige Schicht und höchstens eine Aktion."
+
+msgid "No populated plates."
+msgstr "Alle Druckplatten sind leer."
+
+msgid "Document changed since slicing started. Slice again."
+msgstr "Das Dokument wurde während des Slicens geändert. Slicen Sie erneut."
+
+msgid "Incomplete slice batch."
+msgstr "Nicht alle Druckplatten wurden vollständig geslict."
+
+msgid "Slice inputs changed. Slice again."
+msgstr "Die Eingaben haben sich geändert. Slicen Sie erneut."

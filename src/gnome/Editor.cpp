@@ -1,4 +1,5 @@
 #include "Forms.hpp"
+#include "application/Controller.hpp"
 #include "application/Geometry.hpp"
 #include <algorithm>
 #include <cmath>
@@ -186,18 +187,13 @@ void Window::bind_editor()
         });
     });
     action("duplicate-plate", nullptr, [this] {
-        auto p  = project();
-        auto pl = p.plate();
-        pl.name += " " + std::string(_("Copy"));
-        pl.locked = false;
-        p.active  = p.plates.size();
-        p.plates.push_back(std::move(pl));
+        auto p = project();
+        append_plate(p, p.plate().name + " " + _("Copy"), true);
         edit(std::move(p));
     });
     action("first-plate", nullptr, [this] {
         auto p = project();
-        std::rotate(p.plates.begin(), p.plates.begin() + p.active, p.plates.begin() + p.active + 1);
-        p.active = 0;
+        move_plate(p, 0);
         edit(std::move(p));
     });
     action("lock", nullptr, [this] {
