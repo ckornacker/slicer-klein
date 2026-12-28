@@ -347,11 +347,9 @@ printer. The app only connects when you ask. To switch printers, return to
 - In **Printer Status**, select **Printer Camera**. The video opens in its
   own window. Close the status dialog to work on a plate while you watch.
   Use **F11** to toggle fullscreen and **Esc** to leave it. The viewer keeps
-  the camera’s aspect ratio and limits playback to **15 fps** by default.
-  Choose **5**, **15** or **30 fps** without reopening the stream. A lower
-  limit reduces display updates. The app still receives and decodes the
-  full stream. Actual frame rate and resolution depend on the camera and
-  network.
+  the camera’s aspect ratio and follows its frame rate automatically.
+  If the app is busy, the viewer skips to the newest frame so you can
+  see what the printer is doing now.
 - Use **Camera Light** in the status dialog or the sun button in the video
   window. Both show the state reported by the printer. The controls stay
   disabled until the Kobra 4 reports a camera light. Closing the viewer

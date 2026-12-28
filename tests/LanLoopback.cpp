@@ -199,7 +199,6 @@ void exercise(std::string scenario, const char* file)
     }
     if (scenario == "camera") {
         bool received = false;
-        service->frame_rate(FrameRate::High);
         service->camera([&](Video value) {
             g_assert(g_main_context_is_owner(g_main_context_get_thread_default()));
             auto& frame = std::get<VideoFrame>(value);

@@ -1,6 +1,6 @@
 #include "Network.hpp"
-#include <atomic>
 #include <future>
+#include <mutex>
 #include <thread>
 #include <type_traits>
 
@@ -32,12 +32,6 @@ struct Watch
     Task   disconnected;
 };
 
-struct Feed
-{
-    Frame                             show;
-    std::shared_ptr<std::atomic_bool> queued = std::make_shared<std::atomic_bool>(false);
-};
-
 // Main-context callbacks only hold weak references to the view they target.
 // Destroying the service, closing a dialog or replacing the camera invalidates
 // queued updates before any widget or window pointers can be dereferenced.
@@ -47,7 +41,7 @@ class Service final : public PrinterService
     Context                                             owner{g_main_context_ref_thread_default(), g_main_context_unref};
     Context                                             worker{g_main_context_new(), g_main_context_unref};
     std::shared_ptr<Watch>                              observer;
-    std::shared_ptr<Feed>                               feed;
+    std::shared_ptr<Frame>                              feed;
     Cancellation                                        operation;
     bool                                                timed_out = false;
     std::unique_ptr<GSource, decltype(&g_source_unref)> timer{nullptr, g_source_unref};
@@ -60,7 +54,6 @@ class Service final : public PrinterService
     std::weak_ptr<Watch>                                listener;
     std::unique_ptr<Camera>                             video;
     Frame                                               deliver;
-    FrameRate                                           rate = FrameRate::Normal;
     struct LightChange
     {
         bool               on;
@@ -415,43 +408,21 @@ public:
         });
     }
 
-    void frame_rate(FrameRate limit) override
-    {
-        post(worker.get(), [this, limit] {
-            rate = limit;
-            if (video)
-                video->frame_rate(rate);
-        });
-    }
-
     void camera(Frame show) override
     {
-        feed.reset();
-        if (show) {
-            feed       = std::make_shared<Feed>();
-            feed->show = std::move(show);
-        }
-        post(worker.get(), [this, weak = std::weak_ptr<Feed>(feed), queued = feed ? feed->queued : nullptr] {
+        feed = show ? std::make_shared<Frame>(std::move(show)) : nullptr;
+        post(worker.get(), [this, weak = std::weak_ptr<Frame>(feed)] {
             stop_camera();
             if (weak.expired())
                 return;
-            deliver = [this, weak, queued](Video value) {
-                if (weak.expired() || (std::holds_alternative<VideoFrame>(value) && queued->exchange(true)))
-                    return;
-                post(owner.get(), [weak, value = std::move(value)]() mutable {
-                    if (auto view = weak.lock()) {
-                        view->queued->store(false);
-                        view->show(std::move(value));
-                    }
-                });
-            };
+            deliver = camera_delivery(owner.get(), weak);
             try {
                 require(watched.has_value());
                 auto& session      = selected(*watched);
                 auto  availability = session.state().validate(*watched).camera;
                 if (availability != CameraAvailability::Present)
                     return deliver(availability == CameraAvailability::Missing ? CameraError::Missing : CameraError::Stream);
-                video = open_camera(session, deliver, rate);
+                video = open_camera(session, deliver);
             } catch (...) {
                 deliver(CameraError::Connection);
             }
@@ -475,6 +446,45 @@ public:
     }
 };
 } // namespace
+
+Frame camera_delivery(GMainContext* owner, std::weak_ptr<Frame> viewer)
+{
+    struct Pending
+    {
+        std::mutex           mutex;
+        std::optional<Video> latest;
+        bool                 finished = false;
+    };
+
+    return [owner, viewer, pending = std::make_shared<Pending>()](Video value) {
+        if (viewer.expired())
+            return;
+        {
+            // One callback per outstanding frame. A terminal error supersedes
+            // any unshown frame and cannot be overwritten by a late one.
+            std::lock_guard lock(pending->mutex);
+            if (pending->finished)
+                return;
+            pending->finished = std::holds_alternative<CameraError>(value);
+            bool queued       = pending->latest.has_value();
+            pending->latest   = std::move(value);
+            if (queued)
+                return;
+        }
+        post(owner, [viewer, pending] {
+            auto show = viewer.lock();
+            if (!show)
+                return;
+            Video next;
+            {
+                std::lock_guard lock(pending->mutex);
+                next = std::move(*pending->latest);
+                pending->latest.reset();
+            }
+            (*show)(std::move(next));
+        });
+    };
+}
 
 std::unique_ptr<PrinterService> make_service(Candidates candidates) { return std::make_unique<Service>(candidates); }
 

@@ -201,7 +201,8 @@ The non-interactive guide overlay projects axis labels from the same
   start response with a session URL before trying the printer’s info URL.
   Limit HTTP to the selected address on port 18088. Pass only FLV bytes
   to FFmpeg. Bound the P6 frame dimensions and deliver immutable RGB
-  `GBytes` at the chosen rate with at most one frame queued.
+  `GBytes` as the camera supplies them. Keep only the newest frame
+  waiting for the main context. A terminal error replaces any pending frame.
 - The [Kobra 4 camera LED report](https://github.com/chrisfore/anycubic_ha_local/issues/17)
   identifies light type 3. Ignore type 2. Handle both a list of lights and
   an individual update. Query a fresh reading before changing the light and
@@ -253,11 +254,11 @@ appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 | gnome-workspace | [Catch2](../tests/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
 | gnome-kobra | Same binary with the installed tag. Uses real CLI slices and profiles. Check all four nozzle variants, materials, layer actions and negative geometry. |
 | gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
-| gnome-monitor | Tests the camera window, remote light changes, refusals, frame limits, retry, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
+| gnome-monitor | Tests the camera window, remote light changes, refusals, native video dimensions, retry, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
 | gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
 | gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks the About dialog, embedded icon, unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome_tests '[design]'` for [solid tests](../tests/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |
-| gnome-lan | [Offline C++ tests](../tests/LanTests.cpp) check network boundaries, state transitions, identity, material selection and G-code validation. |
+| gnome-lan | [Offline C++ tests](../tests/LanTests.cpp) check network boundaries, state transitions, camera frame delivery, identity, material selection and G-code validation. |
 | gnome-lan-print | [Simulated printer](../tests/LanPrintTests.py) exercises the compiled client on loopback with HTTP, a temporary certificate, MQTT over TLS, file transfer and job controls. Requires free loopback ports 18910, 9883 and 18088. Checks fresh light readings and refusals. FFmpeg enables startup, cancellation, stream URL, decoding and fallback tests. |
 
 The GTK suite injects [MockPrinter.cpp](../tests/MockPrinter.cpp) to cover

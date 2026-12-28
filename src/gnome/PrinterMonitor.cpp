@@ -154,8 +154,6 @@ void toggle_fullscreen(GtkWindow* window)
     else
         gtk_window_fullscreen(window);
 }
-
-constexpr FrameRate limits[] = {FrameRate::Low, FrameRate::Normal, FrameRate::High};
 } // namespace
 
 void PrinterMonitor::open_camera()
@@ -182,18 +180,6 @@ void PrinterMonitor::open_camera()
     fired(light, "toggled", [weak, button = light] {
         if (auto self = weak.lock(); self && self->camera && self->light == button)
             self->set_light(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(button)));
-    });
-    const char* rates[] = {_("5 fps"), _("15 fps"), _("30 fps"), nullptr};
-    auto        limit   = gtk_drop_down_new_from_strings(rates);
-    gtk_drop_down_set_selected(GTK_DROP_DOWN(limit), 1);
-    service.frame_rate(FrameRate::Normal);
-    gtk_widget_set_tooltip_text(limit, _("Maximum Frame Rate"));
-    gtk_accessible_update_property(GTK_ACCESSIBLE(limit), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Maximum Frame Rate"), -1);
-    adw_header_bar_pack_start(header, limit);
-    changed(limit, "selected", [weak, limit] {
-        auto index = gtk_drop_down_get_selected(GTK_DROP_DOWN(limit));
-        if (auto self = weak.lock(); self && index < std::size(limits))
-            self->service.frame_rate(limits[index]);
     });
 
     auto fullscreen = gtk_button_new();

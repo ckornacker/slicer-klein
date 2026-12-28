@@ -85,7 +85,6 @@ struct VideoFrame
 };
 using Video = std::variant<VideoFrame, CameraError>;
 using Frame = std::function<void(Video)>;
-enum class FrameRate { Low = 5, Normal = 15, High = 30 };
 
 // All calls and callbacks run on the creating main context. Only one foreground
 // operation at a time. Closing a view detaches its callbacks synchronously.
@@ -100,7 +99,6 @@ public:
     virtual void select(const Device& device)                                            = 0;
     virtual void watch(Device device, Update update, std::function<void()> disconnected) = 0;
     virtual void set_light(Device device, bool on, Completion<Report> done)              = 0;
-    virtual void frame_rate(FrameRate rate)                                              = 0;
     virtual void camera(Frame show)                                                      = 0; // empty stops video
     virtual void unwatch()                                                               = 0;
     virtual void release()                                                               = 0;

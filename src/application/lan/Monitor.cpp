@@ -34,7 +34,6 @@ int dimension(GInputStream* stream, char separator, GCancellable* stop)
 class Capture final : public Camera
 {
     Frame                                                    show;
-    std::atomic<FrameRate>                                   rate;
     std::unique_ptr<GCancellable, decltype(&g_object_unref)> cancel{g_cancellable_new(), g_object_unref};
     std::thread                                              worker;
     std::atomic<gint64>                                      last_frame{0};
@@ -81,29 +80,15 @@ class Capture final : public Camera
                     !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
                     network_error = true;
             });
-            std::vector<guint8> discard;
-            gint64              next_frame = 0;
             for (;;) {
                 char magic[3], depth[4];
                 require(read_exact(output, magic, 3, stop) && std::string_view(magic, 3) == "P6\n");
                 int width  = dimension(output, ' ', stop);
                 int height = dimension(output, '\n', stop);
                 require(width * height <= 8847360 && read_exact(output, depth, 4, stop) && std::string_view(depth, 4) == "255\n");
-                const gsize size = width * height * 3;
-                // Throttle presentation without renegotiating the stream or
-                // ever duplicating frames from a slower camera.
-                const auto now      = g_get_monotonic_time();
-                const auto interval = G_TIME_SPAN_SECOND / static_cast<int>(rate.load());
-                if (now < next_frame) {
-                    discard.resize(size);
-                    require(read_exact(output, discard.data(), size, stop));
-                    continue;
-                }
+                const gsize     size   = width * height * 3;
                 g_autofree auto pixels = static_cast<guint8*>(g_malloc(size));
                 require(read_exact(output, pixels, size, stop));
-                // Advance the deadline on the source clock, without accumulating
-                // decode time or a backlog after a stall.
-                next_frame = (now - next_frame > interval ? now : next_frame) + interval;
                 auto bytes = g_bytes_new_take(g_steal_pointer(&pixels), size);
                 show(VideoFrame{width, height, {bytes, g_bytes_unref}});
                 last_frame = g_get_monotonic_time();
@@ -122,8 +107,7 @@ class Capture final : public Camera
     }
 
 public:
-    Capture(Session& session, Frame frame, FrameRate limit, const char* program)
-        : show(std::move(frame)), rate(limit), deadline(Clock::now() + 1s), decoder(program)
+    Capture(Session& session, Frame frame, const char* program) : show(std::move(frame)), deadline(Clock::now() + 1s), decoder(program)
     {
         // Kobra 4 firmware can require a stop/start transition. Keep both
         // delays on the service ticker so closing a window interrupts setup.
@@ -165,7 +149,6 @@ public:
         });
         return {};
     }
-    void frame_rate(FrameRate limit) override { rate = limit; }
     void stop(Session& session) override
     {
         g_cancellable_cancel(cancel.get());
@@ -181,13 +164,13 @@ public:
 };
 } // namespace
 
-std::unique_ptr<Camera> open_camera(Session& session, Frame frame, FrameRate rate)
+std::unique_ptr<Camera> open_camera(Session& session, Frame frame)
 {
     g_autofree char* program = g_find_program_in_path("ffmpeg");
     if (!program) {
         frame(CameraError::NoDecoder);
         return {};
     }
-    return std::make_unique<Capture>(session, std::move(frame), rate, program);
+    return std::make_unique<Capture>(session, std::move(frame), program);
 }
 } // namespace SlicerKlein::App::Lan

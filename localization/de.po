@@ -2033,18 +2033,6 @@ msgstr "Der Drucker hat die Änderung der Beleuchtung abgelehnt."
 msgid "Light change unconfirmed. Check the printer."
 msgstr "Änderung der Beleuchtung unbestätigt. Prüfen Sie den Drucker."
 
-msgid "5 fps"
-msgstr "5 B/s"
-
-msgid "15 fps"
-msgstr "15 B/s"
-
-msgid "30 fps"
-msgstr "30 B/s"
-
-msgid "Maximum Frame Rate"
-msgstr "Maximale Bildrate"
-
 msgid "Leave Fullscreen (Esc)"
 msgstr "Vollbild verlassen (Esc)"
 

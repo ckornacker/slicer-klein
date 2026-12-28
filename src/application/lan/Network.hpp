@@ -57,13 +57,16 @@ private:
 Report start(Session& session, const PrintRequest& request, GCancellable* stop, const Progress& progress);
 Report control(Session& session, const Control& request, GCancellable* stop);
 
+// Hand off decoded video to a viewer on its owning context. The viewer
+// owns the callback and can detach it synchronously by releasing it.
+Frame camera_delivery(GMainContext* owner, std::weak_ptr<Frame> viewer);
+
 class Camera
 {
 public:
-    virtual ~Camera()                                             = default;
-    virtual std::optional<CameraError> poll(Session& session)     = 0;
-    virtual void                       frame_rate(FrameRate rate) = 0;
-    virtual void                       stop(Session& session)     = 0;
+    virtual ~Camera()                                         = default;
+    virtual std::optional<CameraError> poll(Session& session) = 0;
+    virtual void                       stop(Session& session) = 0;
 };
-std::unique_ptr<Camera> open_camera(Session& session, Frame frame, FrameRate rate);
+std::unique_ptr<Camera> open_camera(Session& session, Frame frame);
 } // namespace SlicerKlein::App::Lan

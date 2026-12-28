@@ -1,5 +1,5 @@
 #include <catch2/catch.hpp>
-#include "application/lan/Protocol.hpp"
+#include "application/lan/Network.hpp"
 
 using namespace SlicerKlein::App::Lan;
 
@@ -46,6 +46,53 @@ TEST_CASE("LAN discovery only follows the private IPv4 sender", "[lan]")
     for (auto url : {"http://other:18088/flv", "http://192.168.10.42:8080/flv", "http://user@192.168.10.42:18088/flv",
                      "http://192.168.10.42:18088@other/flv", "file:///tmp/test"})
         CHECK_FALSE(camera_url(printer.host, url));
+}
+
+TEST_CASE("Camera playback keeps only the newest frame while the viewer is busy", "[lan]")
+{
+    g_autoptr(GMainContext) context = g_main_context_new();
+    std::vector<Video> seen;
+    auto               viewer  = std::make_shared<Frame>([&](Video value) {
+        REQUIRE(g_main_context_is_owner(context));
+        seen.push_back(std::move(value));
+    });
+    auto               deliver = camera_delivery(context, viewer);
+    auto               frame   = [](guint8 pixel) {
+        guint8 rgb[] = {pixel, 0, 0};
+        return VideoFrame{1, 1, {g_bytes_new(rgb, sizeof rgb), g_bytes_unref}};
+    };
+
+    // Hold off main-context dispatch for an entire burst.
+    auto                  first  = frame(1);
+    std::weak_ptr<GBytes> pixels = first.pixels;
+    deliver(std::move(first));
+    for (int i = 2; i <= 100; ++i)
+        deliver(frame(i));
+    CHECK(pixels.expired());
+    CHECK(seen.empty());
+    REQUIRE(g_main_context_iteration(context, false));
+    REQUIRE(seen.size() == 1);
+    auto& latest = std::get<VideoFrame>(seen.back());
+    CHECK(*static_cast<const guint8*>(g_bytes_get_data(latest.pixels.get(), nullptr)) == 100);
+    CHECK_FALSE(g_main_context_pending(context));
+
+    deliver(frame(101));
+    REQUIRE(g_main_context_iteration(context, false));
+    REQUIRE(seen.size() == 2);
+    deliver(frame(102));
+    deliver(CameraError::Interrupted);
+    deliver(frame(103));
+    REQUIRE(g_main_context_iteration(context, false));
+    REQUIRE(seen.size() == 3);
+    CHECK(std::get<CameraError>(seen.back()) == CameraError::Interrupted);
+    deliver(frame(104));
+    CHECK_FALSE(g_main_context_pending(context));
+
+    auto retry = camera_delivery(context, viewer);
+    retry(frame(105));
+    viewer.reset();
+    REQUIRE(g_main_context_iteration(context, false));
+    CHECK(seen.size() == 3);
 }
 
 TEST_CASE("Camera and light reports are independent of print authorization", "[lan]")

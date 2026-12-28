@@ -842,7 +842,9 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     pump(500);
     auto win = camera_window();
     require(win && !gtk_window_get_modal(win) && gtk_window_get_resizable(win), "Camera not detachable");
-    auto video   = GTK_WIDGET(win);
+    auto video = GTK_WIDGET(win);
+    require(!descendant(video, GTK_TYPE_DROP_DOWN), "Unexpected camera playback setting");
+    require(lan.streams == 1, "Opening the camera should start one stream");
     auto picture = GTK_PICTURE(descendant(video, GTK_TYPE_PICTURE));
     auto texture = gtk_picture_get_paintable(picture);
     require(texture && gdk_paintable_get_intrinsic_width(texture) == 1280 && gdk_paintable_get_intrinsic_height(texture) == 720 &&
@@ -866,12 +868,6 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     lan.accessory(CameraAvailability::Present, true);
     require(gtk_toggle_button_get_active(light) && adw_switch_row_get_active(sw) && lan.changes == std::vector<bool>{true, false, false},
             "Remote update echoed a command");
-    auto rates = GTK_DROP_DOWN(descendant(video, GTK_TYPE_DROP_DOWN));
-    require(gtk_drop_down_get_selected(rates) == 1, "Wrong default rate");
-    gtk_drop_down_set_selected(rates, 0);
-    require(lan.limit == FrameRate::Low, "Low rate ignored");
-    gtk_drop_down_set_selected(rates, 2);
-    require(lan.limit == FrameRate::High && lan.streams == 1, "Changing rate restarted video");
     // The kiosk compositor forces every toplevel fullscreen. With a normal
     // desktop compositor exercise the full round trip as well.
     bool kiosk = gtk_window_is_fullscreen(win);
