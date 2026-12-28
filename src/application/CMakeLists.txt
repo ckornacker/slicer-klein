@@ -1,5 +1,4 @@
 find_package(LibXml2 REQUIRED)
-find_package(PkgConfig REQUIRED)
 pkg_check_modules(ARCHIVE REQUIRED IMPORTED_TARGET libarchive)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET pangocairo)
@@ -38,16 +37,13 @@ endif()
 install(TARGETS slicer-klein-step RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 add_library(slicer_application
-    Workspace.cpp Workspace.hpp
+    Anycubic.hpp Workspace.cpp Workspace.hpp
     Geometry.cpp Geometry.hpp Solids.hpp Design.cpp Design.hpp Import.cpp
     ProjectFile.cpp
     Profiles.cpp Profiles.hpp
     Slicing.cpp Slicing.hpp
 )
-add_dependencies(slicer_application slicer-klein-step)
-
-target_compile_features(slicer_application PUBLIC cxx_std_17)
-target_include_directories(slicer_application PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_include_directories(slicer_application PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_include_directories(slicer_application SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/deps_src/eigen
     PRIVATE ${PROJECT_SOURCE_DIR}/deps_src)
 target_link_libraries(slicer_application PRIVATE LibXml2::LibXml2 PkgConfig::ARCHIVE PkgConfig::GIO PkgConfig::CAIRO manifold)

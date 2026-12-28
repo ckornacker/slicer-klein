@@ -6,7 +6,7 @@ import pathlib
 import sys
 from unittest.mock import AsyncMock, patch
 
-spec = importlib.util.spec_from_file_location("lan", pathlib.Path(__file__).parents[2] / "src/application/lan.py")
+spec = importlib.util.spec_from_file_location("lan", pathlib.Path(__file__).parents[1] / "src/application/lan.py")
 lan = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lan)
 

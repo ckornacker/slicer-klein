@@ -29,13 +29,9 @@ void setup_language()
     std::error_code ec;
     auto            bin    = App::fs::read_symlink("/proc/self/exe", ec).parent_path();
     App::fs::path   locale = GNOME_LOCALEDIR;
-    for (auto prefix : {bin.parent_path(), bin.parent_path().parent_path()}) {
-        auto path = prefix / "share/locale";
-        if (App::fs::exists(path / "de/LC_MESSAGES/slicer-klein.mo", ec)) {
-            locale = path;
-            break;
-        }
-    }
+    auto            path   = bin.parent_path() / "share/locale";
+    if (App::fs::exists(path / "de/LC_MESSAGES/slicer-klein.mo", ec))
+        locale = path;
     bindtextdomain("slicer-klein", locale.c_str());
     bind_textdomain_codeset("slicer-klein", "UTF-8");
     textdomain("slicer-klein");

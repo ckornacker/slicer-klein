@@ -24,7 +24,7 @@ try:
 except ImportError:
     sys.exit(77)
 
-spec = importlib.util.spec_from_file_location("lan", Path(__file__).parents[2] / "src/application/lan.py")
+spec = importlib.util.spec_from_file_location("lan", Path(__file__).parents[1] / "src/application/lan.py")
 lan = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lan)
 

@@ -14,7 +14,7 @@ if [[ -n ${SLICER_SCREENSHOTS:-} ]]; then
     export SLICER_SCREENSHOTS="$(realpath "$SLICER_SCREENSHOTS")"
 fi
 weston --backend=headless --shell=kiosk-shell.so --width="${WIDTH:-1320}" --height="${HEIGHT:-860}" \
-    --renderer=pixman --no-config -S "$WAYLAND_DISPLAY" --log="$XDG_RUNTIME_DIR/weston.log" &
+    --renderer=pixman --idle-time=0 --no-config -S "$WAYLAND_DISPLAY" --log="$XDG_RUNTIME_DIR/weston.log" &
 compositor=$!
 cleanup() {
     kill "$compositor" 2>/dev/null || true
@@ -30,4 +30,4 @@ if [[ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then
     cat "$XDG_RUNTIME_DIR/weston.log"
     exit 1
 fi
-ctest --test-dir "$build_dir" --output-on-failure -R '^gnome-'
+ctest --test-dir "$build_dir" --output-on-failure -R "${2:-^gnome-}"

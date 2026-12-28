@@ -5,7 +5,7 @@ import zipfile
 
 directory = Path(sys.argv[1])
 with zipfile.ZipFile(directory / "shapes.zip", "w", zipfile.ZIP_DEFLATED) as models:
-    models.write(Path(__file__).parents[1] / "data/20mm_cube.obj", "../../cube.obj")
+    models.write(Path(__file__).parent / "data/20mm_cube.obj", "../../cube.obj")
     models.writestr("folder/one.stl", "solid\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendsolid\n")
     models.writestr("folder/ignore.txt", "unused")
 with zipfile.ZipFile(directory / "saved.3mf", "w", zipfile.ZIP_DEFLATED) as plates:
