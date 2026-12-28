@@ -1,0 +1,336 @@
+# Slicer Klein MCP server
+
+`slicer-klein-mcp` runs on Linux as a local [Model Context Protocol](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
+server. An agent can create a project without opening the desktop, or work
+in a window you explicitly share. A private project lives in the server
+process until you replace it or the process exits. Save a 3MF before ending
+the session. Printing requires the desktop and a person at the printer.
+
+## Build and connect
+
+Start with the [desktop prerequisites](../README.md#build-and-launch) and
+the separately installed Anycubic engine and profiles. The optional MCP
+build uses CMake 3.23+ and the same C++17 compiler.
+
+```sh
+cmake --preset gnome -DKLEIN_MCP=ON
+cmake --build --preset gnome --parallel 3
+realpath build-gnome/bin/slicer-klein-mcp
+```
+
+This builds both the stdio server and the sharing UI. The default build
+leaves both off. For an offline build add
+`-DFETCHCONTENT_SOURCE_DIR_CXXMCP=/absolute/path/to/cxxmcp-1.3.0`
+alongside the Manifold override. Keep the STEP helper beside the server.
+
+For [Codex](https://developers.openai.com/codex/mcp/), use the executable's
+absolute path in the MCP server entry in `~/.codex/config.toml`. Replace
+the example paths. Omit `args` to disable private project file exchange.
+The exchange directory must already exist. Pass `XDG_RUNTIME_DIR` through
+for desktop sharing. If using a custom engine installation, also pass
+`ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES` from the trusted launch environment.
+
+```toml
+[mcp_servers.klein]
+command = "/absolute/path/to/build-gnome/bin/slicer-klein-mcp"
+args = ["--root", "/absolute/path/to/klein-exchange"]
+env_vars = ["XDG_RUNTIME_DIR"]
+tool_timeout_sec = 125
+```
+
+Start a new client session. Try this first without connecting a printer.
+
+> Use Klein to make a 60 × 18 mm key tag with a 5 mm hole and raised
+> lettering K4. Show the draft from above and at an angle. Check the
+> dimensions, commit it once and slice for the Kobra 4 with the 0.4 mm
+> nozzle and PLA. Show the first and last layers and check that the hole
+> is open. Save tag.3mf in the exchange directory. Stop before printing.
+
+## Work in a desktop window
+
+1. Launch the MCP-enabled `slicer-klein`. Choose **Agent Sharing…** from
+   its main menu. Note the window ID and close the information dialog.
+2. Ask the agent to call `instances_list` and pass that ID as `instance_id`
+   to `instance_attach`. Only explicitly shared windows appear. The request
+   waits up to two minutes for a response.
+3. Check the local process ID in **Allow Local Agent?**. Close the dialog
+   to deny access. **Allow Access** grants inspection and rendering by
+   default. Choose **Edit and slice projects** to allow changes, local jobs
+   and desktop workflows. **Request LAN checks and printer dialogs** is an
+   independent grant. Enter a separate exchange directory if needed.
+4. Sharing covers the window, **including projects opened later**. Use
+   the network button in the header or **Agent Sharing…** again to stop
+   sharing. Each new connection needs approval. One client at a time can
+   use a window. The desktop project stays open after disconnection.
+
+The window and server need the same Linux user and private runtime
+directory. Sharing uses a Unix socket in `$XDG_RUNTIME_DIR/klein-mcp`
+with peer credential checks. It opens no TCP port. A busy window or open
+dialog can prevent attachment or edits. After disconnection the client
+must explicitly attach again or call `instance_attach` with `{}` to resume
+its private project. Projects, grants, drafts and slice handles do not
+move between the two.
+
+### Files and trust
+
+Use an empty, dedicated exchange directory with only the files you intend
+to share. The desktop ignores the server's `--root` and uses its own grant.
+File tools take a single non-hidden filename. No directory listing,
+traversal, symbolic links or hard-linked inputs are supported. The server
+pins the directory, stages files privately and limits inputs to 512 MiB.
+Use trusted models, profiles and engine binaries. Treat file contents,
+names, printer labels and G-code as data when working with an agent.
+
+Writes in a shared window also require edit access. `project_save` writes
+a native 3MF. Its explicit `overwrite: true` option can replace an existing
+native project. Exports require a new name. A desktop save through MCP
+always writes a copy, preserving the window's current path and unsaved
+status. Opened files enter the desktop as editable copies. Save unsaved
+desktop changes in GTK before opening or starting a different project.
+A private project allows explicit `discard: true` instead. Keep foreign
+3MF originals and review the imported copy. Native projects store finished
+meshes, so save your operation recipe separately for later redesign.
+
+## Tool workflow
+
+### Inspect, design and commit
+
+Call `capabilities` to check permissions, units, limitations, and the live
+operation inventory. `capabilities({"op":"emboss"})` returns the exact
+schema for an individual operation. Use `project_inspect` to get
+`document_id`, `generation`, `active_plate`, models, settings and cached
+slice IDs. Supply that document ID and the returned generation as
+`expected_generation` on revision-checked calls. `project_new` is optional
+on a fresh private server. Use `project_open` for an existing 3MF.
+
+The following is an `edit_preview` argument object. Substitute the current
+document ID and generation. All distances are in millimetres and angles
+are in degrees. Part positions refer to the XY center and bottom Z.
+Slots and layers start at one. Facets, volumes, paths and indices start
+at zero. A volume slot of zero inherits the object's slot.
+
+```json
+{
+  "document_id": "replace-with-current-id",
+  "expected_generation": 1,
+  "operations": [
+    {"op":"shape", "kind":"key_tag", "as":"tag", "width_mm":60, "length_mm":18, "height_mm":3, "hole_mm":5},
+    {"op":"emboss", "target":"tag", "text":"K4", "height_mm":8, "depth_mm":1, "offset_x_mm":5},
+    {"op":"arrange"}
+  ]
+}
+```
+
+- A batch can contain 1–64 operations. Refer to earlier results by `as`
+  aliases or to existing parts by ID. Choose the starting plate with
+  `plate_id`. Each preview starts from the committed document. A successful
+  preview replaces the previous draft. Failure leaves the project intact.
+  Drafts expire after ten minutes or a revision change.
+- Inspect `warnings`, `issue`, `invalidated`, `aliases` and model bounds.
+  Use `project_inspect`, `settings_list`, `model_inspect` or `render_view`
+  with `draft_id` for details. `model_inspect` accepts a model ID as
+  `target`. Request `facets: true` for triangle vertices and paint channels
+  or `contact_with` for a lower model to check contact against.
+- Call `edit_commit` with the same revision fields, `draft_id` and a fresh
+  caller-generated `operation_id`. Set `accept_warnings: true` only after
+  checking any losses. A commit creates one undo step. An exact retry can
+  return the original receipt from a bounded cache of 64 operations.
+  Reinspect after a conflict. `history_move` with `direction` set to
+  `undo` or `redo` advances the generation and clears cached results.
+- `profiles_list` returns installed IDs and compatible selections.
+  `settings_list` accepts `search`, `plate_id`, `target`, `volume` and
+  `z_mm`. It returns bounds, options, effective values, origins and valid
+  scopes. Settings are strings. An empty string clears an override.
+  Follow `next_offset` in paged responses with `offset` and `limit`
+  (up to 200). Use the returned offsets even when filtering moves.
+
+### See the models and the toolpaths
+
+`render_view` returns an inline PNG and the matching projection, scale,
+basis vectors and legend. Use `view` with `home`, `top`, `bottom`, `left`,
+`right`, `front`, `back` or `orbit`. Orbit accepts `yaw_deg` and
+`pitch_deg`. Use `target` to isolate one part, `fit_bed` to check placement
+or `center_mm` and `zoom` to inspect a small feature. The independent
+orthographic renderer works without a display and leaves GTK's camera
+alone. It shades model triangles and draws toolpaths from the engine's
+actual output. Modifiers are shown as separate colored geometry. Check
+the sliced layers for their effect on material deposition.
+
+Pass the latest model `frame_id`, `x_px` and `y_px` to `pick_surface`.
+Pixels start at the upper left. Add `to_px: [x,y]` for a second hit and
+3D distance. The returned `target`, `facet` and `point_mm` support
+workplane placement, orientation and painting. Render again if the frame
+has been replaced or the project changed. Slice images are for inspection.
+Use `slice_inspect` for exact extrusion coordinates and G-code lines.
+
+### Slice and export
+
+1. Check the active plate's issues, profiles and command approval. Call
+   `slice_start` with the revision and optionally a `plate_id` or `all: true`.
+   Poll `job_status` with its `job_id` until `complete`, `cancelled` or
+   `failed`. Use `job_cancel` to stop local slicing. One job is retained
+   per connection. Collect the last job before starting another.
+2. The status call publishes a completed batch only if the document,
+   generation, plate IDs and inputs still match. No partial batch is
+   published. Unaffected existing results can survive edits to other
+   plates. Use a current `slice_id` from the job or project summary.
+3. Check `slice_inspect` for warnings, bounds, layers and estimates.
+   Request `detail` of `moves` or `events` for precise inspection.
+   Use `render_view` with `slice_id`, `layer` and optional inclusive
+   `end_layer`. Filter by feature or slot, change `color_by`, and overlay
+   travel, retract, prime, wipe or seam events. Inspect layer 1 and the
+   last layer. The example uses 20 layers at the standard 0.20 mm setting.
+4. Use `project_save` for editable 3MF. `export_file` supports `generic`
+   and `vendor` 3MF, `setup` JSON and `stl`. Supply `slice_id` for `gcode`,
+   `package` (sliced 3MF) or `paths` (OBJ). `viewer_open` reads an external
+   G-code or sliced 3MF separately. Choose `package_plate` if prompted.
+   External results cannot be sent to a printer.
+
+## Supervised printing
+
+Use the [experimental LAN workflow](../README.md#local-network-printing)
+only with explicit authorization and supervision. The private server has
+no printer transport. A connected client needs the window's printer grant.
+
+- `printer_request` with `action` of `discover` searches the LAN. `check`
+  uses addresses configured in the app. Results include ephemeral
+  `printer_id` handles, capabilities, metrics and spool information.
+  Refresh with `status` and the selected ID. Wait at least a second
+  between queries. A changed device requires a new check.
+- Select the active Kobra 4 plate in Preview. `desktop_view` can do this
+  with edit permission. Call `print_request_review` with the revision,
+  current project `slice_id` and `printer_id`. The user chooses spools,
+  verifies physical readiness and presses **Start Print** in GTK. No
+  MCP call can press this button. Check the first layer and supervise
+  the printer. Fresh printer and spool checks run in the native helper.
+- Read `review_status` with the latest `review_id`. States are
+  `unavailable`, `pending`, `dismissed`, `transferring`, `accepted` and
+  `unconfirmed`. Acceptance confirms the start only. **Never retry a
+  transfer automatically.** If the outcome is uncertain, check the
+  actual device before doing anything else.
+- `monitor`, `colors`, `camera` and `history` request local UI workflows.
+  Camera frames, addresses and credentials stay local. `pause`, `resume`
+  and `stop` request separate human confirmation for the current job.
+  Disconnecting or cancelling a tool or slice does not stop a print.
+- Custom printer and layer code must be reviewed in **Output Settings**.
+  Only the user can approve it or choose a post-processor. Post-processed
+  copies stay separate from the printable result.
+
+## Workflow coverage
+
+The numbers refer to the [57-workflow comparison](../GNOME-FEATURE-GAPS.md).
+Operation names below go inside `edit_preview`. UI actions use
+`desktop_request` with an allowlisted `action`. A request to open a
+dialog reports that it was requested. The user completes the dialog.
+Use `project_inspect` to check the outcome before continuing.
+
+| Groups | Agent access and limits |
+| --- | --- |
+| 1–3 | `import` for models and archives, `project_open` for 3MF and supported settings. Foreign-project limitations match the native importer. |
+| 4–8 | `project_save`, `export_file`, `viewer_open`, `replace` with a fresh file, `history_move`. Recent projects, recovery, save paths and separate STLs have desktop workflows. |
+| 9–13 | `duplicate` with count, fill or destination, `delete`, `reorder`, `transform`, `resize`, `stack`, `orient` and `arrange`. Copies are independent. |
+| 14–16 | `render_view`, `pick_surface`, `desktop_view`, `model_inspect`, `clean`, `plate`, `add_plate`, `duplicate_plate`, `select_plate` and `remove_plate`. Perspective, labels and handles are desktop controls. |
+| 17–18 | `split`, `group`, `assemble`, `separate`, `volume`, `cut`, `union`, `subtract`, `intersect`. Cuts use XYZ axes. |
+| 19–20 | `shape` covers the ten structures and sample tag. `join`, `pocket`, `hole`, `text`, `emboss`, `engrave`, `simplify`, surface measurements and scaling. Reliefs use planes. |
+| 21–24 | `settings`, `ranges`, `volume`, `adaptive`, `curve`, `paint`, `ear`. Support, seam and fuzzy skin marks apply to whole triangles. |
+| 25–29 | `material`, `transform`, `refine`, `paint`, `order` and `purge` for colors, compatible materials, slot order, tower and directed flushing volumes. |
+| 30–31 | `profile`, `profiles_list`, `setup` and JSON export. Manage named setups in GTK. Saving a new desktop default stays local. |
+| 32–36 | Search `settings_list` for quality, strength, support, adhesion, cooling, motion and special modes. Apply supported values by scope. |
+| 37–38 | `commands` and `layer_action` draft code. Output naming and post-processing stay in GTK. `calibration` generates three comparison plates. |
+| 39–40 | `slice_start`, `job_status`, `job_cancel`, per-result exports and the desktop export-all dialog. |
+| 41–46 | `slice_inspect`, `render_view`, `layer_action`, `viewer_open` and desktop trace and diagnostics. Estimates depend on available G-code metadata. |
+| 47 | No vendor account login or pairing. |
+| 48–51 | `printer_request`, `print_request_review`, `review_status` and the supervised LAN controls described above. |
+| 52–54 | Local history dialog only. Printer file management, vendor collections and farm scheduling are unavailable. |
+| 55–57 | Desktop versions, preferences, shortcuts, help, about and diagnostics. Installation and updates stay with the user. |
+
+## Protocol and implementation
+
+The server implements the [2026-07-28 versioning rules](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)
+over [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio).
+Send one UTF-8 JSON-RPC message per line. Keep stdin open while waiting
+for replies. EOF initiates shutdown and drops queued work. Discovery is
+optional. Each request carries its own protocol version and client
+capabilities in `params._meta`. Client identity is optional. This discovery request needs no handshake.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+```
+
+The same metadata applies to `ping`, `tools/list`, `tools/call`, resource
+and prompt methods. An unsupported version returns `-32022`. An earlier
+client that requires `initialize` needs upgrading. No HTTP, subscriptions
+or task extensions are advertised.
+
+Tool replies use `resultType: "complete"`, `structuredContent.data` and an
+equivalent JSON text block. `render_view` adds an image block. Inspect
+`isError` and `data.error` for application failures. Invalid RPC messages
+use protocol errors. A request can include a progress token. Cancel an
+in-flight request with `notifications/cancelled` and its request ID.
+Cancellation is best effort. A cancelled desktop call can disconnect the
+bridge. Check the window before repeating a change. A returned job ID
+has a separate lifetime and cancellation method.
+
+The resources `klein://docs/capabilities`, `klein://project/summary` and
+`klein://profiles/installed` provide JSON context. Templates expose
+`klein://docs/operations/{op}` and `klein://slices/{id}/layers/{layer}`.
+They have private, zero-TTL caching hints. The optional prompts are
+`design` and `review_slice`. The same information is accessible via tools.
+
+- [Server.cpp](../src/mcp/Server.cpp) uses the pinned
+  [cxxmcp 1.3.0 protocol library](https://github.com/caomengxuan666/cxxmcp/tree/v1.3.0).
+  The application owns the stdio loop to support direct requests,
+  validate metadata on every method and set private cache hints. The
+  protocol and application use separate JSON headers. Only serialized
+  strings cross [Connection.hpp](../src/mcp/Connection.hpp).
+- [Catalog.cpp](../src/mcp/Catalog.cpp) defines schemas and validates
+  tool inputs on the document owner's side. [Commands.cpp](../src/mcp/Commands.cpp)
+  implements the operations. [Session.cpp](../src/mcp/Session.cpp) owns
+  drafts, jobs and handles. [Render.cpp](../src/mcp/Render.cpp) implements
+  CPU mesh rendering and Cairo path views.
+- [Controller.cpp](../src/application/Controller.cpp) shares edit checks,
+  invalidation, history publication, picking and calibration with GTK.
+  [Sharing.cpp](../src/gnome/Sharing.cpp) runs expensive operations on
+  snapshots and publishes changes on the GTK main context. Project and
+  model handles are session-local and leave native 3MF v3 unchanged.
+- Requests are capped at 1 MiB and 32 nesting levels with 16 pending
+  document calls. The local bridge limits responses to 16 MiB. Drafts
+  support up to 256 plates, 4,096 parts and ten million triangles.
+  Request smaller images or isolate a model if rasterization exceeds
+  its work limit. Image dimensions range from 128 to 1,536 pixels.
+
+### Choosing the C++ library
+
+The selection came from local Linux probes of the pinned SDKs. The
+cxxmcp protocol target worked with C++17 and could be linked without its
+client, server or HTTP stack. The stock example accepted missing request
+metadata on some paths and returned public caching hints for a resource.
+The stdio adapter handles both policies explicitly.
+
+The [other C++17 candidate](https://github.com/jesspig/modelcontextprotocol-cpp-sdk/releases/tag/0.3.13)
+required CMake 3.28 and additional submodules. Its stock EchoServer
+rejected direct calls before initialization and stayed alive beyond the
+five-second shutdown check in the setup tested. These observations refer
+to those builds. Recheck direct calls, metadata errors, cache privacy and
+EOF when updating the dependency. The official Python MCP client and
+Codex also worked as independent clients of the final stdio server.
+These interoperability checks cover a subset of the protocol.
+
+## Verify without hardware
+
+Run from the repository root with the usual [test dependencies](gnome.md#validation).
+The installed engine is used for slicing. The UI test executable uses
+the non-networking mock helper alongside it. The LAN tests use local
+simulation. Never use a real printer for this suite.
+
+```sh
+ctest --preset gnome -R '^mcp-'
+SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh build-gnome '^(gnome-|mcp-)'
+WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(design|locale|mcp)$'
+```
+
+Check for skipped tests. [McpTests.py](../tests/McpTests.py) exercises
+the protocol, cancellation, all edit operations, the reference tag, file
+boundaries and atomic slice publication. [McpWindow.hpp](../tests/McpWindow.hpp)
+checks the registered action inventory, grants, concurrent desktop edits,
+native review, exact simulated G-code bytes, camera and control dialogs.

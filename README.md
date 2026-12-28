@@ -54,6 +54,19 @@ export ANYCUBIC_ENGINE=/usr/bin/AnycubicSlicerNext
 export ANYCUBIC_PROFILES=/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic
 ```
 
+## Connect a coding agent
+
+Build with `cmake --preset gnome -DKLEIN_MCP=ON` and then
+`cmake --build --preset gnome --parallel 3`. This optional build needs
+CMake 3.23+ and adds `build-gnome/bin/slicer-klein-mcp` and the
+**Agent Sharing…** menu. Sharing starts off.
+
+A local MCP client can build a private project or request access to a
+specific window. It can inspect settings, preview edits, pick surfaces in
+PNG views and inspect actual sliced paths. A person reviews and starts
+each print in Slicer Klein. See the [MCP guide](agents/mcp.md) for
+Codex setup, file access, the key tag example and simulator tests.
+
 ## From first model to G-code
 
 1. **Print Setup** selects the printer, nozzle, filament and quality profile.

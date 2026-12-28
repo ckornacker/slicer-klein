@@ -104,6 +104,9 @@ Window::Window(GtkApplication* application)
     bind_profiles();
     bind_preview();
     bind_printers();
+#ifdef KLEIN_MCP
+    bind_sharing();
+#endif
     g_object_bind_property(get("split"), "show-sidebar", get("sidebar-toggle"), "active",
                            GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
     auto narrow = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 930sp"));
@@ -212,6 +215,9 @@ Window::Window(GtkApplication* application)
 
 Window::~Window()
 {
+#ifdef KLEIN_MCP
+    sharing.reset();
+#endif
     if (backup_timer)
         g_source_remove(backup_timer);
     std::error_code ec;

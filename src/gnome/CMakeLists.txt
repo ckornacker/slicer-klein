@@ -9,6 +9,9 @@ add_library(gnome_ui OBJECT
     Language.cpp Window.cpp Window.hpp Forms.hpp Printers.cpp LanClient.hpp LanClient.cpp
     Design.cpp Editor.cpp Files.cpp Presets.cpp Preview.cpp Settings.cpp Viewer.cpp
     BuildPlate.cpp Viewport.cpp Viewport.hpp Guides.cpp "${ASSETS}")
+if(KLEIN_MCP)
+    target_sources(gnome_ui PRIVATE Sharing.cpp)
+endif()
 target_link_libraries(gnome_ui PUBLIC slicer_application PkgConfig::GNOME)
 target_include_directories(gnome_ui SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/deps_src)
 target_compile_options(gnome_ui PRIVATE -Wall -Wextra)

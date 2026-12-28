@@ -2020,3 +2020,51 @@ msgstr "Klicken Sie mit gedrückter Strg-Taste auf zwei Modelle und wählen Sie 
 
 msgid "Drag to move. Ctrl-click to select more models. Open Design to add shapes, cut or measure."
 msgstr "Ziehen Sie Modelle zum Verschieben. Wählen Sie mit Strg und Klick weitere Modelle aus. Unter „Entwerfen“ können Sie Formen hinzufügen, schneiden und messen."
+
+msgid "Allow Local Agent?"
+msgstr "Lokalen Agenten zulassen?"
+
+msgid "Share this window"
+msgstr "Dieses Fenster freigeben"
+
+msgid "A local process wants to read this window, including future projects. Allow only an agent you just started. Stop sharing from the window header."
+msgstr "Ein lokaler Prozess möchte dieses Fenster einschließlich künftiger Projekte lesen. Lassen Sie nur einen gerade gestarteten Agenten zu. Sie können die Freigabe über die Kopfleiste beenden."
+
+msgid "Process ID"
+msgstr "Prozess-ID"
+
+msgid "Edit and slice projects"
+msgstr "Projekte bearbeiten und slicen"
+
+msgid "Request LAN checks and printer dialogs"
+msgstr "LAN-Prüfungen und Druckerdialoge anfordern"
+
+msgid "Exchange directory (optional)"
+msgstr "Austauschordner (optional)"
+
+msgid "Use a dedicated folder. The agent can import files and save copies there. Printing still requires your approval."
+msgstr "Verwenden Sie einen eigenen Ordner. Der Agent kann dort Dateien importieren und Kopien speichern. Zum Drucken ist weiterhin Ihre Zustimmung erforderlich."
+
+msgid "Allow Access"
+msgstr "Zugriff zulassen"
+
+msgid "Choose an existing folder with an absolute path."
+msgstr "Geben Sie den absoluten Pfad eines vorhandenen Ordners an."
+
+msgid "Could not share this window."
+msgstr "Dieses Fenster konnte nicht freigegeben werden."
+
+msgid "Stop Sharing with Agents"
+msgstr "Freigabe für Agenten beenden"
+
+msgid "Sharing stopped"
+msgstr "Freigabe beendet"
+
+msgid "Share with an Agent"
+msgstr "Für einen Agenten freigeben"
+
+msgid "Select this window ID in your agent, then allow the connection here. Use the network button in the header to stop sharing."
+msgstr "Wählen Sie diese Fenster-ID in Ihrem Agenten aus und erlauben Sie dann hier die Verbindung. Über die Netzwerkschaltfläche in der Kopfleiste beenden Sie die Freigabe."
+
+msgid "Agent Sharing…"
+msgstr "Agentenfreigabe …"

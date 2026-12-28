@@ -72,12 +72,23 @@ private:
     void        bind_printers();
     void        printer_setup(bool printing);
     void        check_printers(bool printing, bool discover);
-    void        show_printer(const std::string& data);
-    void        review_print(const std::string& data);
-    void        printer_command(const std::string& command, std::shared_ptr<App::Result> output = {});
-    void        print_history();
-    void        bind_profiles();
-    void        bind_preview();
+    struct Review
+    {
+        std::string              id = App::session_id();
+        std::atomic<const char*> state{"pending"};
+        bool                     active = true;
+    };
+    void show_printer(const std::string& data, const std::string& requested = {});
+    void review_print(const std::string& data, std::shared_ptr<Review> review = {});
+    void printer_command(const std::string& command, std::shared_ptr<App::Result> output = {}, std::shared_ptr<Review> review = {});
+    void print_history();
+#ifdef KLEIN_MCP
+    struct Sharing;
+    std::shared_ptr<Sharing> sharing;
+    void                     bind_sharing();
+#endif
+    void                                           bind_profiles();
+    void                                           bind_preview();
     std::function<void(int, std::string)>          progress(std::string prefix = {});
     void                                           plate_result(std::shared_ptr<App::Result> output);
     void                                           switch_plate(size_t index);

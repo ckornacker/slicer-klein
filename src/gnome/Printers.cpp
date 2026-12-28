@@ -243,10 +243,13 @@ void Window::check_printers(bool printing, bool discover)
         });
 }
 
-void Window::review_print(const std::string& data)
+void Window::review_print(const std::string& data, std::shared_ptr<Review> review)
 {
-    auto report = Json::parse(data);
-    auto output = result;
+    auto report     = Json::parse(data);
+    auto output     = result;
+    auto generation = history.generation();
+    if (review)
+        review->state = "unavailable";
     if (!output || output->machine != project().machine || profiles->machine(project()).model != "Anycubic Kobra 4")
         throw std::runtime_error(_("Slice again before sending."));
     if (!report.at("kobra").get<bool>()) {
@@ -346,19 +349,33 @@ void Window::review_print(const std::string& data)
         changed(choice.row, "selected", update);
     changed(ready, "active", update);
     update();
+    if (review) {
+        review->state = "pending";
+        fired(f.dialog, "closed", [review] {
+            if (std::string(review->state.load()) == "pending")
+                review->state = "dismissed";
+        });
+    }
     clicked(next, [=]() mutable {
+        if ((review && !review->active) || history.generation() != generation) {
+            adw_dialog_close(f.dialog);
+            toast(_("Slice again before sending."));
+            return;
+        }
         if (busy || output != result || !active(ready) || !gtk_widget_is_sensitive(next))
             return;
         gtk_widget_set_sensitive(next, false);
         for (auto& choice : choices)
             command["targets"].push_back(choice.slots.at(index_of(choice.row)));
+        if (review)
+            review->state = "transferring";
         adw_dialog_close(f.dialog);
-        printer_command(command.dump(), output);
+        printer_command(command.dump(), output, review);
     });
     f.show(window());
 }
 
-void Window::printer_command(const std::string& command, std::shared_ptr<Result> output)
+void Window::printer_command(const std::string& command, std::shared_ptr<Result> output, std::shared_ptr<Review> review)
 {
     auto transfer = std::make_shared<bool>(true);
     auto update   = [this, token = std::weak_ptr<bool>(transfer)](int percent) {
@@ -377,8 +394,17 @@ void Window::printer_command(const std::string& command, std::shared_ptr<Result>
             },
             apply, [](gpointer data) { delete static_cast<Action*>(data); });
     };
-    job(output ? _("Checking printer and sending plate…") : _("Waiting for printer…"), [this, command, output, transfer, update] {
-        auto report = Lan::request(Json::parse(command), output ? std::string_view(output->gcode) : std::string_view{}, update);
+    job(output ? _("Checking printer and sending plate…") : _("Waiting for printer…"), [this, command, output, transfer, update, review] {
+        Json report;
+        try {
+            report = Lan::request(Json::parse(command), output ? std::string_view(output->gcode) : std::string_view{}, update);
+            if (review)
+                review->state = "accepted";
+        } catch (...) {
+            if (review)
+                review->state = "unconfirmed";
+            throw;
+        }
         return [this, report, output] {
             if (output) {
                 try {
@@ -476,7 +502,7 @@ struct Camera
 };
 } // namespace
 
-void Window::show_printer(const std::string& data)
+void Window::show_printer(const std::string& data, const std::string& requested)
 {
     auto  report = std::make_shared<Json>(Json::parse(data));
     auto& r      = *report;
@@ -527,19 +553,21 @@ void Window::show_printer(const std::string& data)
     };
     clicked(pause, [=] { controls(false); });
     clicked(stop, [=] { controls(true); });
-    auto video = std::make_shared<Camera>();
+    auto   video = std::make_shared<Camera>();
+    Action open_camera;
     if (r.value("camera", false) && r.value("kobra", false)) {
         auto camera = gtk_button_new_from_icon_name("camera-video-symbolic");
         gtk_widget_set_tooltip_text(camera, _("Printer Camera"));
         adw_header_bar_pack_end(f.header, camera);
-        clicked(camera, [=] {
+        open_camera = [=] {
             auto dialog = video->open(window());
             fired(dialog, "closed", [video] {
                 video->view = video->status = nullptr;
                 if (video->toggle)
                     video->toggle(false);
             });
-        });
+        };
+        clicked(camera, open_camera);
     }
     auto                                            slots = r.at("slots");
     std::vector<std::pair<GtkWidget*, std::string>> mappings;
@@ -652,5 +680,9 @@ void Window::show_printer(const std::string& data)
                 for (auto& choice : mappings)
                     gtk_widget_set_sensitive(choice.first, false);
             });
+    if (requested == "camera" && open_camera)
+        open_camera();
+    if (requested == "stop" || requested == "pause" || requested == "resume")
+        controls(requested == "stop");
 }
 } // namespace SlicerKlein::Gnome
