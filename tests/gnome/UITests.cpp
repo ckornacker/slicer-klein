@@ -187,6 +187,61 @@ bool marked(Window& w, int x, int y)
     return pixels[4 * 4 + 3] > 128;
 }
 
+void exercise_plate(Window& w)
+{
+    auto act = [&](const char* name) {
+        g_action_group_activate_action(G_ACTION_GROUP(w.window()), name, nullptr);
+        pump(100);
+    };
+    auto check_sheet = [&](const char* name, float size, float y) {
+        act("home");
+        act("top");
+        act("zoom-out");
+        capture(w, name);
+        g_autoptr(GdkTexture) image = snapshot_widget(w.widget("canvas"), name);
+        int                 width = gdk_texture_get_width(image), height = gdk_texture_get_height(image);
+        std::vector<guchar> pixels(width * height * 4);
+        gdk_texture_download(image, pixels.data(), width * 4);
+        // Inspect the front-right logo strip in a top view. Count neutral ink,
+        // excluding both the darker grid and the light background outside the STL.
+        float unit = .8f * std::min(width / 1.53f, height / 1.17f) / size;
+        int   ink  = 0;
+        for (int j = -2; j <= 2; ++j)
+            for (int i = int(.28f * size * unit); i < .44f * size * unit; ++i) {
+                int  row = int(height * .5f + (size / 2 - y) * unit) + j;
+                auto p   = &pixels.at((row * width + width / 2 + i) * 4);
+                if (p[1] > 105 && p[1] < 225 && std::abs(int(p[0]) - p[2]) < 12)
+                    ++ink;
+            }
+        require(ink > 5, std::string("Missing or misplaced build plate artwork: ") + name);
+    };
+    act("sample");
+    capture(w, "plate-close-up");
+    act("home");
+    capture(w, "plate");
+    check_sheet("plate-kobra4", 260, -7);
+    auto printer = ADW_COMBO_ROW(row(w.widget("setup"), "Printer model"));
+    auto models  = GTK_STRING_LIST(adw_combo_row_get_model(printer));
+    for (unsigned i = 0; i < g_list_model_get_n_items(G_LIST_MODEL(models)); ++i)
+        if (!g_strcmp0(gtk_string_list_get_string(models, i), "Kobra 1")) {
+            adw_combo_row_set_selected(printer, i);
+            require(w.project().machine == "Anycubic Kobra 1 0.4 nozzle", "Printer did not change");
+            check_sheet("plate-kobra1", 220, 2);
+            act("undo");
+            check_sheet("plate-restored", 260, -7);
+            break;
+        }
+    act("slice");
+    wait(w);
+    require(w.preview() && !w.preview()->paths.empty(), "Could not preview key tag");
+    act("home");
+    capture(w, "plate-preview");
+    check_sheet("plate-preview-top", 260, -7);
+    act("home");
+    adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_DARK);
+    capture(w, "plate-dark", 800);
+}
+
 void exercise_design(Window& w)
 {
     auto map     = G_ACTION_GROUP(w.window());
@@ -1149,7 +1204,9 @@ int main()
                     "Missing German builder translation");
             g_action_group_activate_action(G_ACTION_GROUP(w.window()), "sample", nullptr);
             capture(w, "de");
-        } else if (g_getenv("SLICER_TEST_DESIGN"))
+        } else if (g_getenv("SLICER_TEST_PLATE"))
+            exercise_plate(w);
+        else if (g_getenv("SLICER_TEST_DESIGN"))
             exercise_design(w);
         else
             exercise(w);

@@ -2,12 +2,19 @@
 #include "Workspace.hpp"
 
 namespace Slic3r::App {
+// Optional display assets from the model profile, shared by its nozzle variants.
+struct BedAssets
+{
+    fs::path model, texture;
+};
+
 struct Machine
 {
     std::string              name, model, nozzle, process, filament;
     Vec                      bed;
     double                   minimum, maximum;
     std::vector<std::string> processes, filaments;
+    BedAssets                assets;
 };
 
 struct Field

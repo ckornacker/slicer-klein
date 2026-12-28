@@ -61,10 +61,10 @@ void Window::inspect(const fs::path& path, unsigned plate)
             adw_toolbar_view_set_content(toolbar, GTK_WIDGET(area));
             auto scene = new Viewport(area);
             g_object_set_data_full(G_OBJECT(area), "viewport", scene, [](gpointer data) { delete static_cast<Viewport*>(data); });
-            auto match = profiles->machines().find(output->machine);
-            bool known = match != profiles->machines().end();
-            Vec  bed   = known ? match->second.bed : profiles->machine(project()).bed;
-            scene->show(Plate{}, bed, output);
+            auto        match   = profiles->machines().find(output->machine);
+            bool        known   = match != profiles->machines().end();
+            const auto& machine = known ? match->second : profiles->machine(project());
+            scene->show(Plate{}, machine.bed, output, machine.assets);
             scene->fit(true);
 
             auto info = known ? output->machine : std::string(_("Unknown printer · Showing current bed"));

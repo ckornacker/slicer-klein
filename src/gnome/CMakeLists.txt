@@ -6,7 +6,7 @@ add_custom_command(OUTPUT "${ASSETS}"
     COMMAND "${GLIB_COMPILE_RESOURCES}" --generate-source --target=${ASSETS} resources.xml
     DEPENDS resources.xml Window.ui ../../resources/images/AnycubicSlicer.png
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
-add_library(gnome_ui OBJECT Language.cpp Window.cpp Window.hpp Forms.hpp Printers.cpp LanClient.hpp LanClient.cpp Design.cpp Editor.cpp Files.cpp Presets.cpp Preview.cpp Guides.cpp Viewport.cpp Viewport.hpp Settings.cpp Viewer.cpp "${ASSETS}")
+add_library(gnome_ui OBJECT Language.cpp Window.cpp Window.hpp Forms.hpp Printers.cpp LanClient.hpp LanClient.cpp Design.cpp Editor.cpp Files.cpp Presets.cpp Preview.cpp Guides.cpp BuildPlate.cpp Viewport.cpp Viewport.hpp Settings.cpp Viewer.cpp "${ASSETS}")
 target_link_libraries(gnome_ui PUBLIC slicer_application PkgConfig::GNOME)
 target_include_directories(gnome_ui SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/deps_src)
 target_compile_options(gnome_ui PRIVATE -Wall -Wextra)

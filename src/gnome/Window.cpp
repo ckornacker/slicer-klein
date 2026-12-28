@@ -564,7 +564,7 @@ void Window::refresh()
                                            can_slice ? _("Slice this plate and preview the layers") :
                                                        issue.c_str());
     view.colors = p.colors;
-    view.show(plate, machine.bed, preview ? result : nullptr);
+    view.show(plate, machine.bed, preview ? result : nullptr, machine.assets);
     if (preview)
         update_layer();
     for (auto key : {"open", "new", "save", "save-as", "save-setup", "advanced", "add-plate"})

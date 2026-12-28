@@ -18,14 +18,14 @@ class Viewport
 {
 public:
     explicit Viewport(GtkGLArea* area);
-    void                                          show(const App::Plate& plate, App::Vec bed, std::shared_ptr<const App::Result> result);
-    void                                          layer(size_t number, bool isolate);
-    void                                          zoom(float factor);
-    void                                          fit(bool model = false);
-    void                                          top();
-    void                                          animate_quarter_turn();
-    void                                          redraw();
-    std::function<void(int, bool, int, App::Vec)> select;
+    void show(const App::Plate& plate, App::Vec bed, std::shared_ptr<const App::Result> result, const App::BedAssets& assets = {});
+    void layer(size_t number, bool isolate);
+    void zoom(float factor);
+    void fit(bool model = false);
+    void top();
+    void animate_quarter_turn();
+    void redraw();
+    std::function<void(int, bool, int, App::Vec)>                 select;
     std::function<void(int, const std::vector<App::BrushPoint>&)> stroke;
     void                                                          direction(float azimuth, float inclination);
     unsigned                                                      scheme = 0, tool = 0, features = 31, markers = 0;
@@ -39,6 +39,18 @@ public:
     std::function<void(std::string)>   failure;
 
 private:
+    struct Vertex
+    {
+        App::Vec position, color_or_normal;
+    };
+    App::BedAssets         assets;
+    static constexpr float axis_length = 35.f;
+    bool                   bed_dirty   = true;
+    unsigned               bed_vbo = 0, bed_texture = 0;
+    void                   bind_vertices(unsigned buffer);
+    void                   upload_bed();
+    void                   draw_bed();
+
     GtkGLArea*                                               area;
     GtkDrawingArea*                                          guides = nullptr;
     void                                                     draw_guides(cairo_t*, int, int);

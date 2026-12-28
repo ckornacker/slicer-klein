@@ -103,6 +103,11 @@ TEST_CASE("Kobra 4 profiles and real engine output agree", "[installed]")
         REQUIRE(p.process.find(p.machine) != std::string::npos);
         REQUIRE(p.filament.find(p.machine) != std::string::npos);
         REQUIRE(profiles.machine(p).bed == Vec(260, 260, 260));
+        const auto& assets = profiles.machine(p).assets;
+        REQUIRE(assets.model == vendor / "Anycubic Kobra 4_buildplate_model.stl");
+        REQUIRE(assets.texture == vendor / "Anycubic Kobra 4_buildplate_texture.svg");
+        REQUIRE(fs::is_regular_file(assets.model));
+        REQUIRE(fs::is_regular_file(assets.texture));
         p.plate().parts = {load_mesh(cube)};
         p.plate().parts.front().place(80, 50);
         p.overrides = {{"post_process", "invalid"}};

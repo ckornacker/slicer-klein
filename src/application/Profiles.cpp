@@ -23,7 +23,7 @@ std::string scalar(const Json& object, const std::string& key)
     return v.is_string() ? v.get<std::string>() : v.dump();
 }
 
-Catalog load(const fs::path& folder)
+Catalog load(const fs::path& folder, std::map<std::string, BedAssets>* beds = nullptr)
 {
     Catalog source, resolved;
     for (auto& file : fs::directory_iterator(folder)) {
@@ -32,7 +32,20 @@ Catalog load(const fs::path& folder)
         auto raw = Json::parse(std::ifstream(file.path()), nullptr, false);
         if (!raw.is_object())
             continue;
-        auto name    = scalar(raw, "name");
+        auto name = scalar(raw, "name");
+        if (beds && scalar(raw, "type") == "machine_model") {
+            // Resolve filenames exclusively from the installed catalog. Project overrides never supply paths.
+            auto asset = [&](const char* key) -> fs::path {
+                if (!raw.contains(key) || !raw.at(key).is_string())
+                    return {};
+                fs::path file = raw.at(key).get<std::string>();
+                if (file.empty() || file.has_parent_path() || file == "." || file == "..")
+                    return {};
+                return folder.parent_path() / file;
+            };
+            (*beds)[name] = {asset("bed_model"), asset("bed_texture")};
+            continue;
+        }
         source[name] = std::move(raw);
     }
     for (auto& [name, item] : source) {
@@ -95,7 +108,8 @@ std::string decimal(double number)
 
 Profiles::Profiles(const fs::path& directory) : resource_root(directory.parent_path().parent_path()), data(std::make_shared<Data>())
 {
-    data->machine  = load(directory / "machine");
+    std::map<std::string, BedAssets> beds;
+    data->machine  = load(directory / "machine", &beds);
     data->filament = load(directory / "filament");
     data->process  = load(directory / "process");
     for (auto& [name, m] : data->machine) {
@@ -106,6 +120,7 @@ Profiles::Profiles(const fs::path& directory) : resource_root(directory.parent_p
         Machine     item;
         item.name      = name;
         item.model     = scalar(m, "printer_model");
+        item.assets    = beds[item.model];
         item.nozzle    = scalar(m, "nozzle_diameter");
         item.bed       = Vec(std::stof(corner), std::stof(corner.substr(corner.find('x') + 1)), std::stof(scalar(m, "printable_height")));
         item.minimum   = std::stod(scalar(m, "min_layer_height"));

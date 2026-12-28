@@ -7,10 +7,6 @@
 namespace Slic3r::Gnome {
 using namespace App;
 namespace {
-struct Vertex
-{
-    Vec position, color_or_normal;
-};
 struct Strand
 {
     Vec   start, end, tint;
@@ -72,10 +68,13 @@ uniform mat4 camera;
 uniform mat4 model;
 uniform vec3 filament;
 uniform bool lit;
+uniform vec4 bed_mapping;
 out vec3 color;
+out vec2 uv;
 void main() {
     vec4 point = vec4(position, 1.0);
     color = color_or_normal;
+    uv = (position.xy - bed_mapping.xy) * bed_mapping.zw;
     if (lit) {
         point = model * point;
         // Keep the light fixed as the part turns.
@@ -86,10 +85,24 @@ void main() {
     gl_Position = camera * point;
 }
 )");
-    auto frag   = compile(GL_FRAGMENT_SHADER, R"(#version 330 core
+    auto frag   = compile(GL_FRAGMENT_SHADER, paths ? R"(#version 330 core
 in vec3 color;
 out vec4 pixel;
 void main() { pixel = vec4(color,1.0); }
+)" :
+                                                      R"(#version 330 core
+in vec3 color;
+in vec2 uv;
+uniform bool textured;
+uniform sampler2D artwork;
+out vec4 pixel;
+void main() {
+    pixel = vec4(color, 1.0);
+    if (textured) {
+        vec4 ink = texture(artwork, uv);
+        pixel.rgb = ink.rgb + (1.0 - ink.a) * color;
+    }
+}
 )");
     auto output = glCreateProgram();
     glAttachShader(output, vert);
@@ -256,6 +269,8 @@ void Viewport::release()
 {
     gtk_gl_area_make_current(area);
     if (!gtk_gl_area_get_error(area)) {
+        glDeleteTextures(1, &bed_texture);
+        glDeleteBuffers(1, &bed_vbo);
         glDeleteBuffers(1, &vbo);
         glDeleteVertexArrays(1, &vao);
         glDeleteProgram(shader);
@@ -269,10 +284,15 @@ void Viewport::release()
     }
     vbo = vao = shader = path_vbo = path_vao = path_shader = 0;
     framebuffer = color_buffer = depth_buffer = width = height = 0;
-    dirty                                                      = true;
+    bed_vbo = bed_texture = 0;
+    bed_dirty = dirty = true;
 }
-void Viewport::show(const Plate& next, Vec next_bed, std::shared_ptr<const Result> preview)
+void Viewport::show(const Plate& next, Vec next_bed, std::shared_ptr<const Result> preview, const BedAssets& next_assets)
 {
+    if (bed != next_bed || assets.model != next_assets.model || assets.texture != next_assets.texture) {
+        assets    = next_assets;
+        bed_dirty = true;
+    }
     bool reset = bed != next_bed || plate.parts.empty();
     // Transforms and filament colors are draw parameters. Keep immutable meshes on the GPU across edits.
     bool same_meshes = std::equal(plate.parts.begin(), plate.parts.end(), next.parts.begin(), next.parts.end(),
@@ -464,35 +484,7 @@ int Viewport::pick(double x, double y, int* face, Vec* point) const
 
 void Viewport::upload()
 {
-    bool                dark = adw_style_manager_get_dark(adw_style_manager_get_default());
-    float               x = bed.x(), y = bed.y();
-    Vec                 surface = dark ? Vec(.205, .225, .25) : Vec(.85, .875, .90);
-    Vec                 edge    = dark ? Vec(.125, .14, .16) : Vec(.58, .62, .68);
-    Vec                 grid    = dark ? Vec(.29, .31, .34) : Vec(.75, .78, .82);
     std::vector<Vertex> buffer;
-    auto                quad = [&](Vec a, Vec b, Vec c, Vec d, Vec color) {
-        for (auto& v : {a, b, c, a, c, d})
-            buffer.push_back({v, color});
-    };
-    Vec a(0, 0, -0.5), b(x, 0, -0.5), c(x, y, -0.5), d(0, y, -0.5), thickness(0, 0, 3);
-    quad(a, b, c, d, surface);
-    quad(a, b, b - thickness, a - thickness, edge);
-    quad(b, c, c - thickness, b - thickness, edge * 0.85f);
-    quad(c, d, d - thickness, c - thickness, edge);
-    quad(d, a, a - thickness, d - thickness, edge * 0.85f);
-    bed_vertices = int(buffer.size());
-    auto line    = [&](Vec a, Vec b, Vec color) {
-        buffer.push_back({a, color});
-        buffer.push_back({b, color});
-    };
-    for (int i = 0; i <= x; i += 10)
-        line({float(i), 0, -.3}, {float(i), y, -.3}, i % 50 ? grid : edge);
-    for (int i = 0; i <= y; i += 10)
-        line({0, float(i), -.3}, {x, float(i), -.3}, i % 50 ? grid : edge);
-    line({0, 0, 0}, {35, 0, 0}, {.95, .28, .23});
-    line({0, 0, 0}, {0, 35, 0}, {.15, .72, .47});
-    line({0, 0, 0}, {0, 0, 35}, {.2, .53, .98});
-    grid_vertices = int(buffer.size()) - bed_vertices;
     if (!result) {
         for (const auto& part : plate.parts) {
             const auto& mesh = *part.mesh;
@@ -562,7 +554,7 @@ void Viewport::draw_models()
     auto model    = glGetUniformLocation(shader, "model");
     auto filament = glGetUniformLocation(shader, "filament");
     glUniform1i(glGetUniformLocation(shader, "lit"), GL_TRUE);
-    int first = bed_vertices + grid_vertices;
+    int first = 0;
     for (size_t i = 0; i < plate.parts.size(); ++i) {
         const auto& part      = plate.parts[i];
         auto        transform = part.transform();
@@ -647,9 +639,7 @@ void Viewport::draw_paths(const Eigen::Matrix4f& matrix)
     if (markers && !marker_ranges.empty()) {
         auto a = std::lower_bound(marker_ranges.begin(), marker_ranges.end(), std::make_pair(low, size_t(0)));
         auto b = std::upper_bound(marker_ranges.begin(), marker_ranges.end(), std::make_pair(number, end));
-        glBindBuffer(GL_ARRAY_BUFFER, marker_vbo);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
-        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(sizeof(Vec)));
+        bind_vertices(marker_vbo);
         glDrawArrays(GL_LINES, 2 * (a - marker_ranges.begin()), 2 * (b - a));
     }
     glUseProgram(path_shader);
@@ -685,6 +675,15 @@ void Viewport::resize(int w, int h)
         throw std::runtime_error("Unable to create the 3D view.");
 }
 
+void Viewport::bind_vertices(unsigned buffer)
+{
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(sizeof(Vec)));
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+}
+
 void Viewport::render()
 {
     if (!shader) {
@@ -706,13 +705,6 @@ void Viewport::render()
     resize(viewport[2], viewport[3]);
     glEnable(GL_MULTISAMPLE);
     glBindVertexArray(vao);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    if (dirty)
-        upload();
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(sizeof(Vec)));
-    glEnableVertexAttribArray(0);
-    glEnableVertexAttribArray(1);
     bool dark = adw_style_manager_get_dark(adw_style_manager_get_default());
     if (dark)
         glClearColor(.113, .12, .135, 1);
@@ -724,11 +716,11 @@ void Viewport::render()
     auto matrix = camera();
     glUniformMatrix4fv(glGetUniformLocation(shader, "camera"), 1, GL_FALSE, matrix.data());
     glUniform1i(glGetUniformLocation(shader, "lit"), GL_FALSE);
-    if (!model_only) {
-        if (pitch <= M_PI_2)
-            glDrawArrays(GL_TRIANGLES, 0, bed_vertices);
-        glDrawArrays(GL_LINES, bed_vertices, grid_vertices);
-    }
+    if (!model_only)
+        draw_bed();
+    bind_vertices(vbo);
+    if (dirty)
+        upload();
     if (!result)
         draw_models();
     else if (number)
