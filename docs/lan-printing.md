@@ -7,8 +7,8 @@ reported names must agree with the selected profile before a transfer.
 
 The LAN client is part of Slicer Klein. It runs locally without a cloud
 account or an Anycubic network plugin.
-The GTK workflow and network protocol have been tested with simulated printers.
-Printing and live video still need supervised validation on physical printers.
+Network printing has been tested on real printers. Results can differ between
+models and firmware versions, so supervise your first prints.
 Camera light control is specific to the Kobra 4.
 
 ## Video plugins

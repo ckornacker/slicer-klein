@@ -32,6 +32,11 @@ models, either on its own or in the same window as the user.
 > Slicer Klein requires **Anycubic Slicer Next for Linux** and uses its slicing
 > engine and printer profiles. It does not work without them.
 
+> [!WARNING]
+> This is experimental software and comes without any warranty. Faulty G-code
+> can damage a printer, so check the preview before printing and don't leave the
+> printer unattended.
+
 ## Features
 
 - **Plates:** arrange models on several plates, with settings per plate, model
@@ -61,8 +66,9 @@ what is missing.
 | Kobra 1, 1 Plus, 1 Max, 2, 2 Neo, 2 Pro, 2 Plus, 2 Max | Yes | No |
 
 The test suite slices a model with every printer and nozzle profile.
-[Network printing](docs/lan-printing.md) has only been tested with simulated
-printers, so prints should be supervised.
+[Network printing](docs/lan-printing.md) has been tested on real printers, but
+behavior can differ between models and firmware versions, so prints should be
+supervised.
 
 ## Installation
 
@@ -152,3 +158,5 @@ The tests don't need a printer.
 Slicer Klein is free software under the [GNU General Public License, version 3
 or later](LICENSE.txt). [LICENSES](LICENSES) holds the licenses of bundled and
 linked components.
+
+This is an independent project, not affiliated with or endorsed by Anycubic.

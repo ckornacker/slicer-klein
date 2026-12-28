@@ -8,9 +8,9 @@ The current tally is **28 available, 21 partial, 4 experimental and 4 missing**.
 
 - **Available** means the named task works in the stated scope.
 - **Partial** identifies the subset available and the specific limitation.
-- **Experimental** means the task has simulation, loopback or offline test
-  coverage. Physical printers, feeders, cameras and lights still need
-  supervised validation.
+- **Experimental** means the task works over the local network and has been
+  tested on real printers. Results can differ between models and firmware
+  versions.
 - **Missing** means Slicer Klein has no way to do the task.
 
 A control may be hidden if the installed preset has no supported value.
