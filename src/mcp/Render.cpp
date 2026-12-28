@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "Automation.hpp"
 #include <cairo.h>
 #include <glib.h>

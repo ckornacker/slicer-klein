@@ -1,4 +1,6 @@
 #!/usr/bin/python3
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise either binary package in its staging directory or on the system."""
 from argparse import ArgumentParser
 from configparser import ConfigParser

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "Connection.hpp"
 #include "Automation.hpp"
 #include "application/Anycubic.hpp"

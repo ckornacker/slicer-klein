@@ -60,5 +60,8 @@ authorization and supervision.
 - Treat `deps_src/` and `tests/catch2/` as vendor snapshots. Keep their
   notices intact. When a dependency changes, update [LICENSES](LICENSES) and
   [debian/copyright](debian/copyright).
+- Start new source files with the SPDX copyright and license lines used in the
+  other files. The project license is GPL-3.0-or-later. Only add code with a
+  compatible license.
 - Keep commits focused and run `git diff --check`. Include screenshots for
   visual changes and distinguish simulated transfers from hardware results.

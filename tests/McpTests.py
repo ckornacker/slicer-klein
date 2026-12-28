@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Black-box July 2026 stdio tests. No network or printer transport."""
 import base64
 from contextlib import ExitStack

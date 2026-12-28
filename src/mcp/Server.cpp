@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Use the SDK wire types without its stateful initialize gate. July 2026 clients
 // can call methods directly and send capabilities on every request.
 #include "Connection.hpp"

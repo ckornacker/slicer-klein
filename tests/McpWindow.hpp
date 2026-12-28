@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Included by UITests.cpp so these cases use its isolated config, Wayland
 // harness and injected, in-memory printer.
 void exercise_mcp(Window& w, Test::MockPrinter& lan)

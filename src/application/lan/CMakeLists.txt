@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 pkg_check_modules(LAN REQUIRED IMPORTED_TARGET gio-unix-2.0>=2.78 libsoup-3.0 libmosquitto>=2.0 openssl>=3.0)
 find_package(Threads REQUIRED)
 add_library(klein_lan STATIC PrinterService.cpp Protocol.cpp Network.cpp Print.cpp Monitor.cpp)

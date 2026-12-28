@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+     SPDX-License-Identifier: GPL-3.0-or-later -->
 <gresources>
   <gresource prefix="/io/github/ckornacker/SlicerKlein">
     <file preprocess="xml-stripblanks">Window.ui</file>

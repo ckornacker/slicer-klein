@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Capture the images in docs/images from the real application. Run
 // scripts/update-screenshots.sh. It is not part of the test suite.
 #include "gnome/Window.hpp"

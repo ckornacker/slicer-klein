@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+// SPDX-FileCopyrightText: 2026 Nino Bondonno
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 #pragma once
 
 #include "PrinterService.hpp"
