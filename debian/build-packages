@@ -1,0 +1,62 @@
+#!/bin/bash
+# Prepare the upstream tarballs outside debian/rules, then use the normal
+# Debian build sequence. All generated files stay out of the checkout.
+set -euo pipefail
+umask 022
+cd "$(dirname "$0")/.."
+
+name=$(dpkg-parsechangelog -SSource)
+version=$(dpkg-parsechangelog -SVersion)
+upstream=${version#*:}
+upstream=${upstream%-*}
+epoch=$(git log -1 --format=%ct -- . ':!debian')
+out=$PWD/build-deb
+mkdir -p "$out/cache"
+work=$(mktemp -d "$out/.build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+# Use the same URLs and SHA-256 pins as the regular CMake build.
+prepare_component() {
+    local component=$1 cmake_file=$2 pin url hash archive
+    shift 2
+    pin=$(sed -n "/^FetchContent_Declare($component\$/,/^)/p" "$cmake_file")
+    url=$(awk '$1 == "URL" {print $2}' <<<"$pin")
+    hash=$(awk '$1 == "URL_HASH" {print $2}' <<<"$pin")
+    if [[ ! $url =~ ^https://[^[:space:]]+$ || ! $hash =~ ^SHA256=[a-f0-9]{64}$ ]]; then
+        echo "Missing or invalid $component source pin in $cmake_file" >&2
+        exit 1
+    fi
+
+    archive="$out/cache/$component-${hash#SHA256=}.tar.gz"
+    if [[ -f $archive ]]; then
+        cp "$archive" "$work/source.tar.gz"
+    else
+        curl --fail --location --proto '=https' --output "$work/source.tar.gz" "$url"
+    fi
+    echo "${hash#SHA256=}  source.tar.gz" | (cd "$work" && sha256sum --check)
+    mkdir "$src/$component"
+    tar -xf "$work/source.tar.gz" --strip-components=1 -C "$src/$component" "$@"
+    mv "$work/source.tar.gz" "$archive"
+    # Keep only the library and its build files, without samples or nested dependencies.
+    tar --sort=name --owner=0 --group=0 --mode='u+rw,go+rX,go-w' --mtime="@$epoch" \
+        -cJf "$work/${name}_${upstream}.orig-$component.tar.xz" -C "$src" "$component"
+}
+
+# Package the working copies of tracked upstream files. Never pick up
+# ignored SDKs, other build trees or untracked projects.
+orig="${name}_${upstream}.orig.tar.xz"
+git ls-files -z -- . ':!debian' |
+    tar --null --no-recursion --owner=0 --group=0 --mode='u+rw,go+rX,go-w' --mtime="@$epoch" \
+        --transform="s,^,$name-$upstream/," -cJf "$work/$orig" -T -
+tar -xf "$work/$orig" -C "$work"
+src="$work/$name-$upstream"
+prepare_component manifold src/application/CMakeLists.txt \
+    --exclude=.github --exclude=docs --exclude=extras --exclude=samples --exclude=test \
+    --exclude='*/bindings/c' --exclude='*/bindings/python' --exclude='*/bindings/wasm'
+prepare_component cxxmcp src/mcp/CMakeLists.txt --exclude=third_party
+cp -a debian "$src/"
+cd "$src"
+dpkg-buildpackage --no-sign -j3 "$@"
+cd "$work"
+find . -maxdepth 1 -type f -exec mv -t "$out/" -- {} +
+echo "Packages written to $out"

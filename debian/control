@@ -1,0 +1,54 @@
+Source: slicer-klein
+Section: graphics
+Priority: optional
+Maintainer: Slicer Klein contributors <ckornacker@users.noreply.github.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ appstream <!nocheck>,
+ cmake (>= 3.23),
+ desktop-file-utils <!nocheck>,
+ fonts-dejavu-core <!nocheck>,
+ gettext,
+ libadwaita-1-dev (>= 1.8),
+ libarchive-dev,
+ libcairo2-dev,
+ libcatch2-dev (>= 3) <!nocheck>,
+ libeigen3-dev (>= 3.3),
+ libepoxy-dev,
+ libexpected-dev (>= 1.1),
+ libglib2.0-dev (>= 2.78),
+ libgmsh-dev,
+ libgtk-4-dev (>= 4.14),
+ libmosquitto-dev (>= 2.0),
+ libnanosvg-dev,
+ libpango1.0-dev,
+ libsoup-3.0-dev,
+ libssl-dev (>= 3.0),
+ libxml2-dev,
+ nlohmann-json3-dev (>= 3.11) | nlohmann-json3.12-dev,
+ openssl <!nocheck>,
+ pkgconf,
+ python3:any <!nocheck>,
+Standards-Version: 4.7.4
+Rules-Requires-Root: no
+Homepage: https://github.com/ckornacker/slicer-klein
+Vcs-Git: https://github.com/ckornacker/slicer-klein.git
+Vcs-Browser: https://github.com/ckornacker/slicer-klein
+
+Package: slicer-klein
+Architecture: linux-any
+Depends:
+ adwaita-icon-theme,
+ ${misc:Depends},
+ ${shlibs:Depends},
+Recommends: anycubicslicernext
+Suggests: gstreamer1.0-plugins-bad, gstreamer1.0-plugins-good
+Description: GNOME application for preparing Anycubic 3D prints
+ Import and edit models, arrange plates, inspect toolpaths and export
+ G-code or sliced 3MF files. A separate Gmsh helper imports STEP files.
+ The included Model Context Protocol (MCP) server lets local clients
+ work on private projects or explicitly shared desktop windows.
+ .
+ Slicer Klein needs the engine and printer profiles from a separate
+ installation of Anycubic Slicer Next for Linux. Custom installations
+ can be selected with ANYCUBIC_ENGINE and ANYCUBIC_PROFILES.

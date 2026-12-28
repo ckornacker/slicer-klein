@@ -25,8 +25,9 @@ GIO Unix and GLib tools, epoxy, Pango/Cairo, libarchive, libxml2, Gmsh headers
 and shared library, gettext, libsoup 3, libmosquitto 2 and OpenSSL 3.
 Tests use Python 3 and the OpenSSL command-line tool. The camera test also
 uses the [video playback dependencies](#set-up-once).
-The build uses the repository's Eigen, NanoSVG and
-JSON headers and fetches pinned Manifold 3.3.2 and cxxmcp 1.3.0 archives.
+The default build uses bundled Eigen, NanoSVG, JSON and Catch2 headers.
+CMake fetches the Manifold 3.3.2 and cxxmcp 1.3.0 source archives from
+their upstream GitHub tags and verifies their SHA-256 checksums.
 Use the Adwaita icon theme and a driver with desktop OpenGL 3.3.
 
 ```sh
@@ -36,8 +37,16 @@ build-gnome/bin/slicer-klein
 ```
 
 Append file paths to the launch command to open them. To omit tests,
-configure with `-DBUILD_TESTING=OFF`. For an offline build, pass
-`-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold3d-3.3.2` and
+configure with `-DBUILD_TESTING=OFF`.
+
+For distribution libraries, pass `-DKLEIN_USE_SYSTEM_DEPS=ON`. This requires
+Eigen, NanoSVG and nlohmann JSON 3.11+ with their CMake packages. MCP
+also uses the installed tl::expected and shares the application's JSON
+headers. Tests use Catch2 3. The [Debian build](#build-a-debian-package)
+selects this configuration and lists the packages in [debian/control](debian/control).
+
+For an offline build, pass
+`-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold-3.3.2` and
 `-DFETCHCONTENT_SOURCE_DIR_CXXMCP=/path/to/cxxmcp-1.3.0` at configure time.
 For an external Gmsh SDK, set `-DCMAKE_PREFIX_PATH=/path/to/sdk` to its
 prefix containing `include/gmsh.h` and `lib/libgmsh.so`. Use
@@ -61,6 +70,30 @@ installation, override both defaults with paths from that installation.
 export ANYCUBIC_ENGINE=/usr/bin/AnycubicSlicerNext
 export ANYCUBIC_PROFILES=/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic
 ```
+
+### Build a Debian package
+
+On Ubuntu 26.04, enable Universe and start in a Git checkout with a clean
+shell so the compiler uses the distribution libraries. Run the build as
+your usual user.
+
+```sh
+sudo apt update
+sudo apt install build-essential ca-certificates curl git
+sudo apt build-dep .
+debian/build-packages
+sudo apt install "./build-deb/slicer-klein_$(dpkg-parsechangelog -SVersion)_$(dpkg --print-architecture).deb"
+```
+
+The unsigned package includes the application, STEP helper, MCP server,
+desktop integration, German translations and manual pages. Install
+**Anycubic Slicer Next** separately for its engine and printer profiles.
+
+Rebuild for each target release. The same source package works with
+standard Debian build tools on systems providing the versions in
+[debian/control](debian/control), including libadwaita 1.8 or newer.
+See [debian/README.source](debian/README.source) for offline builds,
+`sbuild`, tests and the Ubuntu and Debian CI targets.
 
 ## Connect a coding agent
 

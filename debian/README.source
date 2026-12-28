@@ -1,0 +1,95 @@
+Building Slicer Klein packages
+=============================
+
+From a Git checkout, install the build dependencies with "apt build-dep ."
+and run debian/build-packages as an unprivileged user. The helper also
+needs git, curl, ca-certificates, dpkg-dev and xz-utils. Ubuntu needs the
+Universe component for Gmsh and Mosquitto.
+
+The helper takes the version from debian/changelog. It archives the working
+copies of tracked upstream files and copies debian/ into a temporary build
+tree. Add new upstream files to Git before packaging. Use a clean checkout
+for releases and bump the upstream version for each new source snapshot.
+Use a new Debian revision for packaging-only changes.
+
+The UNRELEASED snapshot uses a GitHub no-reply address for local builds.
+Before uploading, set a reachable Maintainer in debian/control. For a team,
+also name an individual in Uploaders. Finalize debian/changelog with the
+target suite and the changelog author's public contact address.
+
+Debian builds set KLEIN_USE_SYSTEM_DEPS=ON. Both the application and the
+MCP protocol use the same installed nlohmann JSON headers. The development
+packages for JSON 3.11 and 3.12 are alternatives. Install only one.
+Eigen, NanoSVG, tl::expected and Catch2 3 also come from the distribution.
+Catch2 is needed only for tests. The Git checkout retains bundled headers
+for the default developer build.
+
+Manifold and cxxmcp are separate upstream source components. The helper
+uses the GitHub tag archives and SHA-256 pins in src/application/CMakeLists.txt
+and src/mcp/CMakeLists.txt. For offline preparation, put the original
+downloads in build-deb/cache/ with the corresponding lowercase hex digest
+in place of <sha256>. The helper verifies cached downloads on every run.
+
+    manifold-<sha256>.tar.gz
+    cxxmcp-<sha256>.tar.gz
+
+The helper repacks each download as an orig-<component>.tar.xz. It omits
+Manifold's sample models, documentation, tests, extras, CI and unused
+language bindings, and cxxmcp's third_party directory. The build from
+the .dsc needs neither the download cache nor Git or network access.
+
+By default the helper runs dpkg-buildpackage --no-sign -j3. Extra arguments
+go to dpkg-buildpackage. The .dsc, all three orig tarballs, Debian tarball,
+.buildinfo, .changes and binary packages go to build-deb/. Keep the source
+files together. To prepare only the source on a machine without the target
+build dependencies, use a clean checkout and run
+
+    debian/build-packages -S -d -nc
+
+Rebuild for the target distribution
+-----------------------------------
+
+Build the same .dsc separately in each release so dh_shlibdeps picks up the
+correct library packages and versions. In a configured sbuild environment,
+choose the target suite, for example
+
+    version=$(dpkg-parsechangelog -SVersion)
+    sbuild -d resolute "build-deb/slicer-klein_${version}.dsc"
+    sbuild -d forky "build-deb/slicer-klein_${version}.dsc"
+
+Alternatively, on a fresh target system with build-essential installed,
+put the source files in an empty directory and run
+
+    dpkg-source -x ./*.dsc source
+    cd source
+    sudo apt build-dep .
+    dpkg-buildpackage --no-sign -b -j3
+    lintian ../*.changes
+
+The GitHub Actions workflow builds one source package and targets Ubuntu
+26.04 (resolute) and Debian testing (forky). Other releases must satisfy
+the versioned Build-Depends. The stock libadwaita in Ubuntu 24.04 and
+Debian 13 is too old for this UI.
+
+Tests
+-----
+
+The build runs gnome-workspace, gnome-lan and mcp-stdio and tests the staged
+files. The installed-package test checks the copyright and all three
+executables. It exercises the MCP protocol, converts a tetrahedron from STEP
+to binary STL and checks 3MF and STL associations, AppStream metadata,
+the icon and the translation catalog.
+Run it from the source tree on a test system with the package and test
+dependencies installed. The autopkgtest suite also checks the local Unix
+socket connection to two simulated desktop windows.
+
+    debian/tests/installed
+    version=$(dpkg-parsechangelog -SVersion)
+    autopkgtest "build-deb/slicer-klein_${version}_$(dpkg --print-architecture).deb" \
+        "build-deb/slicer-klein_${version}.dsc" -- schroot resolute
+
+DEB_BUILD_OPTIONS=nocheck skips the build-time tests. See agents/gnome.md
+for integration suites requiring loopback ports, Wayland or the separately
+installed Anycubic engine. No vendor files are in the package. The engine is
+a recommendation so users with a custom installation can supply its paths
+through ANYCUBIC_ENGINE and ANYCUBIC_PROFILES.

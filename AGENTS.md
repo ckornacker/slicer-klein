@@ -46,6 +46,7 @@ authorization and supervision.
 - Add deterministic tests in [tests](tests). Update [German strings](localization/de.po)
   alongside UI copy and verify with `msgfmt --check -o /dev/null localization/de.po`.
 - Treat `deps_src/` and `tests/catch2/` as vendor snapshots. Keep their
-  notices intact. When a dependency changes, update [LICENSES](LICENSES).
+  notices intact. When a dependency changes, update [LICENSES](LICENSES) and
+  [debian/copyright](debian/copyright).
 - Keep commits focused and run `git diff --check`. Include screenshots for
   visual changes and distinguish simulated transfers from hardware results.

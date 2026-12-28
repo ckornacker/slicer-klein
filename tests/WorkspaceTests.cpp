@@ -1,10 +1,21 @@
+#ifdef KLEIN_CATCH2_V3
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_session.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
+#else
 #define CATCH_CONFIG_RUNNER
 #include <catch2/catch.hpp>
+static auto ContainsSubstring(const std::string& value) { return Catch::Matchers::Contains(value); }
+#endif
 #include "application/Anycubic.hpp"
 #include "application/Controller.hpp"
 #include "application/lan/Protocol.hpp"
 #include "application/Slicing.hpp"
 #include <fstream>
+#include <iostream>
 
 using namespace SlicerKlein::App;
 
@@ -295,7 +306,7 @@ TEST_CASE("A stack of independent models keeps its height through 3MF and slicin
     auto colored                    = slice(profiles, copy, engine, false);
     REQUIRE(std::any_of(colored.paths.begin(), colored.paths.end(), [&](auto& path) { return upper_wall(path) && path.slot == 2; }));
     copy.plate().parts.front().position.z() -= 1;
-    REQUIRE_THROWS_WITH(slice(profiles, copy, engine, false), Catch::Matchers::Contains("intersect"));
+    REQUIRE_THROWS_WITH(slice(profiles, copy, engine, false), ContainsSubstring("intersect"));
 }
 
 TEST_CASE("Distinct slots, placement and settings survive reopening and slicing", "[installed]")

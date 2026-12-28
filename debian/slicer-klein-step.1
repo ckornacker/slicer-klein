@@ -1,0 +1,13 @@
+.TH SLICER-KLEIN-STEP 1 "December 2026" "Slicer Klein"
+.SH NAME
+slicer-klein-step \- convert a STEP model to a mesh for Slicer Klein
+.SH SYNOPSIS
+.B slicer-klein-step
+.I input.step output.stl
+.SH DESCRIPTION
+.B slicer-klein-step
+uses Gmsh to mesh the surfaces of a STEP model in millimetres and write
+a binary STL file. Slicer Klein invokes this helper automatically during
+STEP import.
+.SH SEE ALSO
+.BR slicer-klein (1)

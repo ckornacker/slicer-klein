@@ -1,4 +1,10 @@
+#ifdef KLEIN_CATCH2_V3
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+using Catch::Approx;
+#else
 #include <catch2/catch.hpp>
+#endif
 #include "application/Design.hpp"
 #include <cmath>
 

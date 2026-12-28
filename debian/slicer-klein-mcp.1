@@ -1,0 +1,33 @@
+.TH SLICER-KLEIN-MCP 1 "December 2026" "Slicer Klein"
+.SH NAME
+slicer-klein-mcp \- serve Slicer Klein projects over the Model Context Protocol
+.SH SYNOPSIS
+.B slicer-klein-mcp
+.RB [ \-\-root
+.IR directory ]
+.SH DESCRIPTION
+A local client launches
+.B slicer-klein-mcp
+and exchanges newline-delimited JSON messages over standard input and output.
+Save private projects before closing the connection.
+.PP
+To share a desktop window, enable Agent Sharing in Slicer Klein and approve
+the connection there.
+File access, editing and printer requests require separate permissions.
+Printer actions require confirmation in the desktop application.
+.SH OPTIONS
+.TP
+.BI \-\-root " directory"
+Allow private projects to exchange files in an existing directory.
+Use a dedicated directory containing only files intended for the client.
+File exchange is disabled by default.
+Shared windows use the directory approved in Slicer Klein.
+.SH ENVIRONMENT
+.TP
+.B XDG_RUNTIME_DIR
+The server and desktop must use the same private runtime directory for sharing.
+.SH FILES
+.I /usr/share/doc/slicer-klein/agents/mcp.md.gz
+describes client configuration, permissions and examples.
+.SH SEE ALSO
+.BR slicer-klein (1)

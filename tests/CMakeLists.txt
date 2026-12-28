@@ -11,7 +11,13 @@ add_custom_target(gnome_fixtures DEPENDS shapes.zip saved.3mf "${CMAKE_CURRENT_B
 
 add_executable(gnome_tests WorkspaceTests.cpp DesignTests.cpp LanTests.cpp)
 target_link_libraries(gnome_tests PRIVATE slicer_application klein_lan)
-target_include_directories(gnome_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+if(KLEIN_USE_SYSTEM_DEPS)
+    find_package(Catch2 3 CONFIG REQUIRED)
+    target_link_libraries(gnome_tests PRIVATE Catch2::Catch2)
+    target_compile_definitions(gnome_tests PRIVATE KLEIN_CATCH2_V3)
+else()
+    target_include_directories(gnome_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
 target_compile_definitions(gnome_tests PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data" FIXTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(gnome_tests gnome_fixtures)
 add_test(NAME gnome-workspace COMMAND gnome_tests "~[installed]~[lan]")
@@ -44,7 +50,6 @@ add_test(NAME gnome-lan-print COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRE
 set_tests_properties(gnome-lan gnome-lan-print PROPERTIES TIMEOUT 125)
 
 if(KLEIN_MCP)
-    target_include_directories(gnome_ui_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/deps_src")
     add_test(NAME mcp-stdio COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"
         "$<TARGET_FILE:slicer-klein-mcp>" --protocol)
     add_test(NAME mcp-project COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"

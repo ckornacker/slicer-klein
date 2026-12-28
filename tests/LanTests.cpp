@@ -1,4 +1,8 @@
+#ifdef KLEIN_CATCH2_V3
+#include <catch2/catch_test_macros.hpp>
+#else
 #include <catch2/catch.hpp>
+#endif
 #include "application/lan/Protocol.hpp"
 
 using namespace SlicerKlein::App::Lan;

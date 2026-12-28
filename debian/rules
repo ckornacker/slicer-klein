@@ -1,0 +1,37 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+docdir = debian/slicer-klein/usr/share/doc/slicer-klein
+
+%:
+	dh $@ --buildsystem=cmake --builddirectory=build-debian
+
+override_dh_auto_configure:
+	test -f manifold/CMakeLists.txt && test -f cxxmcp/CMakeLists.txt || \
+		{ echo "Use debian/build-packages or unpack the .dsc first" >&2; exit 1; }
+	dh_auto_configure -- \
+		-DKLEIN_MCP=ON \
+		-DKLEIN_USE_SYSTEM_DEPS=ON \
+		-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+		-DFETCHCONTENT_SOURCE_DIR_MANIFOLD="$(CURDIR)/manifold" \
+		-DFETCHCONTENT_SOURCE_DIR_CXXMCP="$(CURDIR)/cxxmcp" \
+		-DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
+		-DCMAKE_SKIP_INSTALL_RPATH=ON \
+		-DCMAKE_INSTALL_DOCDIR=share/doc/slicer-klein
+
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+# The other test binaries need a display, the vendor engine or fixed
+# loopback ports that may be in use on a builder.
+override_dh_auto_build:
+	dh_auto_build -- slicer-klein gnome_tests
+
+override_dh_auto_test:
+	ctest --test-dir build-debian --output-on-failure --no-tests=error \
+		-R '^(gnome-(workspace|lan)|mcp-stdio)$$'
+endif
+
+execute_after_dh_installdocs:
+	rm -r $(docdir)/LICENSE.txt $(docdir)/LICENSES
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	debian/tests/installed debian/slicer-klein
+endif

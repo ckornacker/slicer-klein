@@ -14,8 +14,8 @@ set(MANIFOLD_STRICT OFF)
 set(MANIFOLD_DOWNLOADS OFF)
 set(BUILD_SHARED_LIBS OFF)
 FetchContent_Declare(manifold
-    URL https://files.pythonhosted.org/packages/81/9b/bad1005d27feec334705488ff4400898a46c4ae7bd75fbd141eea62caf95/manifold3d-3.3.2.tar.gz
-    URL_HASH SHA256=2e947ab95f40785aa5586b0ee6ad6c4948f6912c44455a8e0520da679905bcdb
+    URL https://codeload.github.com/elalish/manifold/tar.gz/refs/tags/v3.3.2
+    URL_HASH SHA256=92a37034c407156f71446f9ca03bd4487adeb1b8246a03d1c047b859b1b9d211
 )
 FetchContent_MakeAvailable(manifold)
 # Build the linked library without installing the upstream SDK into the user prefix.
@@ -44,9 +44,12 @@ add_library(slicer_application
     Slicing.cpp Slicing.hpp
 )
 target_include_directories(slicer_application PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_include_directories(slicer_application SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/deps_src/eigen
-    PRIVATE ${PROJECT_SOURCE_DIR}/deps_src)
-target_link_libraries(slicer_application PRIVATE LibXml2::LibXml2 PkgConfig::ARCHIVE PkgConfig::GIO PkgConfig::CAIRO manifold)
+if(NOT KLEIN_USE_SYSTEM_DEPS)
+    set_source_files_properties(Geometry.cpp PROPERTIES COMPILE_DEFINITIONS NANOSVG_IMPLEMENTATION)
+endif()
+target_link_libraries(slicer_application PUBLIC Eigen3::Eigen
+    PRIVATE LibXml2::LibXml2 PkgConfig::ARCHIVE PkgConfig::GIO PkgConfig::CAIRO
+            NanoSVG::nanosvg nlohmann_json::nlohmann_json manifold)
 target_compile_options(slicer_application PRIVATE -Wall -Wextra)
 
 add_subdirectory(lan)

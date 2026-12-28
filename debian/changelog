@@ -1,0 +1,23 @@
+slicer-klein (0~git20261228.2-0local1) UNRELEASED; urgency=medium
+
+  * Build with distribution Eigen, NanoSVG, nlohmann JSON and tl::expected.
+  * Use Catch2 3 for the test suite.
+  * Use the upstream GitHub tags for both source components.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Mon, 28 Dec 2026 14:10:00 +0100
+
+slicer-klein (0~git20261228.1-0local1) UNRELEASED; urgency=medium
+
+  * Update to upstream snapshot 30ecda8.
+  * Ship the MCP companion and its guide with the desktop application.
+    Include cxxmcp as a separate upstream source component.
+  * Check the MCP protocol and desktop file associations for 3MF and STL.
+  * Record third-party notices for the bundled Eigen and JSON headers.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Mon, 28 Dec 2026 13:25:00 +0100
+
+slicer-klein (0~git20261228-0local1) UNRELEASED; urgency=medium
+
+  * Initial packaging of the GNOME application and STEP import helper.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Mon, 28 Dec 2026 12:00:00 +0100

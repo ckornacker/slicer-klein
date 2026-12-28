@@ -1,0 +1,34 @@
+.TH SLICER-KLEIN 1 "December 2026" "Slicer Klein"
+.SH NAME
+slicer-klein \- prepare models for Anycubic 3D printers
+.SH SYNOPSIS
+.B slicer-klein
+.RI [ file ...]
+.SH DESCRIPTION
+.B slicer-klein
+opens a GNOME workspace for arranging and editing models, slicing a plate,
+inspecting toolpaths and exporting G-code or sliced 3MF files.
+It uses the engine and printer profiles from a separate installation of
+Anycubic Slicer Next for Linux.
+.PP
+Each 3MF file opens as an unsaved project in its own window.
+STL files opened together share a plate.
+If a project is already open, you can instead add the models to the active
+plate, keeping its print setup.
+To edit a saved project in place, use Open File or Open Recent in the application.
+.SH ENVIRONMENT
+.TP
+.B ANYCUBIC_ENGINE
+Path to the slicing executable. Defaults to
+.IR /usr/bin/AnycubicSlicerNext .
+.TP
+.B ANYCUBIC_PROFILES
+Directory of matching printer profiles. Defaults to
+.IR /usr/share/AnycubicSlicerNext/resources/profiles/Anycubic .
+.SH FILES
+.I $XDG_CONFIG_HOME/slicer-klein
+stores settings and recovery copies. The default directory is
+.IR ~/.config/slicer-klein .
+.SH SEE ALSO
+.BR slicer-klein-mcp (1),
+.BR slicer-klein-step (1)

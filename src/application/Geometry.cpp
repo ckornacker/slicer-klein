@@ -8,8 +8,7 @@
 #include <limits>
 #include <set>
 #include <stdexcept>
-#define NANOSVG_IMPLEMENTATION
-#include <nanosvg/nanosvg.h>
+#include <nanosvg.h>
 
 namespace SlicerKlein::App {
 namespace {

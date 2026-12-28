@@ -1,0 +1,55 @@
+#!/usr/bin/python3
+"""Exercise either the staged package or the installed Debian package."""
+from configparser import ConfigParser
+from pathlib import Path
+from subprocess import check_call, check_output
+from tempfile import TemporaryDirectory
+import struct
+import sys
+
+prefix = Path(sys.argv[1] if len(sys.argv) > 1 else "/") / "usr"
+source = Path(__file__).resolve().parents[2]
+app = prefix / "bin/slicer-klein"
+helper = prefix / "bin/slicer-klein-step"
+server = prefix / "bin/slicer-klein-mcp"
+share = prefix / "share"
+app_id = "io.github.ckornacker.SlicerKlein"
+
+copyright_text = (share / "doc/slicer-klein/copyright").read_text()
+if "License: GPL-3+\n" not in copyright_text or "/usr/share/common-licenses/GPL-3" not in copyright_text:
+    sys.exit("Missing license in the installed copyright")
+
+for binary in (app, helper, server):
+    dynamic = check_output(["readelf", "-d", binary])
+    if b"RPATH" in dynamic or b"RUNPATH" in dynamic:
+        sys.exit(f"Unexpected library search path in {binary}")
+
+check_call([app, "--help"])
+# Reuse the upstream client with a disposable exchange directory and runtime.
+check_call([sys.executable, "-IB", source / "tests/McpTests.py", server, "--protocol"], timeout=150)
+
+desktop = share / f"applications/{app_id}.desktop"
+check_call(["desktop-file-validate", desktop])
+config = ConfigParser(interpolation=None)
+config.read(desktop)
+entry = config["Desktop Entry"]
+if entry["Exec"] != "slicer-klein %F":
+    sys.exit("Desktop launcher must pass multiple files to slicer-klein")
+formats = {"model/3mf", "application/vnd.ms-3mfdocument", "model/stl",
+           "model/x.stl-ascii", "model/x.stl-binary"}
+missing = formats.difference(entry["MimeType"].split(";"))
+if missing:
+    sys.exit(f"Missing desktop file associations: {sorted(missing)}")
+
+check_call(["appstreamcli", "validate", "--no-net", share / f"metainfo/{app_id}.metainfo.xml"])
+for asset in (f"icons/hicolor/scalable/apps/{app_id}.svg", "locale/de/LC_MESSAGES/slicer-klein.mo"):
+    if not (share / asset).stat().st_size:
+        sys.exit(f"Empty asset: {asset}")
+
+with TemporaryDirectory() as work:
+    stl = Path(work) / "tetrahedron.stl"
+    check_call([helper, Path(__file__).with_name("tetrahedron.step"), stl])
+    mesh = stl.read_bytes()
+    triangles, = struct.unpack_from("<I", mesh, 80)
+    if triangles < 4 or len(mesh) != 84 + 50 * triangles:
+        sys.exit("STEP helper produced an empty or malformed binary STL")

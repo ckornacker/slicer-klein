@@ -362,7 +362,8 @@ and `review_slice`. The same information is accessible via tools.
   [cxxmcp 1.3.0 protocol library](https://github.com/caomengxuan666/cxxmcp/tree/v1.3.0).
   The application owns the stdio loop to support direct requests,
   validate metadata on every method and set private cache hints. The
-  protocol and application use separate JSON headers. Only
+  protocol and application share the distribution's JSON headers with
+  `KLEIN_USE_SYSTEM_DEPS=ON` and use separate copies by default. Only
   serialized payloads cross [Connection.hpp](../src/mcp/Connection.hpp).
   [Connection.cpp](../src/mcp/Connection.cpp) routes explicit handles to
   independent private histories or approved per-window sockets.

@@ -3,8 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
-#define NANOSVGRAST_IMPLEMENTATION
-#include <nanosvg/nanosvgrast.h>
+#include <nanosvgrast.h>
 
 namespace SlicerKlein::Gnome {
 using namespace App;

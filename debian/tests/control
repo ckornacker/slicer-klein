@@ -1,0 +1,5 @@
+Tests: installed
+Depends: @, appstream, binutils, desktop-file-utils, python3
+
+Test-Command: python3 -IB tests/McpTests.py /usr/bin/slicer-klein-mcp --ipc
+Depends: @, python3

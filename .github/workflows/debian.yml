@@ -1,0 +1,71 @@
+name: Debian packages
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The orig tarballs use the last commit that changed upstream files.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare the Debian source package
+        run: debian/build-packages -S -d -nc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: slicer-klein-source
+          path: build-deb/slicer-klein_*
+          if-no-files-found: error
+
+  binary:
+    needs: source
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: resolute
+            image: ubuntu:26.04
+          - suite: forky
+            image: debian:forky
+    container: ${{ matrix.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates lintian
+      - uses: actions/download-artifact@v8
+        with:
+          name: slicer-klein-source
+      - name: Rebuild from source
+        run: |
+          dpkg-source -x ./*.dsc source
+          cd source
+          apt-get build-dep -y --no-install-recommends .
+          dpkg-buildpackage --no-sign -b -j2
+      - name: Check and install the binary package
+        run: |
+          lintian --allow-root --fail-on error ./*.changes
+          apt-get install -y --no-install-recommends ./slicer-klein_*.deb
+          source/debian/tests/installed
+          python3 -IB source/tests/McpTests.py /usr/bin/slicer-klein-mcp --ipc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: slicer-klein-${{ matrix.suite }}
+          path: |
+            *.deb
+            *.ddeb
+            *.buildinfo
+            *.changes
+            !*_source.buildinfo
+            !*_source.changes
+          if-no-files-found: error

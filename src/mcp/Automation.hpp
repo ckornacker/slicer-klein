@@ -14,8 +14,8 @@ inline void require(bool ok, const std::string& message)
     if (!ok)
         throw Error(message);
 }
-inline Json                           xyz(const Vec& v) { return {v.x(), v.y(), v.z()}; }
-inline Vec                            vector3(const Json& a) { return {a.at(0), a.at(1), a.at(2)}; }
+inline Json xyz(const Vec& v) { return {v.x(), v.y(), v.z()}; }
+inline Vec  vector3(const Json& a) { return Vec(a.at(0).get<float>(), a.at(1).get<float>(), a.at(2).get<float>()); }
 inline const std::vector<std::string> shapes   = {"box",  "round_box", "cylinder", "hexagon", "slot",
                                                   "cone", "tube",      "tray",     "key_tag", "sphere"};
 inline const std::vector<std::string> sides    = {"top", "front", "right", "back", "left", "bottom"};
