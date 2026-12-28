@@ -41,10 +41,64 @@ a feature, printer or profile from the public tree exists in a package.
    estimates, display filters and layer actions. [Viewport.cpp](../src/gnome/Viewport.cpp)
    uses GtkGLArea, OpenGL 3.3 and instanced extrusion paths. Mesh vertices
    remain in local space. Use the same transform as the engine input.
-   [Guides.cpp](../src/gnome/Guides.cpp) projects labels and handles into
+   [Guides.cpp](../src/gnome/Guides.cpp) projects labels, handles and measurements into
    logical GTK coordinates. Its transparent overlay must never intercept
    clicks. [Viewer.cpp](../src/gnome/Viewer.cpp) keeps external jobs separate
    from the project's exportable slice.
+
+### Build plate rendering
+
+[Profiles.cpp](../src/application/Profiles.cpp) matches each nozzle's
+`printer_model` to an installed `machine_model` record. Read `bed_model` and
+`bed_texture` there. Several models can share files. Never infer an asset
+path from a project or a G-code header.
+[BuildPlate.cpp](../src/gnome/BuildPlate.cpp) centers the STL origin on the
+printable rectangle and maps the SVG or PNG over the full sheet, including
+the asymmetric handle. Keep the 10 mm grid, axis origin and placement limits
+in printer coordinates. The plate has its own GL buffer and texture. Refresh
+them when dimensions or assets change and release both on unrealize.
+The non-interactive guide overlay projects axis labels from the same
+`axis_length` as the GL lines. Skip the plate in model-only previews.
+
+## Design tools
+
+- Keep one menu entry per action in [Window.ui](../src/gnome/Window.ui).
+  The empty plate shares the creation section of Design. The starter button
+  uses the same `KEY_TAG` dimensions as Add Shape. Keep cutting, combining,
+  assembly and measurement in Design. Model Tools handles mesh maintenance,
+  orientation and print adjustments. Keep the two assembly commands visible
+  when disabled. Independent placement belongs in Models → Transform.
+- [Settings.cpp](../src/gnome/Settings.cpp) and viewport drags use
+  `Plate::move_selection`. The selection moves rigidly and stops at the bed.
+  `Plate::issue` uses bounds on the GTK thread. Run exact stack checks in
+  the placement draft and slicing workers. For a vendor 3MF only,
+  `print_stacks` groups independent models into printable volumes to preserve
+  Z. Keep the native project and undo history independent. Verify with
+  `build-gnome/tests/gnome/gnome_tests '[placement]'`, including the installed
+  engine test for the upper model's height, X position and filament.
+- Store measurement hits in the viewport in transformed millimetres. Interpolate
+  on the hit triangle to keep coplanar readings accurate. Refresh the guides
+  after each pick and use `Window::clear_tools` when switching tools, plates,
+  geometry or preview mode. Measurements are read-only, including on locked
+  plates. They never belong in the undo stack or slice cache key.
+- [Design.cpp](../src/gnome/Design.cpp) binds the Design menu and builds
+  adaptive Adwaita dialogs. Read rows on the GTK thread. Each edit increments
+  a revision, disables Apply and schedules a preview. A single GTask works
+  on copied inputs. Ignore obsolete results and closed dialogs. Confirming
+  passes the previewed meshes to `Window::add` or `Window::mesh_job` once.
+- [Design.hpp](../src/application/Design.hpp) defines dimensions, placement
+  and a right-handed workplane in transformed millimetres. Standard sides use
+  the bounding box. A picked triangle supplies a world-space hit and normal.
+  The local X and Y axes follow the face. Keep relief depth independent of
+  text fit. [Design.cpp](../src/application/Design.cpp) uses the same
+  [Manifold conversion](../src/application/Solids.hpp) as booleans and cuts.
+  Letter outlines come from Pango and Cairo. Native projects store the final
+  mesh, without a feature history.
+- The model-only preview reuses the viewport camera and triangle picker.
+  Manifold's original mesh IDs identify new surfaces. Only the display copy
+  receives colored volume spans. Never write preview colors to a project or
+  send them to the slicer. Keep all geometry changes undoable and preserve
+  the existing surface-paint confirmation.
 
 ## Rules for edits and debugging
 
@@ -64,7 +118,7 @@ a feature, printer or profile from the public tree exists in a package.
   batches and test closing while a job runs. Prepare can have a cached
   result. Test actual Preview visibility before disabling paint or picking.
 - For a failed quarter turn, inspect the transform and the Z readout with
-  `tests/data/tablet-stand.obj`. The round sample cup can look unchanged.
+  the starter key tag or `tests/data/tablet-stand.obj`.
   Check Preview via a hit test on the visible button, including at 480 px.
 - [ProjectFile.cpp](../src/application/ProjectFile.cpp) reads archive entries
   in memory and rejects oversized input. Native v3 stores editable state in
@@ -131,6 +185,8 @@ cmake --install build-gnome --prefix "$PWD/build-gnome/staged"
 | gnome-workspace | [Catch2](../tests/gnome/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
 | gnome-kobra | Same binary with the installed tag. Uses real CLI slices and profiles. Check all four nozzle variants, materials, layer actions and negative geometry. |
 | gnome-ui | [UITests.cpp](../tests/gnome/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
+| gnome-plate | Checks artwork on the Kobra 4 front tab in Prepare and Preview, switches to the Kobra 1 PNG when installed and checks undo. Samples the axis labels in angled, front, side and top views and in dark mode. |
+| gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It samples the guide overlay at both ends and the midpoint of a 24 mm measurement. Run `build-gnome/tests/gnome/gnome_tests '[design]'` for [solid tests](../tests/gnome/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |
 | gnome-lan | [Offline tests](../tests/gnome/LanTests.py) with community library data classes and mock failures. Configure Python 3.13+ and the pinned dependency as described in [LAN setup](../GNOME.md#local-network-printing). |
 | gnome-lan-print | [Simulated printer](../tests/gnome/LanPrintTests.py) checks transfer, spool mapping, job controls and network boundaries. Requires loopback sockets. The camera test generates FLV if FFmpeg is installed. |

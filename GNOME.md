@@ -55,8 +55,9 @@ export ANYCUBIC_PROFILES=/usr/share/AnycubicSlicerNext/resources/profiles/Anycub
    Match the hardware before editing settings. Changing the machine resets
    the print setup. The app asks before discarding incompatible local options.
    Press **F9** to reveal the sidebar in a small window.
-2. **Open** adds STL, OBJ, AMF, SVG or STEP/STP models, including those in a
-   ZIP file. You can also drop files on the window or try the fluted cup.
+2. Choose **Open File…** on an empty plate or the folder button in **Prepare**
+   to add STL, OBJ, AMF, SVG or STEP/STP models, including those in a ZIP file.
+   You can also drop files on the window or choose **Try a Key Tag**.
    Open one 3MF project at a time. Use **Open Recent** for previous files
    and crash recovery.
 3. **Prepare** lets you drag a model to move it. Drag the background to
@@ -64,7 +65,11 @@ export ANYCUBIC_PROFILES=/usr/share/AnycubicSlicerNext/resources/profiles/Anycub
    a model for numeric transforms. Ctrl-click adds to the selection.
    **Ctrl+R** rotates 90° counterclockwise about Z when viewed from above.
    Check the rotation readout on symmetric parts. The lower-right view menu
-   offers axis views, model labels and draggable X/Y handles.
+   offers axis views, model labels and draggable XYZ handles.
+   Press **Home** to see the whole plate. **X** (red), **Y** (green) and
+   **Z** (blue) mark the positive directions at the printer's origin.
+   Looking directly along an axis hides its letter. The grid shows the
+   printable area. The plate's rim and handle extend beyond it.
 4. **Preview** slices a printable plate. If unavailable, read the banner and
    check placement and printability. The layer slider sets the last visible
    layer. Try **Single layer** with the top view. Open the layer menu to
@@ -78,13 +83,128 @@ export ANYCUBIC_PROFILES=/usr/share/AnycubicSlicerNext/resources/profiles/Anycub
    and its exportable job intact. Verify nozzle, bed, material, slot mapping
    and toolpaths before printing.
 
+The plate model and artwork come from the selected printer's installed
+Anycubic profile. Prepare, Preview and the G-code viewer use the same
+assets. If they are missing, the printer dimensions still determine the
+grid and placement limits.
+
+## Position models and check a stack
+
+1. In **Prepare**, click only the model that should go on top. Under
+   **Models → Transform**, choose **Place on Model…**. This needs another
+   printable model on the same unlocked plate.
+2. Choose the **Base model**. The orange model starts centered over the
+   highest point of the blue base. To use a different spot, choose **Pick
+   Face** and click an upward-facing horizontal surface, such as a tray floor.
+   Fine-tune the X and Y offsets. Check the preview and choose **Place**.
+3. Both models stay independently editable. **Center X** and **Center Y**
+   locate the center of the model on the plate. **Bottom Z** is the height
+   of its lowest point above the bed, in millimetres. **Drop to Bed** lowers
+   the selection without shifting it sideways. If that would put two models
+   in the same space, move them apart before slicing.
+4. To drag along one axis, enable **View Options → XYZ Move Handles** and
+   drag the red X, green Y or blue Z circle. Orbit to see the Z handle from
+   an angle. Ctrl-click to move multiple models together. The coordinate
+   fields refer to the last selected model. The selection stops at the bed.
+
+**Arrange** keeps a stack together. Moving or resizing the base on its own
+doesn't move the model above it. Use **Place on Model…** again or select
+both models when moving them. Use **Design → Assemble Models…** for a
+permanent group with editable parts. Native 3MF saves keep separate models
+separate. Slicing and Anycubic 3MF export group a stack into a multipart
+object so the engine keeps the intended height. Remove individual height
+profiles and separate modifiers before stacking independent models.
+
+**Before printing**, review the first layer and the layer where each upper
+model starts. The app checks print volume and obvious gaps as you move.
+The placement preview and slicing worker check the solid geometry for
+intersections and disconnected pieces. A model over an opening can miss
+its base even if their outer dimensions overlap. For assemblies with support
+generation off, slicing also checks for floating printable pieces. The
+placement warning flags extensions past the base bounds. It cannot assess
+every overhang, bridge, thin wall or weak joint. Inspect **Preview** and
+enable **Print Setup → Generate support** where needed.
+
+## Design a key tag
+
+1. On an empty plate, choose **Try a Key Tag**. The blank tag is 60 × 18 × 3 mm
+   with a 5 mm hole for the ring. For custom dimensions, choose **Create a
+   Model → Add Shape…**, select **Key tag**, adjust the sizes and choose **Apply**.
+2. With the tag selected in **Prepare**, open **Design → Emboss or Engrave…**
+   in the upper left of the 3D view. Enter `Kobra 4`, choose **Emboss** and
+   set letter height to 7 mm and thickness to 1 mm. Scroll to **Placement**
+   and set the horizontal offset to 5 mm to leave space for the ring.
+3. Drag the preview to turn the tag. Scroll to zoom. The preview highlights
+   the new surfaces in dark blue. They print with the tag's filament. Try
+   **Engrave** for recessed lettering, or switch back to **Emboss** and apply.
+   Closing the dialog discards the draft. **Undo** reverses an applied edit.
+4. Choose **Preview**. With the raised letters, the top layer should be at
+   4 mm. Move the layer slider below 3 mm and check that the ring hole stays
+   open. Above 3 mm, check that each letter has continuous printable strokes.
+   If strokes disappear, try a shorter label, a bolder style or larger letters.
+
+## More Design tools
+
+- **Add Shape…** offers a box, rounded block, cylinder, tube, hexagon,
+  rounded slot, open tray, key tag, sphere and cone. With one solid selected,
+  choose **Join to model** to add material. For example, add a short tube
+  to a block for a raised rim. Use **Freestanding Text…** for separate letters
+  and **Emboss or Engrave…** for lettering on an existing model.
+- **Hole or Pocket…** starts with a round through-hole. Choose **Cut a pocket**
+  for a recess with a specific depth. A hexagon is measured across its flats.
+  For a slot, adjust width and depth for the footprint and cut depth for the
+  recess. Check the underside to see whether the cut goes through.
+- **Placement** offers six sides of the model's bounding box. For a slope,
+  recess or another position, choose **Pick Face** and click a flat area in
+  the preview. The click sets the center. Adjust the offsets and rotation
+  from there. **Shrink to fit** uses the available space within the model's
+  bounds. Check edges and holes on irregular faces.
+- To combine existing solids, Ctrl-click each one, choose **Combine Models…**
+  and select a base. Stack, center or retain positions, then set any offsets.
+  **Join solids** fuses touching or overlapping bodies. **Subtract from base**
+  removes the other shapes. **Keep overlap** keeps the shared volume.
+  **Group as one mesh** also works for disconnected pieces. The base supplies
+  the filament and settings. Use **Assemble Models…** for separate materials.
+- To move two models as one assembly, select the upper model, then
+  Ctrl-click the base. Choose **Assemble Models… → Placement → Stack on top**
+  and click **Assemble**. With the assembly selected, open **Design → Edit
+  Parts and Modifiers…**, choose the upper **Part** and adjust **Move by →
+  Z (mm)**. Positive values raise the part and negative values lower it.
+  **Edit Parts and Modifiers…** and **Separate Parts** are greyed out unless
+  you select a single assembly on an unlocked plate.
+- **Cut into Pieces…** splits one solid along X, Y or Z. Keep one or both
+  halves, or choose **Equal slices** for 2–12 pieces of equal extent. A
+  horizontal single cut can add one centered pin and socket. Check the fit
+  with a test print. Review placement after cutting and move pieces to other
+  plates if necessary. **Preview** generates the actual print layers.
+- **Measure Distance** lets you click two points on any model surfaces,
+  even on a locked plate. The dots mark the exact hits. The line shows their
+  straight-line distance in millimetres. The banner shows the absolute X, Y
+  and Z differences. Drag to orbit, right-drag to pan and scroll to zoom.
+  Click again to start a new pair. **Done** or **Escape** clears the marks.
+  Measurements last until you leave the tool, edit the project, change
+  plates or switch to **Preview**. They never enter your model or G-code.
+
+Design edits need closed solids. Separate an assembly before changing its
+geometry. If the preview warns about a missing flat base, use **Model Tools →
+Orientation → Place Face on Bed** and click a flat face. To retain a slope,
+you can cut off the bottom along Z and keep the second half. Inspect the
+first layer and check for overhangs. Triangle changes can remove surface
+painting, so design before painting when possible. A saved 3MF contains the
+resulting meshes. Save a copy before applying changes if you want to revisit
+earlier shapes or text.
+
 ## Editing and slicing
 
-- The upper-right **Model Tools** menu contains copies, organization,
-  orientation, measurement, geometry, paint and local print settings. To make
-  a hole, select the body and cutter, use **Assemble Models** and set the
-  cutter to a negative part. **Edit Parts and Modifiers** adjusts part offsets
-  and roles. **Compare Model Settings** lets you change a value across
+- The upper-right **Model Tools** menu contains copies, orientation, mesh
+  repair, paint and local print settings. **Geometry → Split Disconnected
+  Shells** separates unconnected pieces that already exist in one mesh.
+  **Models → Models on This Plate…** in the sidebar manages names, selection
+  and printability.
+- For a repositionable hole, select the cutter, then Ctrl-click the body.
+  Choose **Design → Assemble Models…** and set **Other models** to
+  **Negative parts**.
+- **Model Tools → Compare Model Settings** lets you change a value across
   models and reset individual rows to the inherited setting. Use **Undo**
   to reverse the whole edit.
 - Surface tools operate in Prepare. Choose a mark and click or drag.
@@ -95,7 +215,7 @@ export ANYCUBIC_PROFILES=/usr/share/AnycubicSlicerNext/resources/profiles/Anycub
 - Use the bottom **Plate Options** menu to lock, duplicate, arrange, reorder,
   configure and slice plates. **Slice All Plates** skips empty plates. The
   application keeps results in memory until affected inputs change. Undo,
-  redo or reopening a project clears them. **Export Sliced Plates** writes
+  redo or reopening a project clears them. **Export → All Sliced Plates…** writes
   available results under a new `Prints` folder, one job per plate.
 - **Ctrl+F** opens searchable advanced settings. Search by label, group or
   serialized key such as `wall_loops`. Apply commits a draft as one edit.

@@ -48,11 +48,11 @@ and [Anycubic quick start][quick-start].
 | ---: | --- | --- | --- |
 | 9 | Work with several models | Available | Ctrl-click or Select All, duplicate, delete, cut, copy, paste across plates, set copies and fill remaining space. |
 | 10 | Organize objects | Partial | Models on This Plate supports names, printability and multi-selection. Assemblies have editable parts. Copies are independent. Linked instances and a hierarchical instance tree are absent. |
-| 11 | Position and resize | Available | Drag freely or enable X/Y handles, edit XYZ angles, dimensions, scale, mirror and adjust part XYZ offsets in an assembly. Whole models sit on the bed. |
+| 11 | Position and resize | Available | Edit XY center and bottom Z, use XYZ handles, drop to the bed or place on a horizontal face with a live preview. Adjust XYZ angles, dimensions, scale, mirroring and assembly offsets. |
 | 12 | Choose an orientation | Available | Place Face on Bed uses the clicked triangle. Auto-Orient ranks surface normals by area. Check support needs after orientation. |
 | 13 | Arrange models | Available | Arrange Options offers spacing, quarter turns and overflow plates. Packing uses bounding boxes and can miss tighter fits. |
 | 14 | Inspect the scene | Partial | Orbit, pan, fit, zoom, six orthogonal directions, perspective and model labels are available. No dedicated 3D navigation device integration. |
-| 15 | Check geometry | Partial | Model Details reports area, volume, open edges, non-manifold edges and degenerate faces. Clean Mesh removes duplicates and degenerates. It cannot close arbitrary holes. |
+| 15 | Check geometry | Partial | Model Details reports area, volume, open edges, non-manifold edges and degenerate faces. Clean Mesh removes duplicates and degenerates. Placement checks contact and stack intersections. It cannot guarantee printable overhangs, adhesion or strength. |
 | 16 | Manage plates | Available | Add, rename, duplicate, reorder, lock, switch and remove plates. Set bed type, sequence and spiral vase per plate. |
 
 Compare the [GTK workspace](src/application/Workspace.cpp), [controls](src/gnome/Settings.cpp)
@@ -64,15 +64,16 @@ and [viewport](src/gnome/Viewport.cpp) with the [object list](src/slic3r/GUI/GUI
 
 | # | Workflow | GTK status | Current behavior and limits |
 | ---: | --- | --- | --- |
-| 17 | Split and assemble | Partial | Split disconnected shells into objects. Assemble, align, stack, separate and merge them. Arbitrary face-to-face constraints are absent. |
-| 18 | Cut and combine | Partial | Cut on X, Y or Z and keep either or both sides. One centered pin and socket is optional. Merge, union, subtract or intersect solids. Arbitrary planes and connector layouts are absent. |
-| 19 | Create geometry | Partial | Create primitives and extruded text, emboss or engrave text, import SVG solids, combine or subtract them and assign negative parts. No live curved-surface text or SVG editor. |
-| 20 | Inspect and simplify | Available | Measure between surface points, simplify by tolerance and convert inches or metres to millimetres. |
+| 17 | Split and assemble | Partial | Split disconnected shells, group meshes or assemble separate materials. Preview centered, stacked or existing positions with XYZ offsets. No persistent face-to-face constraints. |
+| 18 | Cut and combine | Partial | Preview X, Y or Z cuts, keep either or both halves, or make 2–12 equal sections. One centered pin and socket is optional on a horizontal cut. Choose a base for union, subtraction or intersection. No arbitrary cut planes or connector layouts. |
+| 19 | Create geometry | Partial | Design offers ten shapes, joining, pockets, through-holes, freestanding text and four lettering styles. Emboss or engrave on standard sides or a picked plane with rotation, offsets and shrink-to-fit. SVG imports as a solid. No curved text wrapping, sketch constraints or editable feature history. |
+| 20 | Inspect and simplify | Available | Design → Measure Distance marks A and B on model surfaces and shows the distance and XYZ differences. Marks follow the camera for the current measurement. Simplify by tolerance and convert inches or metres to millimetres. |
 | 21 | Apply local settings | Available | Compare Model Settings edits a parameter across objects. Local Print Settings applies object or height overrides. Parts and modifier volumes support infill edits. Available keys vary by scope. |
 | 22 | Vary layer height | Available | Adaptive thickness, smoothing, a three-point manual curve and a constant-height reset. Thickness is bounded by nozzle limits. |
 | 23 | Paint supports and seams | Partial | Paint support, seam or fuzzy-skin marks and add support volumes. Refine Painting Mesh increases detail. The brush still works on whole faces. |
 | 24 | Prevent local warping | Partial | Automatic brim ears and manually placed adhesion discs are available. An ear is a movable assembly part. Adding multiple ears directly to an existing assembly is limited. |
 
+See the [key tag walkthrough](GNOME.md#design-a-key-tag) and [design dialogs](src/gnome/Design.cpp).
 Compare the [GTK project model](src/application/Workspace.hpp) with the
 [upstream tools](src/slic3r/GUI/Gizmos/GLGizmosManager.cpp),
 [object commands](src/slic3r/GUI/GUI_Factories.cpp) and [parameter table](src/slic3r/GUI/GUI_ObjectTable.cpp).
