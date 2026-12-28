@@ -6,15 +6,18 @@ add_custom_command(OUTPUT "${ASSETS}"
     DEPENDS resources.xml Window.ui io.github.ckornacker.SlicerKlein.svg
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
 add_library(gnome_ui OBJECT
-    Language.cpp Window.cpp Window.hpp Forms.hpp Printers.cpp LanClient.hpp LanClient.cpp
+    Language.cpp Window.cpp Window.hpp Forms.hpp Printers.cpp
     Design.cpp Editor.cpp Files.cpp Presets.cpp Preview.cpp Settings.cpp Viewer.cpp
     BuildPlate.cpp Viewport.cpp Viewport.hpp Guides.cpp "${ASSETS}")
-target_link_libraries(gnome_ui PUBLIC slicer_application PkgConfig::GNOME)
+target_link_libraries(gnome_ui PUBLIC slicer_application klein_lan PkgConfig::GNOME)
 target_include_directories(gnome_ui SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/deps_src)
 target_compile_options(gnome_ui PRIVATE -Wall -Wextra)
 add_executable(slicer-klein Main.cpp)
 target_link_libraries(slicer-klein PRIVATE gnome_ui)
 add_dependencies(slicer-klein slicer-klein-step)
+if(GNOME_BUNDLE_MOSQUITTO)
+    set_target_properties(slicer-klein PROPERTIES INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/slicer-klein")
+endif()
 target_compile_options(slicer-klein PRIVATE -Wall -Wextra)
 target_compile_definitions(gnome_ui PRIVATE GNOME_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}")
 find_program(MSGFMT msgfmt REQUIRED)
@@ -49,9 +52,3 @@ if(XGETTEXT)
             --output=${CMAKE_CURRENT_BINARY_DIR}/slicer-klein.pot ${TRANSLATABLE_FILES}
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" VERBATIM)
 endif()
-
-if(GNOME_LAN_PYTHON)
-    target_compile_definitions(gnome_ui PRIVATE GNOME_LAN_PYTHON="${GNOME_LAN_PYTHON}")
-endif()
-configure_file(../application/lan.py "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/slicer-klein-lan.py" COPYONLY)
-install(FILES ../application/lan.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME slicer-klein-lan.py)

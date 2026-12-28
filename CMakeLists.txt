@@ -6,7 +6,6 @@ project(SlicerKlein
 include(GNUInstallDirs)
 include(CTest)
 find_package(PkgConfig REQUIRED)
-find_program(GNOME_LAN_PYTHON NAMES python3)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

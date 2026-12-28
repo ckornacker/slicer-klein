@@ -819,7 +819,7 @@ void Window::sync_editor(bool preview)
     enable("measure", !preview && !busy && !pl.parts.empty() && !view.measurement);
     view.picking_surface = surface_tool || view.measurement;
     bool active_tool     = view.picking_surface || view.stroke;
-    enable("cancel", cancel || active_tool);
+    enable("cancel", cancel || checking_printers || active_tool);
     adw_banner_set_button_label(ADW_BANNER(get("notice")), active_tool ? _("Done") : nullptr);
     for (auto key : {"name", "slot"})
         gtk_widget_set_sensitive(rows.at(key), !pl.locked);

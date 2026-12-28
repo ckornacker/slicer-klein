@@ -1,6 +1,4 @@
-# Keep test executables and their mock LAN helper away from the real printer helper.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
-configure_file(MockPrinter.py slicer-klein-lan.py COPYONLY)
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_custom_command(OUTPUT shapes.zip saved.3mf
@@ -20,7 +18,7 @@ add_test(NAME gnome-workspace COMMAND gnome_tests "~[installed]~[lan]")
 add_test(NAME gnome-kobra COMMAND gnome_tests "[installed]")
 set_tests_properties(gnome-kobra PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)
 
-add_executable(gnome_ui_tests UITests.cpp)
+add_executable(gnome_ui_tests UITests.cpp MockPrinter.cpp)
 target_link_libraries(gnome_ui_tests PRIVATE gnome_ui)
 target_compile_definitions(gnome_ui_tests PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 function(add_ui_test name timeout)

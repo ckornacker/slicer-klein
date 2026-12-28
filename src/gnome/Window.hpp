@@ -1,5 +1,6 @@
 #pragma once
 #include "Viewport.hpp"
+#include "application/lan/PrinterService.hpp"
 #include <adwaita.h>
 #include <functional>
 #include <memory>
@@ -16,7 +17,7 @@ void fired(gpointer object, const char* signal, Action action);
 class Window
 {
 public:
-    explicit Window(GtkApplication* application);
+    explicit Window(GtkApplication* application, std::unique_ptr<App::Lan::PrinterService> printers = {});
     ~Window();
     void                present();
     void                export_result(const App::fs::path& path);
@@ -69,15 +70,22 @@ private:
     void        bind_files();
     void        remember(const App::fs::path& path);
     std::string printer_addresses, filename_pattern;
-    void        bind_printers();
-    void        printer_setup(bool printing);
-    void        check_printers(bool printing, bool discover);
-    void        show_printer(const std::string& data);
-    void        review_print(const std::string& data);
-    void        printer_command(const std::string& command, std::shared_ptr<App::Result> output = {});
-    void        print_history();
-    void        bind_profiles();
-    void        bind_preview();
+    std::unique_ptr<App::Lan::PrinterService>      printers;
+    AdwDialog*                                     printer_dialog    = nullptr;
+    bool                                           checking_printers = false;
+    void                                           bind_printers();
+    void                                           own_printer_dialog(AdwDialog* dialog);
+    void                                           leave_printer_dialog();
+    void                                           begin_printer_job(const char* status);
+    void                                           finish_printer_job(Action finish);
+    void                                           printer_setup(bool printing);
+    void                                           check_printers(bool printing, bool discover);
+    void                                           show_printer(const App::Lan::Report& data);
+    void                                           review_print(const App::Lan::Report& data);
+    void                                           send_print(App::Lan::PrintRequest request);
+    void                                           print_history();
+    void                                           bind_profiles();
+    void                                           bind_preview();
     std::function<void(int, std::string)>          progress(std::string prefix = {});
     void                                           plate_result(std::shared_ptr<App::Result> output);
     void                                           switch_plate(size_t index);

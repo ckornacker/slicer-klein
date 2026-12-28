@@ -1,4 +1,5 @@
 #include "gnome/Window.hpp"
+#include "MockPrinter.hpp"
 #include "application/Anycubic.hpp"
 #include "application/Design.hpp"
 #include <iostream>
@@ -790,7 +791,7 @@ void exercise_design(Window& w)
     std::cout << "CAD checks passed" << std::endl;
 }
 
-void exercise(Window& w)
+void exercise(Window& w, Test::MockPrinter& lan)
 {
     auto map = G_ACTION_GROUP(w.window());
     auto act = [&](const char* name) {
@@ -1000,7 +1001,14 @@ void exercise(Window& w)
         require(dialog && !g_strcmp0(adw_dialog_get_title(dialog), title), std::string("Expected dialog ") + title);
         return GTK_WIDGET(dialog);
     };
-    auto sent            = App::fs::path(g_get_user_config_dir()) / "sent.gcode";
+    act("print");
+    auto discovery = row(current_form("Send to Printer"), "Find Printers");
+    require(discovery, "Missing discovery action");
+    adw_action_row_activate(ADW_ACTION_ROW(discovery));
+    require(w.working() && g_action_group_get_action_enabled(map, "cancel"), "Cannot cancel discovery");
+    g_action_group_activate_action(map, "cancel", nullptr);
+    pump(550);
+    require(!w.working() && !visible() && !lan.selected, "Cancelled discovery opened a stale dialog");
     auto connect_printer = [&] {
         activate_at(w.widget("print"), 0.5, "Print action inaccessible");
         auto setup = current_form("Send to Printer");
@@ -1026,7 +1034,7 @@ void exercise(Window& w)
     capture(w, "lan-review");
     adw_dialog_close(ADW_DIALOG(review));
     pump(550);
-    require(!App::fs::exists(sent), "Dismissal printed a plate");
+    require(!lan.sent && !lan.selected && lan.releases == 1, "Dismissal printed a plate or kept the session");
     act("print");
     auto find = row(current_form("Send to Printer"), "Find Printers");
     require(find, "Missing printer discovery");
@@ -1051,9 +1059,8 @@ void exercise(Window& w)
     require(gtk_widget_is_sensitive(start_button) && gtk_widget_activate(start_button), "Cannot send plate");
     pump(490);
     wait(w);
-    auto          monitor = current_form("Printer Status");
-    std::ifstream received(sent, std::ios::binary);
-    require(std::string((std::istreambuf_iterator<char>(received)), {}) == contents, "Network bytes differ from preview");
+    auto monitor = current_form("Printer Status");
+    require(lan.sent && lan.sent.get() == &original->gcode && *lan.sent == contents, "Network did not share the reviewed preview");
     require(row(monitor, "Printing") && row(monitor, "Nozzle and bed"), "Missing active printer status");
     capture(w, "lan-monitor");
     auto camera = icon_button(monitor, "camera-video-symbolic");
@@ -1069,14 +1076,14 @@ void exercise(Window& w)
     require(ADW_IS_ALERT_DIALOG(visible()), "Pause did not ask for confirmation");
     adw_dialog_close(visible());
     pump(570);
-    require(!App::fs::exists(sent.parent_path() / "control"), "Dismissal sent printer command");
+    require(lan.controls.empty() && lan.watching && !lan.streaming, "Dismissal sent a command or leaked the camera");
     require(gtk_widget_activate(pause), "Cannot reopen pause");
     pump(600);
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(visible()), "apply");
     adw_dialog_close(visible());
     pump(720);
     wait(w);
-    monitor = current_form("Printer Status");
+    require(monitor == current_form("Printer Status") && lan.watching, "Control replaced the monitor");
     require(row(monitor, "Paused") && button_named(monitor, "Resume…"), "Missing paused state");
     auto control = [&](const char* label, const char* state) {
         auto action = button_named(monitor, label);
@@ -1089,7 +1096,7 @@ void exercise(Window& w)
         adw_dialog_close(visible());
         pump(720);
         wait(w);
-        monitor = current_form("Printer Status");
+        require(monitor == current_form("Printer Status") && lan.watching, "Control replaced the monitor");
         require(row(monitor, state), "Printer state did not change");
     };
     control("Resume…", "Printing");
@@ -1097,6 +1104,9 @@ void exercise(Window& w)
     adw_dialog_close(ADW_DIALOG(monitor));
     pump(550);
     require(w.preview() == original, "Printing changed the active slice");
+    using App::Lan::Action;
+    require(lan.controls == std::vector<Action>{Action::Pause, Action::Resume, Action::Stop}, "Unexpected or repeated control");
+    require(!lan.selected && !lan.watching && lan.releases == 2, "Monitor leaked its connection");
     act("printers");
     auto history_link = row(current_form("LAN Printers"), "Print History");
     require(history_link, "Missing LAN history");
@@ -1448,7 +1458,6 @@ int main()
         App::fs::create_directories(folder);
         std::ofstream(folder / "language") << "de";
     }
-    g_setenv("ANYCUBIC_LAN_PYTHON", "python3", true);
     Gnome::setup_language();
     if (!g_getenv("WAYLAND_DISPLAY") || !gtk_init_check()) {
         std::cerr << "No Wayland display. Run scripts/test-gnome-wayland.sh for headless testing.\n";
@@ -1462,7 +1471,9 @@ int main()
     g_object_set(gtk_settings_get_default(), "gtk-icon-theme-name", "Adwaita", "gtk-decoration-layout", ":minimize,maximize,close", nullptr);
     adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_LIGHT);
     try {
-        Window w(GTK_APPLICATION(app));
+        auto   mock = std::make_unique<Test::MockPrinter>();
+        auto&  lan  = *mock;
+        Window w(GTK_APPLICATION(app), std::move(mock));
         w.present();
         pump(450);
         require(g_str_has_suffix(gtk_window_get_title(w.window()), " — Slicer Klein"), "Incorrect window title");
@@ -1494,7 +1505,7 @@ int main()
         else if (g_getenv("SLICER_TEST_DESIGN"))
             exercise_design(w);
         else
-            exercise(w);
+            exercise(w, lan);
         gtk_window_destroy(w.window());
         App::fs::remove_all(config);
     } catch (const std::exception& e) {
