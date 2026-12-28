@@ -302,7 +302,7 @@ Part svg_model(const fs::path& file, float depth)
             }
         }
     }
-    return extrude(std::move(loops), depth, file.filename().string());
+    return extrude(std::move(loops), depth, display_name(file.filename()));
 }
 
 Part detail::inherit(Part out, const Part& original)

@@ -1,4 +1,5 @@
 #include "Slicing.hpp"
+#include "AtomicFile.hpp"
 #include "Geometry.hpp"
 #include <gio/gio.h>
 #include <archive.h>
@@ -428,7 +429,8 @@ Result post_process(const Result& original, const fs::path& program)
 }
 void export_paths(const fs::path& path, const Result& result)
 {
-    std::ofstream out(path);
+    AtomicFile    file(path);
+    std::ofstream out(file.path());
     out.exceptions(std::ios::failbit | std::ios::badbit);
     out.imbue(std::locale::classic());
     out << std::setprecision(9);
@@ -436,6 +438,7 @@ void export_paths(const fs::path& path, const Result& result)
         out << "v " << p.start.transpose() << "\nv " << p.end.transpose() << "\nl -2 -1\n";
     }
     out.close();
+    file.commit();
 }
 std::vector<unsigned> package_plates(const fs::path& path)
 {

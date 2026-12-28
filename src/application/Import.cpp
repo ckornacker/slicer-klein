@@ -87,7 +87,7 @@ std::vector<Part> amf(const fs::path& path)
                                 mesh->push_back(v.at(std::stoul(value(n, key))));
                         }
             if (!mesh->empty())
-                result.emplace_back(path.filename().string(), mesh);
+                result.emplace_back(display_name(path.filename()), mesh);
         }
     if (result.empty())
         throw std::runtime_error("Empty AMF.");
@@ -120,7 +120,7 @@ std::vector<Part> import_models(const fs::path& path)
             throw std::runtime_error(_("Could not convert this STEP file. Check the CAD model and slicer-klein-step installation."));
         auto p   = load_mesh(output);
         p.source = path;
-        p.name   = path.filename().string();
+        p.name   = display_name(path.filename());
         return {p};
     }
     if (ext != ".zip")
@@ -156,7 +156,7 @@ std::vector<Part> import_models(const fs::path& path)
             vertices += part.mesh->size();
             if (vertices > 15000000)
                 throw std::runtime_error("Too many triangles.");
-            part.name = name;
+            part.name = display_name(name);
             part.source.clear();
             result.push_back(std::move(part));
         }

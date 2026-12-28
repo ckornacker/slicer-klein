@@ -16,6 +16,7 @@ static auto ContainsSubstring(const std::string& value) { return Catch::Matchers
 #include "application/Slicing.hpp"
 #include <fstream>
 #include <iostream>
+#include <limits>
 
 using namespace SlicerKlein::App;
 
@@ -197,6 +198,84 @@ TEST_CASE("Round trip two plates and transforms through 3MF and binary STL")
     write_stl(temp.path / "test.stl", part);
     auto loaded = load_mesh(temp.path / "test.stl");
     REQUIRE(loaded.bounds().sizes().isApprox(part.bounds().sizes()));
+}
+
+TEST_CASE("A plate filled past its edges can be saved and reopened")
+{
+    Temp    temp;
+    Project p;
+    auto    part = sample_part();
+    // Copies and Fill accepts up to 500 copies. Rows continue beyond the bed.
+    p.plate().parts.assign(500, part);
+    p.plate().arrange(Vec(260, 260, 260));
+    float reach = 0;
+    for (auto& copy : p.plate().parts)
+        reach = std::max(reach, copy.position.cwiseAbs().maxCoeff());
+    REQUIRE(reach > 1000);
+    save_project(temp.path / "many.3mf", p);
+    auto copy = open_project(temp.path / "many.3mf", {}).project;
+    REQUIRE(copy.plate().parts.size() == 500);
+    CHECK(copy.plate().parts.back().position == p.plate().parts.back().position);
+}
+
+TEST_CASE("Transforms that a project cannot store are rejected before an edit")
+{
+    auto part = sample_part();
+    CHECK_NOTHROW(part.check_transform());
+    auto invalid = [&](auto change) {
+        auto copy = part;
+        change(copy);
+        CHECK_THROWS(copy.check_transform());
+    };
+    invalid([](Part& p) { p.position.x() = std::numeric_limits<float>::infinity(); });
+    invalid([](Part& p) { p.position.y() = 2e6f; });
+    invalid([](Part& p) { p.position.z() = -1; });
+    invalid([](Part& p) { p.rotation.z() = 361; });
+    invalid([](Part& p) { p.scale = 0; });
+    invalid([](Part& p) { p.scale = 101; });
+}
+
+TEST_CASE("Model names from non-UTF-8 file names can be saved")
+{
+    Temp temp;
+    auto source = temp.path / "Geh\xe4use.stl";
+    write_stl(source, sample_part());
+    Project p;
+    p.plate().parts = import_models(source);
+    CHECK(p.plate().parts.front().source == source);
+    REQUIRE_NOTHROW(save_project(temp.path / "case.3mf", p));
+    auto copy = open_project(temp.path / "case.3mf", {}).project;
+    CHECK(copy.plate().parts.front().name == "Geh\xef\xbf\xbduse.stl");
+}
+
+TEST_CASE("Replacing a file is atomic and keeps its permissions")
+{
+    Temp    temp;
+    auto    part = sample_part();
+    Project p;
+    p.plate().parts = {part};
+    auto mode       = [](const fs::path& path) { return fs::status(path).permissions() & fs::perms::all; };
+    auto shared     = fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::group_write;
+    auto project    = temp.path / "shared.3mf";
+    save_project(project, p);
+    fs::permissions(project, shared);
+    save_project(project, p);
+    CHECK(mode(project) == shared);
+
+    // Stop partway through each writer. The previous export must survive intact.
+    auto stl = temp.path / "model.stl";
+    export_stl(stl, part);
+    const auto       complete = fs::file_size(stl);
+    std::atomic_bool cancel{true};
+    CHECK_THROWS(export_stl(stl, part, &cancel));
+    CHECK(fs::file_size(stl) == complete);
+    CHECK(load_mesh(stl).mesh->size() == part.mesh->size());
+    CHECK_THROWS(export_stl(temp.path / "missing" / "model.stl", part));
+
+    std::vector<fs::path> files;
+    for (auto& entry : fs::directory_iterator(temp.path))
+        files.push_back(entry.path());
+    CHECK(files.size() == 2); // No abandoned temporary files.
 }
 
 TEST_CASE("Preview distinguishes travel, retraction, extrusion and arcs")

@@ -833,6 +833,7 @@ void Profiles::validate(const Project& p) const
             for (auto& [face, s] : part.facets)
                 if (face >= part.mesh->size() / 3 || s[0] > 8 || (!supports_slots(p) && s[0]) || s[1] > 2 || s[2] > 2 || s[3] > 2)
                     throw std::runtime_error("Invalid painted region.");
+            part.check_transform();
             part.check_volumes();
             for (auto& v : part.volumes) {
                 if (v.slot > 1 && !supports_slots(p))

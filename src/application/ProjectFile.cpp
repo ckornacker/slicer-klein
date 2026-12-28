@@ -1,4 +1,5 @@
 #include "Workspace.hpp"
+#include "AtomicFile.hpp"
 #include "Geometry.hpp"
 #include "Profiles.hpp"
 #include <archive.h>
@@ -10,7 +11,6 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
-#include <unistd.h>
 
 namespace SlicerKlein::App {
 namespace {
@@ -218,7 +218,7 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
             parse(data, name, objects, build);
     Project result = defaults;
     result.active  = 0;
-    result.plates  = {{path.stem().string(), {}, -1}};
+    result.plates  = {{display_name(path.stem()), {}, -1}};
     size_t budget = 10000, total = 0;
     auto   read_part = [&](Reference ref) {
         auto                      mesh = std::make_shared<Mesh>();
@@ -228,7 +228,7 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
         if (mesh->empty() || total > 15000000)
             throw std::runtime_error("Empty or oversized 3MF geometry.");
         auto name = objects.at({ref.file, ref.id}).name;
-        Part part{name.empty() ? path.stem().string() : name, mesh};
+        Part part{name.empty() ? display_name(path.stem()) : name, mesh};
         part.facets    = std::move(paint);
         part.printable = ref.printable;
         return part;
@@ -289,10 +289,9 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
                     part.rotation[i] = item.at("rotation").at(i);
                     part.position[i] = item.at("position").at(i);
                 }
-                if (!part.position.allFinite() || !part.rotation.allFinite() || !std::isfinite(part.scale) || part.slot < 1 ||
-                    part.slot > 8 || part.scale < 0.01f || part.scale > 100 || part.position.z() < 0 ||
-                    part.rotation.cwiseAbs().maxCoeff() > 360 || part.position.cwiseAbs().maxCoeff() > 1000)
-                    throw std::runtime_error("Invalid project transform.");
+                part.check_transform();
+                if (part.slot < 1 || part.slot > 8)
+                    throw std::runtime_error("Invalid filament slot.");
                 next.parts.push_back(std::move(part));
                 next.selected = 0;
             }
@@ -759,40 +758,30 @@ void save_project(const fs::path& path, const Project& project, bool generic, co
     model << "</resources><build>" << build.str() << "</build></model>";
     if (metadata.dump().size() > 4 * 1024 * 1024 || model.tellp() > 250 * 1024 * 1024)
         throw std::runtime_error("This project exceeds the 3MF size limit.");
+    AtomicFile                                              file(path);
     std::unique_ptr<archive, decltype(&archive_write_free)> a(archive_write_new(), archive_write_free);
     archive_write_set_format_zip(a.get());
-    std::string temp = path.string() + ".XXXXXX";
-    int         fd   = mkstemp(temp.data());
-    if (fd < 0)
-        throw std::runtime_error("Cannot create the project file here.");
-    try {
-        if (archive_write_open_fd(a.get(), fd) != ARCHIVE_OK)
-            throw std::runtime_error("Cannot open project for writing.");
-        add(a.get(), "[Content_Types].xml", R"(<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+    if (archive_write_open_fd(a.get(), file.descriptor()) != ARCHIVE_OK)
+        throw std::runtime_error("Cannot open project for writing.");
+    add(a.get(), "[Content_Types].xml", R"(<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>
 <Default Extension="json" ContentType="application/json"/></Types>)");
-        add(a.get(), "_rels/.rels", R"(<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+    add(a.get(), "_rels/.rels", R"(<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>)");
-        add(a.get(), model_path, model.str());
-        if (vendor) {
-            add(a.get(), settings_path, vendor->vendor_settings(project));
-            add(a.get(), config_path, config.str() + plates.str() + "</config>");
-            if (curves.tellp() > 0)
-                add(a.get(), curve_path, curves.str());
-            if (ranges.tellp() > 9)
-                add(a.get(), ranges_path, ranges.str() + "</objects>");
-        }
-        if (!generic && !vendor)
-            add(a.get(), project_path, metadata.dump());
-        if (archive_write_close(a.get()) != ARCHIVE_OK || fsync(fd) != 0)
-            throw std::runtime_error("Project save failed.");
-        fs::rename(temp, path);
-        close(fd);
-    } catch (...) {
-        close(fd);
-        unlink(temp.c_str());
-        throw;
+    add(a.get(), model_path, model.str());
+    if (vendor) {
+        add(a.get(), settings_path, vendor->vendor_settings(project));
+        add(a.get(), config_path, config.str() + plates.str() + "</config>");
+        if (curves.tellp() > 0)
+            add(a.get(), curve_path, curves.str());
+        if (ranges.tellp() > 9)
+            add(a.get(), ranges_path, ranges.str() + "</objects>");
     }
+    if (!generic && !vendor)
+        add(a.get(), project_path, metadata.dump());
+    if (archive_write_close(a.get()) != ARCHIVE_OK)
+        throw std::runtime_error("Project save failed.");
+    file.commit();
 }
 } // namespace SlicerKlein::App

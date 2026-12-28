@@ -1,4 +1,5 @@
 #include "Workspace.hpp"
+#include "AtomicFile.hpp"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -42,6 +43,17 @@ void Part::check_volumes() const
     }
     if (!solid || total != mesh->size() / 3 || volumes.size() > 4096)
         throw std::runtime_error("A model needs at least one printable part and complete geometry.");
+}
+
+// Native projects store exactly these transforms. Check edits with the same
+// rule as the reader, so that everything a user can save can also be reopened.
+void Part::check_transform() const
+{
+    // Copies and Fill can place models far outside the bed. Leave room to move them back.
+    constexpr float reach = 1e6f;
+    if (!position.allFinite() || !rotation.allFinite() || !std::isfinite(scale) || scale < .01f || scale > 100 || position.z() < 0 ||
+        rotation.cwiseAbs().maxCoeff() > 360 || position.cwiseAbs().maxCoeff() > reach)
+        throw std::runtime_error(_("A model has an invalid position, rotation or scale. Check its values in Transform."));
 }
 
 bool Part::has_modifiers() const
@@ -329,6 +341,12 @@ std::string session_id()
     return id;
 }
 
+std::string display_name(const fs::path& path)
+{
+    g_autofree char* name = g_filename_display_name(path.c_str());
+    return name;
+}
+
 static void unique_ids(Project& next)
 {
     std::set<std::string> seen;
@@ -471,7 +489,7 @@ Part load_mesh(const fs::path& path)
     for (auto& v : *mesh)
         if (!v.allFinite() || v.cwiseAbs().maxCoeff() > 1e7)
             throw std::runtime_error("Invalid model coordinates.");
-    Part part{path.filename().string(), mesh};
+    Part part{display_name(path.filename()), mesh};
     part.source = path;
     return part;
 }
@@ -494,5 +512,12 @@ void write_stl(const fs::path& file, const Part& part, const std::atomic_bool* c
         out.write("\0\0", 2);
     }
     out.close();
+}
+
+void export_stl(const fs::path& path, const Part& part, const std::atomic_bool* cancel)
+{
+    AtomicFile file(path);
+    write_stl(file.path(), part, cancel);
+    file.commit();
 }
 } // namespace SlicerKlein::App

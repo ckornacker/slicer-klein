@@ -41,6 +41,8 @@ struct Volume
 };
 // Ephemeral IDs travel with copies in history. They are never part of a 3MF.
 std::string session_id();
+// UTF-8 text for models and labels. Linux file names can contain any bytes.
+std::string display_name(const fs::path& path);
 struct Part
 {
     std::string                 id = session_id();
@@ -54,6 +56,7 @@ struct Part
     fs::path                    source;
     std::vector<Volume>         volumes;
     void                        check_volumes() const;
+    void                        check_transform() const;
     bool                        has_modifiers() const;
     Properties                  overrides;
     std::map<unsigned, Paint>   facets;
@@ -155,7 +158,9 @@ private:
 std::vector<Part> import_models(const fs::path& path);
 Part              load_mesh(const fs::path& path);
 Part              sample_part();
-void              write_stl(const fs::path& file, const Part& part, const std::atomic_bool* cancel = nullptr);
+// Write scratch data in a private directory. Use export_stl for a file the user chose.
+void write_stl(const fs::path& file, const Part& part, const std::atomic_bool* cancel = nullptr);
+void export_stl(const fs::path& file, const Part& part, const std::atomic_bool* cancel = nullptr);
 class Profiles;
 void        save_project(const fs::path& path, const Project& project, bool generic = false, const Profiles* vendor = nullptr);
 std::string slot_color(const Project& p, unsigned slot);

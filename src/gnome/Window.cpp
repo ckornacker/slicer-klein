@@ -564,7 +564,7 @@ void Window::refresh()
     if (!busy && !result)
         adw_toggle_group_set_active(mode, 0);
     bool empty = plate.parts.empty(), preview = result && adw_toggle_group_get_active(mode) == 1;
-    auto title = (file.empty() ? std::string(_("Untitled")) : file.filename().string()) + " — Slicer Klein";
+    auto title = (file.empty() ? std::string(_("Untitled")) : display_name(file.filename())) + " — Slicer Klein";
     if (history.dirty())
         title = "• " + title;
     gtk_window_set_title(window(), title.c_str());
@@ -877,11 +877,11 @@ void Window::choose(FileAction operation, Action after)
             this);
         return;
     }
-    auto name = file.empty() ? project().plate().name : file.stem().string();
+    auto name = file.empty() ? project().plate().name : display_name(file.stem());
     if ((gcode || package) && !file.empty() && project().plates.size() > 1)
         name += "-" + project().plate().name;
     if ((package || gcode) && !filename_pattern.empty())
-        name = export_stem(project(), file.empty() ? _("Untitled") : file.stem().string(), filename_pattern);
+        name = export_stem(project(), file.empty() ? _("Untitled") : display_name(file.stem()), filename_pattern);
     if (package)
         name += ".gcode";
     for (char& c : name)

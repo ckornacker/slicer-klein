@@ -116,7 +116,7 @@ void Window::bind_files()
     action("recent", nullptr, [this, backups] {
         Form f(_("Open Recent"), 480);
         auto add = [&](auto& path, bool recover) {
-            auto row = f.detail(path.filename().string(), path.parent_path().string());
+            auto row = f.detail(display_name(path.filename()), display_name(path.parent_path()));
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), true);
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
             fired(row, "activated", [this, path, dialog = f.dialog, recover] {
@@ -147,8 +147,11 @@ void Window::bind_files()
             if (!self->busy && self->history.dirty() && !adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(self->window()))) {
                 auto path = self->recovery;
                 self->job(_("Saving backup…"), [path, p = self->project()] {
-                    fs::create_directories(path.parent_path());
+                    // Backups can contain unpublished work. Keep them private.
+                    if (g_mkdir_with_parents(path.parent_path().c_str(), 0700) != 0)
+                        throw std::runtime_error(_("Cannot create the configuration folder."));
                     save_project(path, p);
+                    fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write);
                     return [] {};
                 });
             }
@@ -188,9 +191,9 @@ void Window::bind_files()
                             throw std::runtime_error(_("Choose a folder without a Models directory."));
                         int i = 0;
                         for (auto& p : parts)
-                            write_stl(dir / ("model-" + std::to_string(++i) + ".stl"), p);
+                            export_stl(dir / ("model-" + std::to_string(++i) + ".stl"), p);
                     } else
-                        write_stl(path, merged_mesh(parts));
+                        export_stl(path, merged_mesh(parts));
                     return [this] { toast(_("Geometry exported")); };
                 });
             },

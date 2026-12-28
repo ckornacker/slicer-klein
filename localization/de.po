@@ -2212,3 +2212,18 @@ msgstr "Offline"
 
 msgid "Wrong model"
 msgstr "Falsches Modell"
+
+msgid "Cannot create a file here. Check the folder and its permissions."
+msgstr "Hier kann keine Datei angelegt werden. Prüfe den Ordner und seine Zugriffsrechte."
+
+msgid "Could not finish writing the file. The previous version is unchanged."
+msgstr "Die Datei konnte nicht fertig geschrieben werden. Die vorherige Version ist unverändert."
+
+msgid "A model has an invalid position, rotation or scale. Check its values in Transform."
+msgstr "Ein Modell hat eine ungültige Position, Drehung oder Skalierung. Prüfe die Werte unter Transformieren."
+
+msgid "The slicing engine stopped unexpectedly. Try again or check its installation."
+msgstr "Die Slicing-Engine wurde unerwartet beendet. Versuche es erneut oder prüfe die Installation."
+
+msgid "Cannot create the configuration folder."
+msgstr "Der Konfigurationsordner kann nicht angelegt werden."

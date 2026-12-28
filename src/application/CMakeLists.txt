@@ -37,6 +37,7 @@ endif()
 install(TARGETS slicer-klein-step RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 add_library(slicer_application
+    AtomicFile.cpp AtomicFile.hpp
     Anycubic.hpp Controller.hpp Controller.cpp Workspace.cpp Workspace.hpp
     Geometry.cpp Geometry.hpp Solids.hpp Design.cpp Design.hpp Import.cpp
     ProjectFile.cpp
