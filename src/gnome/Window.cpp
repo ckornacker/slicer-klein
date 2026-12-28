@@ -1,5 +1,6 @@
 #include "application/Controller.hpp"
 #include "Window.hpp"
+#include "config.h"
 #include "application/Anycubic.hpp"
 #include "application/Geometry.hpp"
 #include <algorithm>
@@ -16,13 +17,14 @@ void invoke(Action* fn)
 {
     // A handler may close the dialog that owns its closure.
     auto copy = *fn;
-    copy();
-}
-void on_response(AdwAlertDialog* dialog, const char* response, Action fn)
-{
-    g_signal_connect_data(dialog, (std::string("response::") + response).c_str(),
-                          G_CALLBACK(+[](AdwAlertDialog*, const char*, Action* fn) { invoke(fn); }), new Action(std::move(fn)),
-                          destroy_action, G_CONNECT_DEFAULT);
+    try {
+        copy();
+    } catch (const std::exception& e) {
+        // Never unwind through GLib. Edits work on copies, so the project is intact.
+        g_critical("Unhandled error in a signal handler: %s", e.what());
+    } catch (...) {
+        g_critical("Unhandled error in a signal handler");
+    }
 }
 void tool(GtkWidget* box, const char* icon, const char* title, const char* action)
 {
@@ -70,6 +72,12 @@ std::vector<fs::path> paths_for(GListModel* files)
 }
 } // namespace
 
+void on_response(AdwAlertDialog* dialog, const char* response, Action fn)
+{
+    g_signal_connect_data(dialog, (std::string("response::") + response).c_str(),
+                          G_CALLBACK(+[](AdwAlertDialog*, const char*, Action* fn) { invoke(fn); }), new Action(std::move(fn)),
+                          destroy_action, G_CONNECT_DEFAULT);
+}
 void fired(gpointer object, const char* signal, Action fn)
 {
     g_signal_connect_data(object, signal, G_CALLBACK(+[](GObject*, Action* fn) { invoke(fn); }), new Action(std::move(fn)), destroy_action,
@@ -85,7 +93,7 @@ void changed(gpointer object, const char* property, Action fn)
 
 Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService> service)
     : app(application)
-    , builder(gtk_builder_new_from_resource("/io/github/ckornacker/SlicerKlein/Window.ui"), g_object_unref)
+    , builder(gtk_builder_new_from_resource(APP_RESOURCES "/Window.ui"), g_object_unref)
     , view(GTK_GL_AREA(get("canvas")))
     , profiles(std::make_shared<Profiles>(Anycubic::profiles()))
     , engine(Anycubic::engine())
@@ -103,6 +111,8 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     gtk_window_set_application(window(), app);
     history.open(initial);
     view.attach_guides(GTK_DRAWING_AREA(get("guides")));
+    text_shortcuts = GTK_SHORTCUT_CONTROLLER(gtk_shortcut_controller_new());
+    gtk_widget_add_controller(widget("window"), GTK_EVENT_CONTROLLER(text_shortcuts));
     bind_actions();
     setup();
     bind_editor();
@@ -282,10 +292,22 @@ void Window::action(const char* name, const char* shortcut, Action fn)
                           }),
                           destroy_action, G_CONNECT_DEFAULT);
     g_action_map_add_action(G_ACTION_MAP(window()), G_ACTION(item));
-    if (shortcut) {
-        const char* keys[] = {shortcut, nullptr};
-        gtk_application_set_accels_for_action(app, ("win." + std::string(name)).c_str(), keys);
+    if (!shortcut)
+        return;
+    // GTK runs application accelerators before the focused widget sees a key.
+    // Handle keys that also edit text after it, or Delete would do nothing in
+    // the Transform fields. Menus show these with an accel attribute.
+    static const std::set<std::string> editing  = {"Delete",     "Home",       "<Control>a", "<Control>c",
+                                                   "<Control>x", "<Control>v", "<Control>z", "<Control><Shift>z"};
+    const auto                         detailed = "win." + std::string(name);
+    if (editing.count(shortcut)) {
+        text_accels[detailed] = shortcut;
+        gtk_shortcut_controller_add_shortcut(text_shortcuts, gtk_shortcut_new(gtk_shortcut_trigger_parse_string(shortcut),
+                                                                              gtk_named_action_new(detailed.c_str())));
+        return;
     }
+    const char* keys[] = {shortcut, nullptr};
+    gtk_application_set_accels_for_action(app, detailed.c_str(), keys);
 }
 void Window::enable(const char* name, bool on)
 {
@@ -365,9 +387,6 @@ void Window::bind_actions()
     });
     action("duplicate", "<Control>d", [this] { add(project().plate().chosen()); });
     action("delete", "Delete", [this] {
-        auto focus = gtk_window_get_focus(window());
-        if (focus && GTK_IS_EDITABLE(focus))
-            return;
         auto  p     = project();
         auto& plate = p.plate();
         plate.remove_selected();
@@ -419,8 +438,11 @@ void Window::bind_actions()
         auto dialog  = adw_shortcuts_dialog_new();
         auto section = [&](const char* name, std::initializer_list<std::pair<const char*, const char*>> shortcuts) {
             auto group = adw_shortcuts_section_new(name);
-            for (auto& [label, action] : shortcuts)
-                adw_shortcuts_section_add(group, adw_shortcuts_item_new_from_action(label, action));
+            for (auto& [label, action] : shortcuts) {
+                auto text = text_accels.find(action);
+                adw_shortcuts_section_add(group, text == text_accels.end() ? adw_shortcuts_item_new_from_action(label, action) :
+                                                                             adw_shortcuts_item_new(label, text->second.c_str()));
+            }
             adw_shortcuts_dialog_add(ADW_SHORTCUTS_DIALOG(dialog), group);
         };
         section(_("Project"), {{_("New Project"), "win.new"},
@@ -450,7 +472,10 @@ void Window::bind_actions()
     action("about", nullptr, [this] {
         auto dialog = ADW_ABOUT_DIALOG(adw_about_dialog_new());
         adw_about_dialog_set_application_name(dialog, "Slicer Klein");
-        adw_about_dialog_set_application_icon(dialog, "io.github.ckornacker.SlicerKlein");
+        adw_about_dialog_set_application_icon(dialog, APP_ID);
+        adw_about_dialog_set_version(dialog, APP_VERSION);
+        // TRANSLATORS: Replace this with your own name and optional address, one per line.
+        adw_about_dialog_set_translator_credits(dialog, _("translator-credits"));
         adw_about_dialog_set_comments(dialog, _("A native GNOME slicer for Anycubic 3D printers"));
         adw_about_dialog_add_link(dialog, _("Anycubic Slicer Next source code"), "https://github.com/ANYCUBIC-3D/AnycubicSlicerNext");
         adw_about_dialog_set_license_type(dialog, GTK_LICENSE_GPL_3_0);
@@ -562,7 +587,7 @@ void Window::refresh()
     if (!busy && !result)
         adw_toggle_group_set_active(mode, 0);
     bool empty = plate.parts.empty(), preview = result && adw_toggle_group_get_active(mode) == 1;
-    auto title = (file.empty() ? std::string(_("Untitled")) : file.filename().string()) + " — Slicer Klein";
+    auto title = (file.empty() ? std::string(_("Untitled")) : display_name(file.filename())) + " — Slicer Klein";
     if (history.dirty())
         title = "• " + title;
     gtk_window_set_title(window(), title.c_str());
@@ -687,6 +712,7 @@ void Window::job(const char* status, std::function<Action()> run)
             std::unique_ptr<Task> task(static_cast<Task*>(ptr));
             auto                  self      = task->window;
             bool                  cancelled = self->cancel && self->cancel->load();
+            bool                  failed    = !cancelled && !task->error.empty();
             self->cancel.reset();
             self->busy = false;
             self->refresh();
@@ -698,13 +724,11 @@ void Window::job(const char* status, std::function<Action()> run)
                 try {
                     task->finish();
                 } catch (const std::exception& e) {
+                    failed = true;
                     self->info(_("Operation Failed"), e.what());
                 }
             }
-            if (self->closing && gtk_window_get_application(self->window())) {
-                self->closing = false;
-                gtk_window_close(self->window());
-            }
+            self->finish_closing(failed);
         },
         data);
     g_task_set_task_data(task, data, nullptr);
@@ -717,6 +741,18 @@ void Window::job(const char* status, std::function<Action()> run)
         }
         g_task_return_boolean(task, true);
     });
+}
+
+// Closing waits for work in flight. After a failure, drop the close request.
+// Adwaita would close the new error dialog instead of the window, and nobody
+// would learn that an unconfirmed print may already be running.
+void Window::finish_closing(bool failed)
+{
+    if (!closing || !gtk_window_get_application(window()))
+        return;
+    closing = false;
+    if (!failed)
+        gtk_window_close(window());
 }
 
 void Window::offer_projects(std::vector<fs::path> paths, Action create)
@@ -861,25 +897,31 @@ void Window::choose(FileAction operation, Action after)
     g_list_store_append(filters, types);
     gtk_file_dialog_set_filters(dialog, G_LIST_MODEL(filters));
     if (!saving) {
+        ++choosing;
         gtk_file_dialog_open_multiple(
             dialog, window(), nullptr,
             [](GObject* object, GAsyncResult* r, gpointer ptr) {
-                auto self                   = static_cast<Window*>(ptr);
+                std::unique_ptr<std::weak_ptr<Window*>> owner(static_cast<std::weak_ptr<Window*>*>(ptr));
                 g_autoptr(GError) error     = nullptr;
                 g_autoptr(GListModel) files = gtk_file_dialog_open_multiple_finish(GTK_FILE_DIALOG(object), r, &error);
+                auto alive                  = owner->lock();
+                if (!alive)
+                    return;
+                auto self = *alive;
+                --self->choosing;
                 if (files)
                     self->open(paths_for(files));
                 else if (!g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
                     self->info(_("Could Not Open"), error->message);
             },
-            this);
+            new std::weak_ptr<Window*>(lifetime));
         return;
     }
-    auto name = file.empty() ? project().plate().name : file.stem().string();
+    auto name = file.empty() ? project().plate().name : display_name(file.stem());
     if ((gcode || package) && !file.empty() && project().plates.size() > 1)
         name += "-" + project().plate().name;
     if ((package || gcode) && !filename_pattern.empty())
-        name = export_stem(project(), file.empty() ? _("Untitled") : file.stem().string(), filename_pattern);
+        name = export_stem(project(), file.empty() ? _("Untitled") : display_name(file.stem()), filename_pattern);
     if (package)
         name += ".gcode";
     for (char& c : name)
@@ -888,18 +930,23 @@ void Window::choose(FileAction operation, Action after)
     gtk_file_dialog_set_initial_name(dialog, (name + (gcode ? ".gcode" : ".3mf")).c_str());
     struct Save
     {
-        Window*                 self;
+        std::weak_ptr<Window*>  owner;
         std::shared_ptr<Result> output;
         Action                  after;
         bool                    package;
     };
+    ++choosing;
     gtk_file_dialog_save(
         dialog, window(), nullptr,
         [](GObject* object, GAsyncResult* r, gpointer ptr) {
             std::unique_ptr<Save> request(static_cast<Save*>(ptr));
-            auto                  self = request->self;
-            g_autoptr(GError) error    = nullptr;
-            g_autoptr(GFile) file      = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(object), r, &error);
+            g_autoptr(GError) error = nullptr;
+            g_autoptr(GFile) file   = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(object), r, &error);
+            auto alive              = request->owner.lock();
+            if (!alive)
+                return;
+            auto self = *alive;
+            --self->choosing;
             if (!file) {
                 if (!g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
                     self->info(_("Could Not Save"), error->message);
@@ -924,7 +971,7 @@ void Window::choose(FileAction operation, Action after)
             }
             self->export_result(path);
         },
-        new Save{this, (gcode || package) ? result : nullptr, std::move(after), package});
+        new Save{lifetime, (gcode || package) ? result : nullptr, std::move(after), package});
 }
 
 void Window::export_result(const fs::path& path)

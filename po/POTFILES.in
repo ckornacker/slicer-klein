@@ -1,0 +1,26 @@
+# Files with translatable text
+data/io.github.ckornacker.SlicerKlein.desktop.in
+data/io.github.ckornacker.SlicerKlein.metainfo.xml.in
+src/application/AtomicFile.cpp
+src/application/Controller.cpp
+src/application/Design.cpp
+src/application/Geometry.cpp
+src/application/Import.cpp
+src/application/Profiles.cpp
+src/application/Slicing.cpp
+src/application/Workspace.cpp
+src/gnome/Design.cpp
+src/gnome/Editor.cpp
+src/gnome/Files.cpp
+src/gnome/Forms.hpp
+src/gnome/Presets.cpp
+src/gnome/Preview.cpp
+src/gnome/PrinterList.cpp
+src/gnome/PrinterMonitor.cpp
+src/gnome/Printers.cpp
+src/gnome/Session.cpp
+src/gnome/Settings.cpp
+src/gnome/Sharing.cpp
+src/gnome/Viewer.cpp
+src/gnome/Window.cpp
+src/gnome/Window.ui

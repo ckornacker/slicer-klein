@@ -38,6 +38,15 @@ void wait(Window& w)
     pump(350);
 }
 
+// Prefer this to a longer fixed delay. Button activation and dialog transitions
+// take much longer on a busy machine. The caller still checks the result.
+template<class Condition> bool wait_until(Condition ready)
+{
+    for (int i = 0; i < 500 && !ready(); ++i)
+        pump(20);
+    return ready();
+}
+
 GdkTexture* snapshot_widget(GtkWidget* widget, const std::string& name)
 {
     g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(widget);
@@ -320,8 +329,12 @@ void exercise_printers(Window& w, Test::MockPrinter& lan)
         } else
             g_signal_emit_by_name(w.widget("printer-find"), "clicked");
         wait(w);
-        auto studio = row(selector, "Studio");
-        require(studio && gtk_widget_get_mapped(studio), "Missing simulated device");
+        auto listed = [&] {
+            auto studio = row(selector, "Studio");
+            return studio && gtk_widget_get_mapped(studio) && !w.working() ? studio : nullptr;
+        };
+        require(wait_until(listed), "Missing simulated device");
+        auto studio = listed();
         return studio;
     };
     act("print");
@@ -639,8 +652,9 @@ void exercise_design(Window& w)
         pump(150);
     };
     auto field = [&](const char* name) {
-        auto widget = row(GTK_WIDGET(visible()), name);
-        require(widget, std::string("Missing field ") + name);
+        auto find = [&] { return visible() ? row(GTK_WIDGET(visible()), name) : nullptr; };
+        require(wait_until(find), std::string("Missing field ") + name);
+        auto widget = find();
         return widget;
     };
     auto choose = [&](const char* key, unsigned i) {
@@ -715,7 +729,7 @@ void exercise_design(Window& w)
     act("about");
     require(ADW_IS_ABOUT_DIALOG(visible()), "Missing About dialog");
     auto about = ADW_ABOUT_DIALOG(visible());
-    require(g_str_equal(adw_about_dialog_get_application_name(about), "Slicer Klein") &&
+    require(g_str_equal(adw_about_dialog_get_application_name(about), "Slicer Klein") && *adw_about_dialog_get_version(about) &&
                 g_str_equal(adw_about_dialog_get_application_icon(about), "io.github.ckornacker.SlicerKlein") &&
                 g_str_equal(adw_about_dialog_get_comments(about), "A native GNOME slicer for Anycubic 3D printers") &&
                 adw_about_dialog_get_license_type(about) == GTK_LICENSE_GPL_3_0,
@@ -1312,7 +1326,8 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     pump(900);
     auto popup = w.widget("printer-selector");
     auto open  = w.widget("monitor-camera");
-    require(gtk_widget_get_mapped(open) && lan.watching && !gtk_widget_get_mapped(popup), "Missing camera shortcut");
+    require(wait_until([&] { return gtk_widget_get_mapped(open) && lan.watching && !gtk_widget_get_mapped(popup); }),
+            "Missing camera shortcut");
     auto open_camera = [&] {
         require(gtk_widget_get_mapped(open) && gtk_widget_is_sensitive(open), "Camera unavailable");
         g_signal_emit_by_name(open, "clicked");
@@ -1471,6 +1486,128 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     pump(450);
     require(lan.streaming && camera_window(), "Missing camera before shutdown");
     // Leave the viewer open to exercise shutdown via the main window.
+}
+
+GtkWidget* label_named(GtkWidget* root, const std::string& text)
+{
+    if (GTK_IS_LABEL(root) && text == gtk_label_get_text(GTK_LABEL(root)))
+        return root;
+    for (GtkWidget* child = gtk_widget_get_first_child(root); child; child = gtk_widget_get_next_sibling(child))
+        if (auto match = label_named(child, text))
+            return match;
+    return nullptr;
+}
+
+// GTK runs application accelerators before the focused widget. A key that also
+// edits text must wait until a text field has declined it.
+void check_text_shortcuts(Window& w)
+{
+    std::map<std::string, std::string> bubbling;
+    g_autoptr(GListModel) controllers = gtk_widget_observe_controllers(GTK_WIDGET(w.window()));
+    for (unsigned i = 0; i < g_list_model_get_n_items(controllers); ++i) {
+        g_autoptr(GObject) item = G_OBJECT(g_list_model_get_item(controllers, i));
+        if (!GTK_IS_SHORTCUT_CONTROLLER(item) || gtk_event_controller_get_propagation_phase(GTK_EVENT_CONTROLLER(item)) != GTK_PHASE_BUBBLE)
+            continue;
+        for (unsigned j = 0; j < g_list_model_get_n_items(G_LIST_MODEL(item)); ++j) {
+            g_autoptr(GtkShortcut) shortcut = GTK_SHORTCUT(g_list_model_get_item(G_LIST_MODEL(item), j));
+            auto action                     = gtk_shortcut_get_action(shortcut);
+            if (!GTK_IS_NAMED_ACTION(action))
+                continue;
+            g_autofree char* trigger = gtk_shortcut_trigger_to_string(gtk_shortcut_get_trigger(shortcut));
+            bubbling[gtk_named_action_get_action_name(GTK_NAMED_ACTION(action))] = trigger;
+        }
+    }
+    auto app = gtk_window_get_application(w.window());
+    for (auto [action, key] : std::initializer_list<std::pair<const char*, const char*>>{{"win.delete", "Delete"},
+                                                                                         {"win.home", "Home"},
+                                                                                         {"win.select-all", "<Control>a"},
+                                                                                         {"win.copy", "<Control>c"},
+                                                                                         {"win.cut-selection", "<Control>x"},
+                                                                                         {"win.paste", "<Control>v"},
+                                                                                         {"win.undo", "<Control>z"},
+                                                                                         {"win.redo", "<Shift><Control>z"}}) {
+        g_auto(GStrv) global = gtk_application_get_accels_for_action(app, action);
+        require(!global[0] && bubbling[action] == key, std::string("Shortcut takes a key from text fields: ") + action);
+    }
+}
+
+// Closing waits for work in flight and must not hide a failure.
+void exercise_lifecycle(Window& w, Test::MockPrinter& lan)
+{
+    auto map    = G_ACTION_GROUP(w.window());
+    auto dialog = [&] { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window())); };
+    auto act    = [&](const char* name) {
+        require(g_action_group_get_action_enabled(map, name), std::string("Disabled: ") + name);
+        g_action_group_activate_action(map, name, nullptr);
+        wait(w);
+    };
+    auto dismiss = [&] {
+        require(dialog(), "No dialog to dismiss");
+        adw_dialog_close(dialog());
+        require(wait_until([&] { return !dialog(); }), "Dialog did not close");
+        pump(300);
+    };
+    check_text_shortcuts(w);
+
+    // Names come from files and printers. They are not markup.
+    const std::string name = "Nut & <Bolt>.stl";
+    auto              file = App::fs::path(g_get_user_config_dir()) / name;
+    App::write_stl(file, App::sample_part());
+    w.open({file});
+    wait(w);
+    act("details");
+    require(label_named(GTK_WIDGET(dialog()), name), "Model name was parsed as markup");
+    dismiss();
+
+    // A saved project closes without questions, so an error is easy to lose.
+    auto saved = App::fs::path(g_get_user_config_dir()) / "saved.3mf";
+    App::save_project(saved, w.project());
+    act("undo");
+    w.open({saved});
+    wait(w);
+    act("slice");
+    require(w.preview() && g_strcmp0(gtk_window_get_title(w.window()), "saved.3mf — Slicer Klein") == 0, "Expected a clean sliced project");
+    auto expect_error = [&](const std::string& body) {
+        wait(w);
+        require(gtk_window_get_application(w.window()), "Window closed over an unread error: " + body);
+        require(ADW_IS_ALERT_DIALOG(dialog()) &&
+                    std::string(adw_alert_dialog_get_body(ADW_ALERT_DIALOG(dialog()))).find(body) != std::string::npos,
+                "Missing error: " + body);
+    };
+    w.export_result(App::fs::path(g_get_user_config_dir()) / "missing" / "out.gcode");
+    require(w.working(), "Export did not start");
+    gtk_window_close(w.window());
+    expect_error("missing");
+    dismiss();
+
+    act("printer-status");
+    adw_split_button_popdown(ADW_SPLIT_BUTTON(w.get("monitor-status")));
+    pump(300);
+    lan.load_color(App::Lan::slice_paints(w.preview()->gcode).front().color);
+    lan.publish(lan.sample());
+    act("print");
+    require(wait_until([&] { return dialog() != nullptr; }), "Missing print review");
+    auto review = GTK_WIDGET(dialog());
+    adw_switch_row_set_active(ADW_SWITCH_ROW(row(review, "Bed clear, nozzle and spools checked")), true);
+    adw_combo_row_set_selected(ADW_COMBO_ROW(descendant(review, ADW_TYPE_COMBO_ROW)), 1);
+    lan.defer_print = true;
+    lan.print_error = App::Lan::Error::Uncertain;
+    require(gtk_widget_activate(button_named(review, "Start Print")), "Cannot start the simulated print");
+    require(wait_until([&] { return w.working() && lan.print_attempts == 1; }), "Transfer not in flight");
+    gtk_window_close(w.window());
+    pump(300);
+    require(gtk_window_get_application(w.window()) && w.working(), "Closing abandoned a transfer");
+    lan.finish_print();
+    expect_error("The job may already be running");
+    capture(w, "close-unconfirmed");
+    require(lan.print_attempts == 1, "Retried an uncertain print");
+    dismiss();
+
+    // Without a failure the postponed close still happens.
+    w.export_result(App::fs::path(g_get_user_config_dir()) / "out.gcode");
+    gtk_window_close(w.window());
+    wait(w);
+    require(!gtk_window_get_application(w.window()), "Window stayed open after the work finished");
 }
 
 void exercise_open(GtkApplication* app)
@@ -2312,7 +2449,8 @@ int main()
         }
         auto  mock = std::make_unique<Test::MockPrinter>();
         auto& lan  = *mock;
-        if (g_getenv("SLICER_TEST_MCP") || g_getenv("SLICER_TEST_MONITOR_UI") || g_getenv("SLICER_TEST_GERMAN")) {
+        if (g_getenv("SLICER_TEST_MCP") || g_getenv("SLICER_TEST_MONITOR_UI") || g_getenv("SLICER_TEST_GERMAN") ||
+            g_getenv("SLICER_TEST_LIFECYCLE")) {
             App::fs::create_directories(Gnome::config_directory());
             std::ofstream(Gnome::config_directory() / "last-printer") << lan.address();
         }
@@ -2365,6 +2503,8 @@ int main()
             exercise_monitor(w, lan);
         else if (g_getenv("SLICER_TEST_MONITOR_UI"))
             exercise_monitor_ui(w, lan);
+        else if (g_getenv("SLICER_TEST_LIFECYCLE"))
+            exercise_lifecycle(w, lan);
         else if (g_getenv("SLICER_TEST_PLATE"))
             exercise_plate(w);
         else if (g_getenv("SLICER_TEST_PRINTERS"))

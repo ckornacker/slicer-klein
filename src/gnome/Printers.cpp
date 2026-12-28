@@ -90,12 +90,7 @@ void confirm(GtkWindow* parent, const char* title, const std::string& body, cons
     adw_alert_dialog_set_close_response(dialog, "cancel");
     adw_alert_dialog_set_default_response(dialog, "cancel");
     adw_alert_dialog_set_response_appearance(dialog, "apply", destructive ? ADW_RESPONSE_DESTRUCTIVE : ADW_RESPONSE_SUGGESTED);
-    g_signal_connect_data(
-        dialog, "response::apply", G_CALLBACK(+[](AdwAlertDialog*, const char*, Action* run) {
-            auto copy = *run;
-            copy();
-        }),
-        new Action(std::move(fn)), [](gpointer data, GClosure*) { delete static_cast<Action*>(data); }, G_CONNECT_DEFAULT);
+    on_response(dialog, "apply", std::move(fn));
     adw_dialog_present(ADW_DIALOG(dialog), GTK_WIDGET(parent));
 }
 
@@ -377,17 +372,16 @@ void Window::finish_printer_job(Action finish)
 {
     busy = false;
     refresh();
+    bool failed = false;
     try {
         finish();
     } catch (const std::exception& e) {
+        failed = true;
         printers.release();
         sync_monitor();
         info(_("Could Not Complete the Operation"), e.what());
     }
-    if (closing && gtk_window_get_application(window())) {
-        closing = false;
-        gtk_window_close(window());
-    }
+    finish_closing(failed);
 }
 
 void Window::probe_printers(std::optional<std::string> hosts, Lan::Completion<Lan::Reports> done, Grant owner)

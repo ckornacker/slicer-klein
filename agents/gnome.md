@@ -5,6 +5,42 @@ This guide covers `src/application`, `src/gnome` and `tests`. Read
 and [installed engine evidence](installed-anycubic.md) before assuming that
 a feature, printer or profile from the public tree exists in a package.
 
+## Who owns what
+
+Start here when you need to change state. Every GTK object, action and
+callback below lives on the main context that created the window.
+
+| State | Owner | Notes |
+| --- | --- | --- |
+| Project windows | `Session::windows` in [Session.cpp](../src/gnome/Session.cpp) | Deletes a `Window` from an idle callback after GTK removes it. |
+| Widgets | `Window::builder`, or the dialog that contains them | `Window::get` returns borrowed pointers. A `Form` only builds a dialog. Adwaita owns it once it is presented. |
+| Project, undo, saved revision | `Window::history`, or `Workspace::history` for a private MCP project | `History::generation` changes with every commit, undo, redo and open. `document_id` changes only on open. |
+| Slices | `Window::results`, keyed by plate index | `Window::result` is the slice of the active plate. Meshes and results are immutable and shared. |
+| Work in flight | `Window::busy` and `Window::cancel` | One foreground job per window. `closing` postpones a close until it ends. |
+| Agent slicing | `Automation::Session::job` | Runs beside the window. `SlicePlan::publish` rejects it if the document moved on. |
+| Selected printer and watch | `PrinterCoordinator` in `Window::printers` | Owns the service and the single `PrinterMonitor`. `last_printer` remembers the choice while nothing is connected. |
+| Latest reading | `PrinterMonitor::report` | Replaced only by `receive`. `connected()` is false after a loss, even though the last values remain. |
+| Transport, sessions, camera | `Service` in [PrinterService.cpp](../src/application/lan/PrinterService.cpp) | Confined to its worker thread. |
+| Agent connection and grants | `Window::Sharing::Client` in [Sharing.cpp](../src/gnome/Sharing.cpp) | `PrinterTools` holds the printer grant. Closing the client revokes it. |
+
+Three boundaries matter for lifetime.
+
+- `Window::job` runs its function on a GTask thread and the returned
+  `Action` on the main context. Give the thread copies. It must not call
+  GTK or change the window. The window cannot be destroyed while `busy`,
+  so the raw `this` in a job stays valid.
+- Work that can outlive its view holds a weak reference. Examples are
+  `DesignDialog::Task`, the callbacks of `PrinterMonitor`, `Client` requests
+  and file dialogs, which hold `Window::lifetime`. Check it before use.
+- `Service` posts results to the context that created it. Destroying the
+  service or calling `unwatch` invalidates anything still queued.
+
+`Window::refresh` derives the title, action states and visibility from
+this state. Change the state first, then call it. Never store a decision
+in a widget. `fired`, `changed`, `clicked` and `on_response` stop C++
+exceptions at the signal boundary. An error that reaches them is logged
+as a critical message, so handle expected errors in the callback.
+
 ## How a job reaches the printer file
 
 1. [Main.cpp](../src/gnome/Main.cpp) configures gettext and creates an
@@ -153,6 +189,14 @@ The non-interactive guide overlay projects axis labels from the same
 - For a failed quarter turn, inspect the transform and the Z readout with
   the starter key tag or `tests/data/tablet-stand.obj`.
   Check Preview via a hit test on the visible button, including at 480 px.
+- Choose shortcuts with text fields in mind. GTK handles application
+  accelerators before the focused widget. `Window::action` registers keys
+  that also edit text, such as Delete and Ctrl+A, behind the focused widget.
+  Give their menu entries an `accel` attribute.
+- Write a file the user chose through [AtomicFile](../src/application/AtomicFile.hpp),
+  so that a failure keeps the previous version. Show file names through
+  `display_name`. Preference groups and status pages parse markup. `Form::group`
+  escapes its text.
 - [ProjectFile.cpp](../src/application/ProjectFile.cpp) reads archive entries
   in memory and rejects oversized input. Native v3 stores editable state in
   `Metadata/gnome-slicer.json` and marks on model triangles. Read v1/v2
@@ -167,6 +211,87 @@ The non-interactive guide overlay projects axis labels from the same
   (slot eight uses T7), flush matrix, tower and selected material arrays.
   Verify actual layer counts across a variable-height band and pause or
   custom command positions. Keep the vendor adapter separate from native saves.
+
+### Find a feature and follow it
+
+A visible label leads to its code in three steps. Search for the label in
+[Window.ui](../src/gnome/Window.ui) or `src/gnome`. A control with an
+`action-name` such as `win.slice` is registered by `action("slice", …)`.
+Buttons without an action are connected by their builder ID.
+
+| To investigate | Break at |
+| --- | --- |
+| An edit that is rejected or not undoable | `App::prepare_edit`, `App::commit_edit` |
+| A slice that disappears | `Project::same_slice`, `SlicePlan::publish` |
+| A hung or failed slice | `App::slice`, then `run` in Slicing.cpp |
+| A job that never ends | the completion lambda in `Window::job` |
+| Wrong picking or placement | `Viewport::pointer_ray`, `App::intersect_plate` |
+| A stale printer reading | `PrinterMonitor::receive`, `PrinterCoordinator::check` |
+| An agent request | `Client::dispatch`, `Automation::Session::run` |
+
+```sh
+cmake --preset debug
+cmake --build --preset debug --parallel 3
+G_MESSAGES_DEBUG=slicer-klein build-debug/bin/slicer-klein
+```
+
+Debug messages report the engine's process, duration and exit status, and
+each change of the printer session. They omit addresses, identities, job
+names and credentials. Keep it that way. The MCP server sends all GLib
+messages to stderr because stdout carries the protocol. Add
+`G_DEBUG=fatal-criticals` to stop at the first GLib or GTK critical.
+
+### Example: add an operation for GTK and MCP
+
+Suppose you add *Mirror*, which flips one model and can be undone.
+
+1. Write the geometry in [Geometry.cpp](../src/application/Geometry.cpp) as
+   a function from `Part` to `Part`. Keep it free of GTK. Remap `facets` and
+   `volumes`, or report the loss. Test dimensions, winding and paint in
+   [WorkspaceTests.cpp](../tests/WorkspaceTests.cpp).
+2. In [Editor.cpp](../src/gnome/Editor.cpp), register
+   `action("mirror", nullptr, …)` and pass the function to `mesh_job`. It
+   works on a copy, asks before dropping paint and calls `Window::edit` once.
+   Set its availability in `Window::sync_editor`. Add one menu entry in
+   Window.ui and the German text in [de.po](../po/de.po).
+3. For MCP, add the schema to `commands()` in
+   [Catalog.cpp](../src/mcp/Catalog.cpp) and a branch in `Draft::apply` in
+   [Commands.cpp](../src/mcp/Commands.cpp). Keep the part's ID. Drafts end in
+   the same `prepare_edit` and `commit_edit` as GTK.
+4. List the action in `typed` in [McpWindow.hpp](../tests/McpWindow.hpp).
+   `gnome-mcp` fails for an unlisted action. Exercise the operation in
+   [McpTests.py](../tests/McpTests.py).
+
+One use moves `generation` up by one, adds one undo step and drops only the
+results of plates for which `same_slice` is false. If the operation adds
+stored state, extend `same_slice`, `Profiles::validate` and both halves of
+[ProjectFile.cpp](../src/application/ProjectFile.cpp) with a round-trip test.
+Anything `validate` accepts must be readable again. `Part::check_transform`
+is the shared example.
+
+```sh
+build-gnome/tests/gnome_tests '~[installed]~[lan]'
+bash scripts/test-gnome-wayland.sh build-gnome '^(gnome-design|gnome-mcp|mcp-project)$'
+```
+
+### Example: a stale reading after switching printers
+
+1. Start with `G_MESSAGES_DEBUG=slicer-klein` and switch once. Expect
+   *Printer watch 1 ended*, *Printer check started*, *finished* and
+   *Printer watch 2 started*. Every watch has its own number.
+2. `Window::select_printer` stores `last_printer`, and `monitor_printer`
+   creates the monitor for that device. `PrinterCoordinator::check` destroys
+   the previous one first. Break in both and compare `device.fingerprint`
+   with `printers.monitor->current().device`.
+3. If status lines carry the new number but the toolbar shows old values,
+   the fault is in `Window::sync_monitor`. If the number is old, a callback
+   kept a strong reference. Service callbacks must capture `weak_from_this`.
+4. If no status line arrives, inspect `connection_lost()`. After a loss
+   `receive` ignores late reports. The toolbar shows *Connection Lost* and
+   the user must reconnect, which starts a new check.
+5. Reproduce it in `exercise_printers` with `MockPrinter::nearby`, `publish`
+   and `disconnect`. `gnome-printers` covers switching, `gnome-monitor-ui`
+   covers loss and reconnect, and `gnome-lan-print` covers the transport.
 
 ## Local network printing
 
@@ -284,8 +409,7 @@ SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh
 WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(ui|open|monitor|monitor-ui|design|locale)$'
 cmake --build --preset gnome --target gnome-pot
 cmake --install build-gnome --prefix "$PWD/build-gnome/staged"
-desktop-file-validate build-gnome/staged/share/applications/*.desktop
-appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
+ctest --preset gnome -R '^data-'
 ```
 
 | Suite | Coverage and dependencies |
@@ -295,6 +419,7 @@ appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 | gnome-printers | GTK switches from a Kobra 2 Max to a Kobra S1, verifies export and LAN actions, rejects a mismatched model, switches between matching printers in the header and checks stale identities, review, saved addresses and busy printer monitoring. |
 | gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
 | gnome-open | Checks initial and subsequent 3MF and STL opens, missing STEP support, cancel, plate locks, adding models with undo, and independent project windows. |
+| gnome-lifecycle | Closes the window during a failing export, an unconfirmed simulated print and a successful export. Checks that errors stay visible, names are plain text and editing keys reach text fields first. |
 | gnome-monitor | Tests GTK playback of a non-seekable H.264 stream, native dimensions, end of stream, malformed media, stalls, retry, light changes and refusals, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
 | gnome-monitor-ui | Checks availability and live readings in the selector, stale spool assignments, Print Controls, toolbar progress across Prepare and Preview, camera and light actions, the video strip, missing readings, connection loss, reconnect and explicit disconnect using the mock printer. |
 | gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
@@ -328,15 +453,33 @@ gst-launch-1.0 -q videotestsrc pattern=smpte-rp-219 num-buffers=30 \
 The headless script uses a private Weston compositor, disposable XDG paths,
 software GL and a memory GSettings backend. The optional second argument
 filters test names. The UI tests share a CTest resource lock because Weston
-kiosk mode only renders the foreground window. Check for skipped suites when
-running CTest without the engine or Wayland. Inspect a
+kiosk mode only renders the foreground window. To save time, start the script
+several times with different filters. Each run has its own compositor. Run
+gnome-lan-print only once at a time because it uses fixed ports. The UI tests
+wait for fixed intervals and can fail on an overloaded machine. Repeat a
+failure alone before investigating it. Check for skipped suites when
+running CTest without the engine or Wayland.
+
+If Weston comes from an unpacked SDK, it still looks for its modules in the
+system directories. Point it to the SDK before running the script.
+
+```sh
+modules=$SDK/usr/lib/x86_64-linux-gnu
+export WESTON_MODULE_MAP="headless-backend.so=$modules/libweston-14/headless-backend.so;kiosk-shell.so=$modules/weston/kiosk-shell.so"
+```
+
+Inspect a
 staged install with `ldd` on the frontend and STEP helper and convert a STEP
 fixture before distributing it.
 
-The `slicer-klein` translation domain covers the C++ sources and Window.ui.
-[CMake](../src/gnome/CMakeLists.txt) reads the application targets to
-collect translatable files. Extract strings via
-`gnome-pot` and check [German translations](../localization/de.po)
+The `slicer-klein` translation domain covers the C++ sources, Window.ui, the
+desktop entry and the AppStream metadata, as listed in
+[POTFILES.in](../po/POTFILES.in). Configuration stops if a source with
+messages is missing there. To add a language, add its code to
+[LINGUAS](../po/LINGUAS) and create the `.po` file. The `update-po` target
+merges new messages. It reorders a catalog on first use, so commit that alone.
+Extract strings via
+`gnome-pot` and check [German translations](../po/de.po)
 with `msgfmt --check`. [Language.cpp](../src/gnome/Language.cpp) resolves
 build and installed catalogs. Keep serialized numbers locale-independent.
 
@@ -347,3 +490,16 @@ backlog. Explain when users still need the vendor application for a file,
 printer or account workflow. Update the inventory only when
 the corresponding UI path, persistence, real output and applicable hardware
 checks have evidence.
+
+Known costs and gaps from the release review of December 2026:
+
+- `Part::facets` is copied into every undo step. With all 229,376 triangles
+  of a model painted, a Release build took 113 ms per edit on average and
+  64 edits grew memory by about 500 MiB. Unpainted, the same edit took
+  0.2 ms. If this affects real projects, share the marks as an immutable
+  pointer, like the mesh.
+- The [AppStream metadata](../data/io.github.ckornacker.SlicerKlein.metainfo.xml.in)
+  still needs screenshots. Update its newest `<release>`, `project(VERSION)` and
+  [debian/changelog](../debian/changelog) together for each release.
+- German covers 58% of the extracted messages. Descriptions in Advanced
+  Settings are the largest gap.

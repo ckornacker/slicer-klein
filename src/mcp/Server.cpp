@@ -2,6 +2,7 @@
 // can call methods directly and send capabilities on every request.
 #include "Connection.hpp"
 #include <cxxmcp/protocol/serialization.hpp>
+#include <glib.h>
 #include <algorithm>
 #include <condition_variable>
 #include <csignal>
@@ -395,6 +396,8 @@ int main(int argc, char** argv)
         return 2;
     }
     std::signal(SIGPIPE, SIG_IGN);
+    // GLib prints debug messages to stdout by default. Reserve it for the protocol.
+    g_log_writer_default_set_use_stderr(true);
     std::cin.tie(nullptr);
     try {
         Server      server(argc == 3 ? argv[2] : "");

@@ -13,14 +13,14 @@ void Window::path_dialog(const char* title, std::string suggestion, std::functio
 {
     struct Request
     {
-        Window*                       self;
+        std::weak_ptr<Window*>        owner;
         bool                          folder;
         std::string                   ext;
         std::function<void(fs::path)> done;
     };
     g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
     gtk_file_dialog_set_title(dialog, title);
-    auto request = new Request{this, folder, fs::path(suggestion).extension().string(), std::move(callback)};
+    auto request = new Request{lifetime, folder, fs::path(suggestion).extension().string(), std::move(callback)};
     auto finish  = +[](GObject* object, GAsyncResult* r, gpointer data) {
         std::unique_ptr<Request> request(static_cast<Request*>(data));
         auto                     dialog = GTK_FILE_DIALOG(object);
@@ -28,6 +28,11 @@ void Window::path_dialog(const char* title, std::string suggestion, std::functio
         g_autoptr(GFile) file           = request->folder      ? gtk_file_dialog_select_folder_finish(dialog, r, &error) :
                                            request->ext.empty() ? gtk_file_dialog_open_finish(dialog, r, &error) :
                                                                   gtk_file_dialog_save_finish(dialog, r, &error);
+        auto alive                      = request->owner.lock();
+        if (!alive)
+            return;
+        auto self = *alive;
+        --self->choosing;
         try {
             if (!file) {
                 if (error && !g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
@@ -39,16 +44,17 @@ void Window::path_dialog(const char* title, std::string suggestion, std::functio
                 throw std::runtime_error(_("Select a local file."));
             if (!request->ext.empty() && g_ascii_strcasecmp(fs::path(path).extension().c_str(), request->ext.c_str()))
                 throw std::runtime_error(_("Use the file extension ") + request->ext);
-            if (!request->ext.empty() && !request->self->file.empty()) {
+            if (!request->ext.empty() && !self->file.empty()) {
                 std::error_code ec;
-                if (fs::equivalent(path, request->self->file, ec))
+                if (fs::equivalent(path, self->file, ec))
                     throw std::runtime_error(_("Choose a different file to keep the editable project."));
             }
             request->done(path);
         } catch (const std::exception& e) {
-            request->self->info(_("File Operation Failed"), e.what());
+            self->info(_("File Operation Failed"), e.what());
         }
     };
+    ++choosing;
     if (folder)
         gtk_file_dialog_select_folder(dialog, window(), nullptr, finish, request);
     else if (suggestion.empty())
@@ -116,7 +122,7 @@ void Window::bind_files()
     action("recent", nullptr, [this, backups] {
         Form f(_("Open Recent"), 480);
         auto add = [&](auto& path, bool recover) {
-            auto row = f.detail(path.filename().string(), path.parent_path().string());
+            auto row = f.detail(display_name(path.filename()), display_name(path.parent_path()));
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), true);
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
             fired(row, "activated", [this, path, dialog = f.dialog, recover] {
@@ -144,11 +150,15 @@ void Window::bind_files()
         120,
         [](gpointer data) -> gboolean {
             auto self = static_cast<Window*>(data);
-            if (!self->busy && self->history.dirty() && !adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(self->window()))) {
+            if (!self->busy && !self->choosing && self->history.dirty() &&
+                !adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(self->window()))) {
                 auto path = self->recovery;
                 self->job(_("Saving backup…"), [path, p = self->project()] {
-                    fs::create_directories(path.parent_path());
+                    // Backups can contain unpublished work. Keep them private.
+                    if (g_mkdir_with_parents(path.parent_path().c_str(), 0700) != 0)
+                        throw std::runtime_error(_("Cannot create the configuration folder."));
                     save_project(path, p);
+                    fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write);
                     return [] {};
                 });
             }
@@ -188,9 +198,9 @@ void Window::bind_files()
                             throw std::runtime_error(_("Choose a folder without a Models directory."));
                         int i = 0;
                         for (auto& p : parts)
-                            write_stl(dir / ("model-" + std::to_string(++i) + ".stl"), p);
+                            export_stl(dir / ("model-" + std::to_string(++i) + ".stl"), p);
                     } else
-                        write_stl(path, merged_mesh(parts));
+                        export_stl(path, merged_mesh(parts));
                     return [this] { toast(_("Geometry exported")); };
                 });
             },

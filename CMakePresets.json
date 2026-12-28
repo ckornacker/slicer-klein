@@ -10,16 +10,25 @@
         "CMAKE_BUILD_TYPE": "Release",
         "BUILD_TESTING": "ON"
       }
+    },
+    {
+      "name": "debug",
+      "displayName": "Slicer Klein (debug symbols, no optimization)",
+      "inherits": "gnome",
+      "binaryDir": "${sourceDir}/build-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     }
   ],
   "buildPresets": [
-    { "name": "gnome", "configurePreset": "gnome" }
+    { "name": "gnome", "configurePreset": "gnome" },
+    { "name": "debug", "configurePreset": "debug" }
   ],
   "testPresets": [
     {
       "name": "gnome",
       "configurePreset": "gnome",
       "output": { "outputOnFailure": true }
-    }
+    },
+    { "name": "debug", "inherits": "gnome", "configurePreset": "debug" }
   ]
 }

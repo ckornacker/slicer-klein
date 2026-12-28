@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>io.github.ckornacker.SlicerKlein</id>
-  <name>Slicer Klein</name>
+  <name translate="no">Slicer Klein</name>
   <summary>A native GNOME slicer for Anycubic 3D printers</summary>
-  <summary xml:lang="de">Eine native GNOME-Slicing-Anwendung für Anycubic-3D-Drucker</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.ckornacker">
-    <name>Slicer Klein contributors</name>
+    <name translate="no">Slicer Klein contributors</name>
   </developer>
   <description>
     <p>Prepare models, add shapes and lettering, and inspect each layer before printing.
@@ -16,8 +15,23 @@
     is available on compatible Anycubic printers in LAN Mode.</p>
   </description>
   <url type="homepage">https://github.com/ckornacker/slicer-klein</url>
+  <url type="vcs-browser">https://github.com/ckornacker/slicer-klein</url>
   <launchable type="desktop-id">io.github.ckornacker.SlicerKlein.desktop</launchable>
+  <requires>
+    <display_length compare="ge">380</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
   <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.6.0" date="2026-12-28">
+      <description translate="no">
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
   <provides>
     <binary>slicer-klein</binary>
     <mediatype>model/3mf</mediatype>

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 project(SlicerKlein
+    VERSION 0.6.0
     DESCRIPTION "A native GNOME slicer for Anycubic 3D printers"
     LANGUAGES C CXX)
 
@@ -11,7 +12,15 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
 
+# Identity of the application. src/config.h.in passes these values to C++.
+set(APP_ID io.github.ckornacker.SlicerKlein)
+set(APP_RESOURCES /io/github/ckornacker/SlicerKlein)
+set(GETTEXT_PACKAGE slicer-klein)
+find_program(MSGFMT msgfmt REQUIRED)
+configure_file(src/config.h.in config.h @ONLY)
+
 option(KLEIN_MCP "Build the local MCP server and desktop sharing" ON)
+option(KLEIN_STEP "Build the STEP converter, which needs Gmsh" ON)
 option(KLEIN_USE_SYSTEM_DEPS "Use installed libraries instead of bundled headers" OFF)
 if(KLEIN_USE_SYSTEM_DEPS)
     find_package(Eigen3 CONFIG REQUIRED)
@@ -30,6 +39,8 @@ else()
     endforeach()
 endif()
 
+add_subdirectory(data)
+add_subdirectory(po)
 add_subdirectory(src/application)
 add_subdirectory(src/gnome)
 if(KLEIN_MCP)

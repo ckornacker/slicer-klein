@@ -19,6 +19,9 @@ Starting a physical print requires explicit authorization and supervision.
 - [src/gnome](src/gnome) owns the UI, GL viewport, actions and worker
   completion handlers. Use native Adwaita controls. Keep one clear route per
   action and check both wide and compact layouts with stock Adwaita.
+- [data](data) holds the desktop entry, AppStream metadata and icon.
+  [po](po) holds the translations. The top-level [CMakeLists.txt](CMakeLists.txt)
+  defines the version and application ID for all of them.
 - [Installed engine notes](agents/installed-anycubic.md) explain the external
   CLI, profiles and printer assets. The Anycubic source tree is not a build
   dependency. Keep overrides in the environment or local build configuration.
@@ -47,8 +50,8 @@ authorization and supervision.
 
 - Format edited C++ files with `clang-format -i`. Follow [.clang-format](.clang-format)
   and use `SlicerKlein::App` and `SlicerKlein::Gnome` for their respective layers.
-- Add deterministic tests in [tests](tests). Update [German strings](localization/de.po)
-  alongside UI copy and verify with `msgfmt --check -o /dev/null localization/de.po`.
+- Add deterministic tests in [tests](tests). Update [German strings](po/de.po)
+  alongside UI copy and verify with `msgfmt --check -o /dev/null po/de.po`.
 - Treat `deps_src/` and `tests/catch2/` as vendor snapshots. Keep their
   notices intact. When a dependency changes, update [LICENSES](LICENSES) and
   [debian/copyright](debian/copyright).

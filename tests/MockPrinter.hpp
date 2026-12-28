@@ -51,6 +51,8 @@ public:
     void                      finish_print()
     {
         auto done = std::move(transfer);
+        if (print_error)
+            return done(Lan::Problem{*print_error});
         done(report);
     }
     unsigned check_delay_ms = 100, cancellations = 0, print_attempts = 0;

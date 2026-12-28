@@ -2235,3 +2235,30 @@ msgstr "Live"
 #, c-format
 msgid "Checked %s"
 msgstr "Geprüft um %s"
+
+msgid "Cannot create a file here. Check the folder and its permissions."
+msgstr "Hier kann keine Datei angelegt werden. Prüfe den Ordner und seine Zugriffsrechte."
+
+msgid "Could not finish writing the file. The previous version is unchanged."
+msgstr "Die Datei konnte nicht fertig geschrieben werden. Die vorherige Version ist unverändert."
+
+msgid "A model has an invalid position, rotation or scale. Check its values in Transform."
+msgstr "Ein Modell hat eine ungültige Position, Drehung oder Skalierung. Prüfe die Werte unter Transformieren."
+
+msgid "The slicing engine stopped unexpectedly. Try again or check its installation."
+msgstr "Die Slicing-Engine wurde unerwartet beendet. Versuche es erneut oder prüfe die Installation."
+
+msgid "Cannot create the configuration folder."
+msgstr "Der Konfigurationsordner kann nicht angelegt werden."
+
+msgid "3D Printing Slicer"
+msgstr "3D-Druck-Slicer"
+
+msgid "3D;Printing;Anycubic;Kobra;STL;3MF;G-code;"
+msgstr "3D;Drucken;Drucker;Anycubic;Kobra;STL;3MF;G-Code;"
+
+msgid "Prepare models, add shapes and lettering, and inspect each layer before printing. Slicer Klein uses the locally installed Anycubic Slicer Next engine and printer profiles."
+msgstr "Bereite Modelle vor, füge Formen und Beschriftungen hinzu und prüfe jede Schicht vor dem Druck. Slicer Klein verwendet die lokal installierte Engine und die Druckerprofile von Anycubic Slicer Next."
+
+msgid "Export G-code or a sliced 3MF for USB printing. Experimental local network printing is available on compatible Anycubic printers in LAN Mode."
+msgstr "Exportiere G-Code oder eine geslicte 3MF-Datei für den Druck über USB. Das Drucken im lokalen Netzwerk ist experimentell und auf kompatiblen Anycubic-Druckern im LAN-Modus verfügbar."

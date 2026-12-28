@@ -141,10 +141,8 @@ void bounds(const Project& p)
         total += pl.parts.size();
         for (auto& part : pl.parts) {
             faces += part.mesh->size() / 3;
-            require(part.scale >= .01 && part.scale <= 100 && part.position.allFinite() && part.rotation.allFinite() &&
-                        part.position.z() >= 0 && part.position.cwiseAbs().maxCoeff() <= 1000 &&
-                        part.rotation.cwiseAbs().maxCoeff() <= 360 && part.bounds().sizes().maxCoeff() <= 1e6,
-                    "Transform exceeds native project limits.");
+            part.check_transform();
+            require(part.bounds().sizes().maxCoeff() <= 1e6, "Transform exceeds native project limits.");
         }
     }
     require(total <= 4096 && faces <= 10000000, "Edit exceeds the automation geometry budget.");

@@ -19,8 +19,14 @@ void PrinterCoordinator::check(std::optional<std::string> hosts, Completion<Repo
     monitor.reset();
     owner   = std::move(grant);
     pending = true;
+    // Log transitions, never addresses, identities, jobs or credentials.
+    g_debug("Printer check started: %s for %s", hosts ? "known addresses" : "discovery", owner ? "agent" : "window");
     service->check(std::move(hosts), [this, done = std::move(done)](auto result) {
         pending = false;
+        if (auto reports = std::get_if<Reports>(&result))
+            g_debug("Printer check finished: %zu results", reports->size());
+        else
+            g_debug("Printer check failed: error %d", int(std::get<Problem>(result).reason));
         if (owner && !owner->active) {
             release();
             return done(Problem{Error::Cancelled});
@@ -50,6 +56,7 @@ void PrinterCoordinator::revoke(const Grant& grant)
 
 void PrinterCoordinator::release()
 {
+    g_debug("Printer session released");
     owner.reset();
     if (monitor)
         monitor.reset();

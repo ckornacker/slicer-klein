@@ -2,6 +2,9 @@ Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Slicer Klein
 Upstream-Contact: Christian Kornacker and Slicer Klein contributors
 Source: https://github.com/ckornacker/slicer-klein
+Disclaimer: This package is not part of the Debian distribution. It belongs in
+ contrib because it needs the engine and printer profiles of Anycubic Slicer
+ Next, which are only available from the vendor. The package itself is free.
 Comment: The separate source components come from the upstream tags
  https://github.com/elalish/manifold/tree/v3.3.2 and
  https://github.com/caomengxuan666/cxxmcp/tree/v1.3.0.
@@ -12,7 +15,7 @@ Files: *
 Copyright: 2026 Christian Kornacker and Slicer Klein contributors
 License: GPL-3+
 
-Files: src/gnome/*.metainfo.xml
+Files: data/*.metainfo.xml.in
 Copyright: 2026 Slicer Klein contributors
 License: CC0-1.0
 

@@ -16,7 +16,7 @@ void Window::inspect(const fs::path& path, unsigned plate)
                     return;
                 }
                 Form f(_("Inspect Sliced Plate"), 290);
-                f.group(path.filename().string());
+                f.group(display_name(path.filename()));
                 std::vector<std::string> names;
                 for (auto id : ids)
                     names.push_back(std::string(_("Plate")) + " " + std::to_string(id));
@@ -33,7 +33,7 @@ void Window::inspect(const fs::path& path, unsigned plate)
         output->gcode.shrink_to_fit();
         return [this, path, output, plate] {
             auto dialog = adw_dialog_new();
-            adw_dialog_set_title(dialog, path.filename().c_str());
+            adw_dialog_set_title(dialog, display_name(path.filename()).c_str());
             adw_dialog_set_content_width(dialog, 1024);
             adw_dialog_set_content_height(dialog, 760);
             auto toolbar = ADW_TOOLBAR_VIEW(adw_toolbar_view_new());

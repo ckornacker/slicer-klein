@@ -67,8 +67,10 @@ Window* Session::create()
         auto page = adw_status_page_new();
         adw_status_page_set_icon_name(ADW_STATUS_PAGE(page), "dialog-warning-symbolic");
         adw_status_page_set_title(ADW_STATUS_PAGE(page), _("Could Not Load Printer Profiles"));
+        // Status pages parse markup. An error can quote a path or a profile name.
+        g_autofree char* details = g_markup_escape_text(e.what(), -1);
         adw_status_page_set_description(ADW_STATUS_PAGE(page),
-                                        (std::string(_("Check the installed profiles and saved print setup.")) + "\n" + e.what()).c_str());
+                                        (std::string(_("Check the installed profiles and saved print setup.")) + "\n" + details).c_str());
         adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), page);
         gtk_window_present(GTK_WINDOW(win));
         return nullptr;

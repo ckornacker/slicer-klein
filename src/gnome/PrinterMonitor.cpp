@@ -64,10 +64,15 @@ PrinterSummary::PrinterSummary(const Report& report) : state(status_text(report)
 
 PrinterMonitor::PrinterMonitor(PrinterService& service, GtkWindow* parent, const Report& initial, Clock::time_point sampled)
     : service(service), parent(parent), report(initial), received(sampled)
-{}
+{
+    // Memory is reused, so a pointer cannot tell two sessions apart in a log.
+    static unsigned last = 0;
+    serial               = ++last;
+}
 
 PrinterMonitor::~PrinterMonitor()
 {
+    g_debug("Printer watch %u ended", serial);
     stop_video();
     if (camera)
         gtk_window_destroy(camera);
@@ -95,6 +100,7 @@ void PrinterMonitor::watch()
     auto weak = weak_from_this();
     if (!watching) {
         watching = true;
+        g_debug("Printer watch %u started", serial);
         service.watch(
             report.device,
             [weak](const Report& current) {
@@ -105,6 +111,7 @@ void PrinterMonitor::watch()
                 auto self = weak.lock();
                 if (!self)
                     return;
+                g_debug("Printer watch %u lost its connection", self->serial);
                 self->lost    = true;
                 self->pending = false;
                 self->report.camera_light.reset();
@@ -120,6 +127,7 @@ void PrinterMonitor::watch()
 // Stop observation without tearing down the broker session used for the transfer.
 void PrinterMonitor::hand_off()
 {
+    g_debug("Printer watch %u handed its session over", serial);
     watching = false;
     service.unwatch();
 }
@@ -145,6 +153,8 @@ void PrinterMonitor::receive(const Report& data)
     // A cached task may disappear and return between two client reads.
     if (report.task != data.task)
         ++generation;
+    if (report.status != data.status || report.task != data.task || report.error != data.error)
+        g_debug("Printer watch %u: status %d, error %d, job generation %zu", serial, int(data.status), data.error, generation);
     received = Clock::now();
     report   = data;
     if (update)

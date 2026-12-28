@@ -8,12 +8,6 @@ namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
 using Parts = std::vector<Part>;
-bool editing(GtkWindow* win)
-{
-    auto w = gtk_window_get_focus(win);
-    return w && (GTK_IS_EDITABLE(w) || GTK_IS_TEXT_VIEW(w));
-}
-
 } // namespace
 void Window::mesh_job(std::function<Parts(Parts)> operation, bool arrange)
 {
@@ -56,8 +50,6 @@ void Window::mesh_job(std::function<Parts(Parts)> operation, bool arrange)
 void Window::bind_editor()
 {
     action("select-all", "<Control>a", [this] {
-        if (editing(window()))
-            return;
         auto& pl = history.project.plate();
         pl.choose(0);
         for (int i = 1; i < int(pl.parts.size()); i++)
@@ -65,24 +57,17 @@ void Window::bind_editor()
         refresh();
     });
     action("copy", "<Control>c", [this] {
-        if (editing(window()))
-            return;
         clipboard = project().plate().chosen();
         refresh();
         toast(_("Models copied"));
     });
     action("cut-selection", "<Control>x", [this] {
-        if (editing(window()))
-            return;
         auto p    = project();
         clipboard = p.plate().chosen();
         p.plate().remove_selected();
         edit(std::move(p));
     });
-    action("paste", "<Control>v", [this] {
-        if (!editing(window()))
-            add(clipboard);
-    });
+    action("paste", "<Control>v", [this] { add(clipboard); });
     action("organize", nullptr, [this] {
         Form f(_("Models on This Plate"), 570);
         f.group(_("Selection and printing"),
