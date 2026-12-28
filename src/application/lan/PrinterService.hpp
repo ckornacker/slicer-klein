@@ -78,13 +78,11 @@ using Reports                      = std::vector<Report>;
 template<class T> using Completion = std::function<void(std::variant<T, Problem>)>;
 using Update                       = std::function<void(const Report&)>;
 enum class CameraError { Missing, Stream, Connection, NoDecoder, Decode, Interrupted };
-struct VideoFrame
-{
-    int                     width, height; // packed RGB, no padding
-    std::shared_ptr<GBytes> pixels;
-};
-using Video = std::variant<VideoFrame, CameraError>;
-using Frame = std::function<void(Video)>;
+// The LAN worker opens and validates the response. The viewer consumes the
+// encoded stream and may receive a later error if the camera disappears.
+using CameraStream = std::shared_ptr<GInputStream>;
+using Video        = std::variant<CameraStream, CameraError>;
+using CameraUpdate = std::function<void(Video)>;
 
 // All calls and callbacks run on the creating main context. Only one foreground
 // operation at a time. Closing a view detaches its callbacks synchronously.
@@ -99,7 +97,7 @@ public:
     virtual void select(const Device& device)                                            = 0;
     virtual void watch(Device device, Update update, std::function<void()> disconnected) = 0;
     virtual void set_light(Device device, bool on, Completion<Report> done)              = 0;
-    virtual void camera(Frame show)                                                      = 0; // empty stops video
+    virtual void camera(CameraUpdate show)                                               = 0; // empty stops video
     virtual void unwatch()                                                               = 0;
     virtual void release()                                                               = 0;
 };

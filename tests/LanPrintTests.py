@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import socketserver
 import ssl
 import struct
@@ -49,7 +48,9 @@ class Printer:
     job = None
     commands = []
     failures = []
-    video = None
+    # A video-only FLV header, PreviousTagSize0 and a marker to verify
+    # the handoff preserves both the header and the unread response body.
+    video = b"FLV\x01\x01\x00\x00\x00\x09" + bytes(4) + b"test"
     scenario = ""
     connections = 0
     exchanges = 0
@@ -71,7 +72,33 @@ class Http(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/stream?ticket=private":
-            self.send(b"invalid" if printer.scenario == "bad-video" else printer.video, 206)
+            if printer.scenario == "redirect":
+                self.send_response(302)
+                self.send_header("Location", "/unexpected")
+                self.end_headers()
+            elif printer.scenario == "bad-video":
+                self.send(b"#EXTM3U\nnot-video")
+            elif printer.scenario == "truncated":
+                self.send(b"FLV")
+            elif printer.scenario == "cancel-http":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"FL")
+                time.sleep(5)
+            elif printer.scenario in ("close-reader", "cancel-full"):
+                # Outrun the bounded pipe while the consumer stops reading.
+                try:
+                    self.send(printer.video + bytes(4 * 1024 * 1024))
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # The client closes without draining the response.
+            else:
+                self.send_response(200 if printer.scenario == "fallback" else 206)
+                self.end_headers()
+                self.wfile.write(printer.video[:3])
+                time.sleep(0.03)
+                self.wfile.write(printer.video[3:9])
+                time.sleep(0.35)
+                self.wfile.write(printer.video[9:])
             return
         assert self.path == "/info"
         if printer.scenario == "cancel":
@@ -304,7 +331,7 @@ def run(scenario, commands=()):
     printer.connections = printer.exchanges = 0
     printer.commands.clear()
     env = dict(os.environ)
-    if scenario == "no-decoder":
+    if scenario in ("camera", "fallback"):
         env["PATH"] = "/nonexistent"
     result = subprocess.run([DRIVER, scenario, str(slice_file)], capture_output=True, timeout=25, env=env)
     output = result.stdout + result.stderr
@@ -339,19 +366,11 @@ def exercise():
     run("external", commands)
     run("light", ["control"] * 3)
     run("stale-light")
-    run("no-decoder")
-    if shutil.which("ffmpeg"):
-        capture = ["stopCapture", "startCapture", "stopCapture"]
-        run("cancel-camera", ["stopCapture"])
-        run("bad-url", capture)
-        run("bad-video", capture)
-        printer.video = subprocess.check_output([
-            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:size=160x90:rate=10",
-            "-frames:v", "10", "-c:v", "flv", "-f", "flv", "pipe:1"])
-        run("fallback", capture)
-        run("camera", commands + capture)
-    else:
-        run("success", commands)
+    capture = ["stopCapture", "startCapture", "stopCapture"]
+    run("cancel-camera", ["stopCapture"])
+    for scenario in ("bad-url", "bad-video", "truncated", "redirect", "cancel-http", "close-reader", "cancel-full", "fallback"):
+        run(scenario, capture)
+    run("camera", commands + capture)
 
 
 class Server(socketserver.ThreadingTCPServer):

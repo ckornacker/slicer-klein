@@ -199,10 +199,17 @@ The non-interactive guide overlay projects axis labels from the same
   report](https://github.com/chrisfore/anycubic_ha_local/issues/6).
   Stop capture, wait one second, then start. Wait up to four seconds for a
   start response with a session URL before trying the printer’s info URL.
-  Limit HTTP to the selected address on port 18088. Pass only FLV bytes
-  to FFmpeg. Bound the P6 frame dimensions and deliver immutable RGB
-  `GBytes` as the camera supplies them. Keep only the newest frame
-  waiting for the main context. A terminal error replaces any pending frame.
+  Limit HTTP to the selected address on port 18088. Check the HTTP status
+  and FLV header. Read and finalize the libsoup response on the thread
+  that opened it. Passing the response across GLib contexts can abort
+  libsoup. A bounded, cancellable GIO Unix pipe carries only compressed
+  bytes to the viewer. Keep the signed URL inside the LAN service.
+- [PrinterMonitor.cpp](../src/gnome/PrinterMonitor.cpp) gives the pipe’s
+  input stream to `GtkMediaFile` and displays it as a `GtkPicture` paintable.
+  GTK handles decoding and timing. Reveal the picture on the first frame
+  and reset the 15-second stall timer on content changes. On error, end of
+  stream or timeout, clear the picture and offer retry. Invalidate the
+  current player before clearing it so late signals cannot stop a retry.
 - The [Kobra 4 camera LED report](https://github.com/chrisfore/anycubic_ha_local/issues/17)
   identifies light type 3. Ignore type 2. Handle both a list of lights and
   an individual update. Query a fresh reading before changing the light and
@@ -254,12 +261,12 @@ appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 | gnome-workspace | [Catch2](../tests/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
 | gnome-kobra | Same binary with the installed tag. Uses real CLI slices and profiles. Check all four nozzle variants, materials, layer actions and negative geometry. |
 | gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
-| gnome-monitor | Tests the camera window, remote light changes, refusals, native video dimensions, retry, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
+| gnome-monitor | Tests GTK playback of a non-seekable H.264 stream, native dimensions, end of stream, malformed media, stalls, retry, light changes and refusals, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
 | gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
 | gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks the About dialog, embedded icon, unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome_tests '[design]'` for [solid tests](../tests/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |
-| gnome-lan | [Offline C++ tests](../tests/LanTests.cpp) check network boundaries, state transitions, camera frame delivery, identity, material selection and G-code validation. |
-| gnome-lan-print | [Simulated printer](../tests/LanPrintTests.py) exercises the compiled client on loopback with HTTP, a temporary certificate, MQTT over TLS, file transfer and job controls. Requires free loopback ports 18910, 9883 and 18088. Checks fresh light readings and refusals. FFmpeg enables startup, cancellation, stream URL, decoding and fallback tests. |
+| gnome-lan | [Offline C++ tests](../tests/LanTests.cpp) check network boundaries, state transitions, camera URLs, identity, material selection and G-code validation. |
+| gnome-lan-print | [Simulated printer](../tests/LanPrintTests.py) exercises the compiled client on loopback with HTTP, a temporary certificate, MQTT over TLS, file transfer and job controls. Requires free loopback ports 18910, 9883 and 18088. Checks fresh light readings, refusals, camera startup, URL fallback, redirects, fragmented headers, early reader closure and cancellation with a full pipe. |
 
 The GTK suite injects [MockPrinter.cpp](../tests/MockPrinter.cpp) to cover
 discovery, cancellation, review, shared preview ownership, camera and job
@@ -269,6 +276,18 @@ source. The Python fixture counts MQTT connections and handshakes, serves
 synthetic reports and verifies exact bytes, fresh identity and spool checks,
 lost connections, interrupted handshakes and single command delivery. Keep
 the driver test-only and never use a real printer address in the fixture.
+
+The monitor test requires the [GTK playback dependencies](../README.md#set-up-once).
+The mock feeds [camera.flv](../tests/data/camera.flv) through a pipe and
+keeps it open so the test can distinguish a stall from end of stream.
+To regenerate the synthetic color bars from the repository root, run
+
+```sh
+gst-launch-1.0 -q videotestsrc pattern=smpte-rp-219 num-buffers=30 \
+  ! video/x-raw,format=I420,width=1280,height=720,framerate=10/1 \
+  ! openh264enc ! h264parse ! flvmux streamable=true \
+  ! filesink location=tests/data/camera.flv
+```
 
 The headless script uses a private Weston compositor, disposable XDG paths,
 software GL and a memory GSettings backend. The optional second argument

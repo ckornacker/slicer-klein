@@ -11,6 +11,7 @@ PrinterMonitor::PrinterMonitor(PrinterService& service, GtkWindow* parent, const
 
 PrinterMonitor::~PrinterMonitor()
 {
+    stop_video();
     if (camera)
         gtk_window_destroy(camera);
     if (watching)
@@ -147,6 +148,8 @@ void PrinterMonitor::set_light(bool on)
 }
 
 namespace {
+constexpr unsigned STALL_SECONDS = 15;
+
 void toggle_fullscreen(GtkWindow* window)
 {
     if (gtk_window_is_fullscreen(window))
@@ -227,6 +230,7 @@ void PrinterMonitor::open_camera()
     adw_window_set_content(ADW_WINDOW(camera), GTK_WIDGET(toolbar));
     fired(camera, "unrealize", [weak] {
         if (auto self = weak.lock()) {
+            self->stop_video();
             self->camera = nullptr;
             self->service.camera({});
             self->sync();
@@ -258,17 +262,79 @@ void PrinterMonitor::display(Video value)
 {
     if (auto error = std::get_if<CameraError>(&value))
         return unavailable(*error);
-    const auto& frame = std::get<VideoFrame>(value);
-    if (!frame.pixels || frame.width <= 0 || frame.height <= 0 || frame.width > 4096 || frame.height > 4096 ||
-        g_bytes_get_size(frame.pixels.get()) != gsize(frame.width * frame.height * 3))
-        return unavailable(CameraError::Decode);
-    g_autoptr(GdkTexture) image = gdk_memory_texture_new(frame.width, frame.height, GDK_MEMORY_R8G8B8, frame.pixels.get(), frame.width * 3);
-    gtk_picture_set_paintable(picture, GDK_PAINTABLE(image));
-    gtk_stack_set_visible_child(stack, GTK_WIDGET(picture));
+    stop_video();
+    auto input                       = std::get<CameraStream>(std::move(value));
+    g_autoptr(GtkMediaStream) player = gtk_media_file_new_for_input_stream(input.get());
+    media                            = GTK_MEDIA_STREAM(g_object_ref(player));
+    gtk_media_stream_set_muted(media, true);
+    gtk_picture_set_paintable(picture, GDK_PAINTABLE(media));
+
+    // GTK owns decoding and presentation. Only reveal the picture once video
+    // arrives, and never leave a frozen image looking like a live feed.
+    stall = g_timeout_source_new_seconds(STALL_SECONDS);
+    g_source_set_callback(
+        stall,
+        [](gpointer data) -> gboolean {
+            static_cast<PrinterMonitor*>(data)->unavailable(CameraError::Interrupted);
+            return G_SOURCE_REMOVE;
+        },
+        this, nullptr);
+    g_source_attach(stall, nullptr);
+    auto weak = weak_from_this();
+    fired(player, "invalidate-contents", [weak, player] {
+        auto self = weak.lock();
+        if (!self || self->media != player)
+            return;
+        auto paintable = GDK_PAINTABLE(player);
+        auto width     = gdk_paintable_get_intrinsic_width(paintable);
+        auto height    = gdk_paintable_get_intrinsic_height(paintable);
+        if (width <= 0 || height <= 0)
+            return;
+        if (width > 4096 || height > 4096 || width * height > 8847360)
+            return self->unavailable(CameraError::Decode);
+        g_source_set_ready_time(self->stall, g_get_monotonic_time() + STALL_SECONDS * G_TIME_SPAN_SECOND);
+        if (gtk_stack_get_visible_child(self->stack) != GTK_WIDGET(self->picture))
+            gtk_stack_set_visible_child(self->stack, GTK_WIDGET(self->picture));
+    });
+    auto check = [weak, player] {
+        auto self = weak.lock();
+        if (!self || self->media != player)
+            return;
+        if (auto error = gtk_media_stream_get_error(player)) {
+            if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED))
+                return self->unavailable(CameraError::NoDecoder);
+            bool live = gtk_stack_get_visible_child(self->stack) == GTK_WIDGET(self->picture);
+            return self->unavailable(live ? CameraError::Interrupted : CameraError::Decode);
+        }
+        if (gtk_media_stream_get_ended(player))
+            return self->unavailable(CameraError::Interrupted);
+        if (gtk_media_stream_is_prepared(player) && !gtk_media_stream_has_video(player))
+            self->unavailable(CameraError::Decode);
+    };
+    for (auto property : {"prepared", "error", "ended"})
+        changed(player, property, check);
+    check();
+    if (media == player)
+        gtk_media_stream_play(media);
+}
+
+void PrinterMonitor::stop_video()
+{
+    if (!media)
+        return;
+    // Invalidate callbacks before clearing the stream, which emits notifications.
+    g_autoptr(GtkMediaStream) player = g_steal_pointer(&media);
+    g_source_destroy(stall);
+    g_clear_pointer(&stall, g_source_unref);
+    gtk_picture_set_paintable(picture, nullptr);
+    gtk_media_stream_pause(player);
+    gtk_media_file_clear(GTK_MEDIA_FILE(player));
 }
 
 void PrinterMonitor::unavailable(CameraError error)
 {
+    stop_video();
+    service.camera({});
     const char *title = nullptr, *description = nullptr;
     switch (error) {
     case CameraError::Missing:
@@ -285,19 +351,18 @@ void PrinterMonitor::unavailable(CameraError error)
                              _("Check the printer’s network connection and try again.");
         break;
     case CameraError::NoDecoder:
-        title       = _("FFmpeg Required");
-        description = _("Install FFmpeg to play live video, then try again.");
+        title       = _("Video Playback Unavailable");
+        description = _("Install GStreamer support for GTK and try again.");
         break;
     case CameraError::Decode:
-        title       = _("Cannot Decode Video");
-        description = _("Check that FFmpeg supports the printer’s video format.");
+        title       = _("Cannot Play Video");
+        description = _("Try again. If the problem continues, check that your system supports the camera’s video format.");
         break;
     case CameraError::Interrupted:
         title       = _("Video Interrupted");
         description = _("The camera stopped sending frames. Try again to resume.");
         break;
     }
-    gtk_picture_set_paintable(picture, nullptr);
     adw_status_page_set_icon_name(status, "camera-video-symbolic");
     adw_status_page_set_title(status, title);
     adw_status_page_set_description(status, description);

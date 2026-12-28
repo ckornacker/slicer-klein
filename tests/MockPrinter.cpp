@@ -1,4 +1,8 @@
 #include "MockPrinter.hpp"
+#include <fcntl.h>
+#include <glib-unix.h>
+#include <gio/gunixinputstream.h>
+#include <gio/gunixoutputstream.h>
 
 namespace SlicerKlein::Test {
 MockPrinter::MockPrinter()
@@ -103,28 +107,30 @@ void MockPrinter::watch(Lan::Device device, Lan::Update update, std::function<vo
     notify(report);
 }
 
-void MockPrinter::camera(Lan::Frame show)
+void MockPrinter::camera(Lan::CameraUpdate show)
 {
     g_assert(watching);
-    frame     = std::move(show);
-    streaming = bool(frame);
+    source.reset();
+    streaming = bool(show);
     if (!streaming)
         return;
     ++streams;
-    // A native 16:9 test pattern makes stretching and cropping visible.
-    constexpr int       width = 1280, height = 720;
-    constexpr guint8    bars[][3] = {{235, 235, 235}, {240, 216, 80}, {85, 198, 215}, {73, 177, 104},
-                                     {181, 103, 170}, {215, 70, 75},  {57, 105, 182}, {55, 56, 60}};
-    std::vector<guint8> rgb(width * height * 3);
-    for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x) {
-            int   dx = x - width / 2, dy = y - height / 2;
-            auto  r   = dx * dx + dy * dy;
-            auto& bar = bars[8 * x / width];
-            for (int c = 0; c < 3; ++c)
-                rgb[3 * (y * width + x) + c] = (r > 295 * 295 && r < 300 * 300) || dx == 0 || dy == 0 ? 255 : bar[c];
-        }
-    frame(Lan::VideoFrame{width, height, {g_bytes_new(rgb.data(), rgb.size()), g_bytes_unref}});
+    if (camera_error)
+        return show(*camera_error);
+    if (invalid_video)
+        return show(Lan::CameraStream(g_memory_input_stream_new_from_data("invalid video", 13, nullptr), g_object_unref));
+
+    // Feed the real GTK player through a non-seekable stream. Hold the
+    // writer open after the clip so tests control stalls and end of stream.
+    int fds[2];
+    g_assert(g_unix_open_pipe(fds, O_CLOEXEC | O_NONBLOCK, nullptr));
+    source.reset(g_unix_output_stream_new(fds[1], true));
+    g_autoptr(GFile) clip            = g_file_new_for_path(TEST_DATA_DIR "/camera.flv");
+    g_autoptr(GFileInputStream) file = g_file_read(clip, nullptr, nullptr);
+    g_assert(file);
+    g_output_stream_splice_async(source.get(), G_INPUT_STREAM(file), G_OUTPUT_STREAM_SPLICE_CLOSE_SOURCE, G_PRIORITY_DEFAULT, nullptr,
+                                 nullptr, nullptr);
+    show(Lan::CameraStream(g_unix_input_stream_new(fds[0], true), g_object_unref));
 }
 
 void MockPrinter::accessory(Lan::CameraAvailability available, std::optional<bool> light)
@@ -158,7 +164,7 @@ void MockPrinter::unwatch()
     notify               = {};
     disconnected         = {};
     confirm              = {};
-    frame                = {};
+    source.reset();
 }
 
 void MockPrinter::release()

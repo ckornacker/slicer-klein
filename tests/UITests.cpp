@@ -845,11 +845,27 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     auto video = GTK_WIDGET(win);
     require(!descendant(video, GTK_TYPE_DROP_DOWN), "Unexpected camera playback setting");
     require(lan.streams == 1, "Opening the camera should start one stream");
-    auto picture = GTK_PICTURE(descendant(video, GTK_TYPE_PICTURE));
-    auto texture = gtk_picture_get_paintable(picture);
-    require(texture && gdk_paintable_get_intrinsic_width(texture) == 1280 && gdk_paintable_get_intrinsic_height(texture) == 720 &&
-                gtk_picture_get_content_fit(picture) == GTK_CONTENT_FIT_CONTAIN,
-            "Native video size changed");
+    auto picture  = GTK_PICTURE(descendant(video, GTK_TYPE_PICTURE));
+    auto wait_for = [](auto ready, const char* message, int seconds = 8) {
+        auto deadline = g_get_monotonic_time() + seconds * G_TIME_SPAN_SECOND;
+        while (!ready() && g_get_monotonic_time() < deadline)
+            pump(25);
+        require(ready(), message);
+    };
+    auto playing = [](GtkPicture* view) {
+        auto image = gtk_picture_get_paintable(view);
+        if (!GTK_IS_MEDIA_FILE(image))
+            return false;
+        auto stream = GTK_MEDIA_STREAM(image);
+        return gtk_media_stream_is_prepared(stream) && gtk_media_stream_get_playing(stream) && gtk_media_stream_has_video(stream) &&
+               gtk_media_stream_get_muted(stream) && gdk_paintable_get_intrinsic_width(image) == 1280 &&
+               gdk_paintable_get_intrinsic_height(image) == 720 && gtk_widget_get_mapped(GTK_WIDGET(view)) &&
+               gtk_picture_get_content_fit(view) == GTK_CONTENT_FIT_CONTAIN;
+    };
+    wait_for([&] { return playing(picture); }, "GTK did not play the native camera stream");
+    g_autoptr(GtkMediaStream) original = GTK_MEDIA_STREAM(g_object_ref(gtk_picture_get_paintable(picture)));
+    require(gtk_media_file_get_input_stream(GTK_MEDIA_FILE(original)), "Camera bypassed the checked stream");
+    wait_for([&] { return gtk_media_stream_get_timestamp(original) > 0; }, "Camera video did not advance");
     auto light = GTK_TOGGLE_BUTTON(icon_button(video, "display-brightness-symbolic"));
     auto sw    = ADW_SWITCH_ROW(toggle);
     require(light && !gtk_toggle_button_get_active(light) && !adw_switch_row_get_active(sw), "Initial light mismatch");
@@ -895,21 +911,44 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     pump(500);
     require(lan.streams == 1 && camera_window() == win, "Second camera opened");
 
-    auto status = ADW_STATUS_PAGE(descendant(video, ADW_TYPE_STATUS_PAGE));
-    auto retry  = button_named(video, "Try Again");
-    for (auto [error, title] : std::initializer_list<std::pair<CameraError, const char*>>{{CameraError::Missing, "Camera Not Detected"},
-                                                                                          {CameraError::Stream, "Video Unavailable"},
-                                                                                          {CameraError::Connection, "Cannot Reach Camera"},
-                                                                                          {CameraError::Interrupted, "Video Interrupted"},
-                                                                                          {CameraError::Decode, "Cannot Decode Video"},
-                                                                                          {CameraError::NoDecoder, "FFmpeg Required"}}) {
-        lan.interrupt(error);
-        require(!g_strcmp0(adw_status_page_get_title(status), title) && !gtk_picture_get_paintable(picture), "Wrong video diagnostic");
+    auto status     = ADW_STATUS_PAGE(descendant(video, ADW_TYPE_STATUS_PAGE));
+    auto retry      = button_named(video, "Try Again");
+    auto diagnostic = [&](const char* title, int seconds = 8) {
+        wait_for([&] { return !g_strcmp0(adw_status_page_get_title(status), title); }, title, seconds);
+        require(!gtk_picture_get_paintable(picture) && !lan.streaming && gtk_widget_get_visible(retry), "A failed stream remained active");
+    };
+    auto restart = [&] {
+        auto count = lan.streams;
+        require(gtk_widget_activate(retry), "Cannot retry camera");
+        wait_for([&] { return lan.streams == count + 1; }, "Retry did not start one stream");
+    };
+    lan.end_video();
+    diagnostic("Video Interrupted");
+    require(!gtk_media_file_get_input_stream(GTK_MEDIA_FILE(original)), "Ended player kept the stream");
+    capture(w, "lan-interrupted", 300, video);
+    for (auto [error, title] :
+         std::initializer_list<std::pair<CameraError, const char*>>{{CameraError::Missing, "Camera Not Detected"},
+                                                                    {CameraError::Stream, "Video Unavailable"},
+                                                                    {CameraError::Connection, "Cannot Reach Camera"},
+                                                                    {CameraError::NoDecoder, "Video Playback Unavailable"}}) {
+        lan.camera_error = error;
+        restart();
+        diagnostic(title);
     }
+    lan.camera_error.reset();
+    lan.invalid_video = true;
+    restart();
+    diagnostic("Cannot Play Video");
     capture(w, "lan-decoder", 400, video);
-    require(gtk_widget_activate(retry), "Cannot retry camera");
-    pump(450);
-    require(lan.streams == 2 && gtk_picture_get_paintable(picture), "Retry failed");
+    lan.invalid_video = false;
+    restart();
+    wait_for([&] { return playing(picture); }, "Retry did not resume live playback");
+    g_object_notify(G_OBJECT(original), "ended");
+    require(playing(picture), "Stale notification stopped the new stream");
+    // No EOF this time. A frozen picture must not stay on screen as live video.
+    diagnostic("Video Interrupted", 23);
+    restart();
+    wait_for([&] { return playing(picture); }, "No video after a stall");
     lan.disconnect();
     require(!g_strcmp0(adw_status_page_get_title(status), "Connection Lost") && !gtk_widget_get_visible(retry) &&
                 !gtk_widget_is_sensitive(GTK_WIDGET(light)) && row(monitor, "Connection Lost"),
@@ -925,7 +964,13 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     adw_action_row_activate(ADW_ACTION_ROW(row(dialog(), "Printer Camera")));
     pump(450);
     require(lan.streaming && camera_window(), "Missing camera after reconnect");
+    auto reconnected = GTK_PICTURE(descendant(GTK_WIDGET(camera_window()), GTK_TYPE_PICTURE));
+    wait_for([&] { return playing(reconnected); }, "No video after reconnect");
+    pump(3500); // Leave the writer open after the last encoded frame.
+    require(playing(reconnected), "Writer closed before the stall test");
+    auto before = g_get_monotonic_time();
     gtk_window_close(camera_window());
+    require(g_get_monotonic_time() - before < 2 * G_TIME_SPAN_SECOND, "Stalled stream blocked close");
     pump(550);
     require(!camera_window() && !lan.streaming && lan.watching && lan.releases == 1, "Camera dismissal disconnected status");
     if (!kiosk)

@@ -2066,17 +2066,17 @@ msgstr "Aktualisieren oder öffnen Sie den Druckerstatus erneut, um die Verbindu
 msgid "Check the printer’s network connection and try again."
 msgstr "Prüfen Sie die Netzwerkverbindung des Druckers und versuchen Sie es erneut."
 
-msgid "FFmpeg Required"
-msgstr "FFmpeg erforderlich"
+msgid "Video Playback Unavailable"
+msgstr "Videowiedergabe nicht verfügbar"
 
-msgid "Install FFmpeg to play live video, then try again."
-msgstr "Installieren Sie FFmpeg für die Livewiedergabe und versuchen Sie es erneut."
+msgid "Install GStreamer support for GTK and try again."
+msgstr "Installieren Sie die GStreamer-Unterstützung für GTK und versuchen Sie es erneut."
 
-msgid "Cannot Decode Video"
-msgstr "Video kann nicht dekodiert werden"
+msgid "Cannot Play Video"
+msgstr "Video kann nicht wiedergegeben werden"
 
-msgid "Check that FFmpeg supports the printer’s video format."
-msgstr "Prüfen Sie, ob FFmpeg das Videoformat des Druckers unterstützt."
+msgid "Try again. If the problem continues, check that your system supports the camera’s video format."
+msgstr "Versuchen Sie es erneut. Prüfen Sie bei anhaltenden Problemen, ob Ihr System das Videoformat der Kamera unterstützt."
 
 msgid "Video Interrupted"
 msgstr "Video unterbrochen"

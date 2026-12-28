@@ -44,6 +44,17 @@ std::unique_ptr<PrinterService> loopback()
     });
 }
 
+void check_stream(const Video& value)
+{
+    const auto&    input      = std::get<CameraStream>(value);
+    constexpr char expected[] = "FLV\x01\x01\x00\x00\x00\x09\0\0\0\0test";
+    char           bytes[sizeof(expected) - 1];
+    gsize          size = 0;
+    expect(g_input_stream_read_all(input.get(), bytes, sizeof bytes, &size, nullptr, nullptr) &&
+               std::string_view(bytes, size) == std::string_view(expected, sizeof bytes),
+           "camera stream changed in transit");
+}
+
 void exercise(std::string scenario, const char* file)
 {
     auto              service = loopback();
@@ -93,14 +104,22 @@ void exercise(std::string scenario, const char* file)
         expect(lost == 1, "duplicate disconnect");
         return;
     }
-    if (scenario == "light" || scenario == "stale-light" || scenario == "bad-video" || scenario == "bad-url" || scenario == "no-decoder" ||
+    if (scenario == "light" || scenario == "stale-light" || scenario == "bad-video" || scenario == "bad-url" || scenario == "redirect" ||
+        scenario == "close-reader" || scenario == "cancel-full" || scenario == "truncated" || scenario == "cancel-http" ||
         scenario == "fallback" || scenario == "cancel-camera") {
         bool lost    = false;
         int  updates = 0;
         service->watch(report.device, [&](const Report&) { ++updates; }, [&] { lost = true; });
         until([&] { return updates || lost; });
+        auto change       = [&](bool on) { return await<Report>([&](auto done) { service->set_light(report.device, on, done); }); };
+        auto close_camera = [&] {
+            auto before = g_get_monotonic_time();
+            service->camera({});
+            service.reset();
+            expect(g_get_monotonic_time() - before < 2 * G_TIME_SPAN_SECOND, "camera blocked shutdown");
+            while (g_main_context_iteration(g_main_context_get_thread_default(), false)) {}
+        };
         if (scenario == "light" || scenario == "stale-light") {
-            auto change = [&](bool on) { return await<Report>([&](auto done) { service->set_light(report.device, on, done); }); };
             auto result = change(true);
             if (scenario == "stale-light")
                 expect(std::get<Problem>(result).reason == Error::Unavailable, "authorized from stale reading");
@@ -110,24 +129,32 @@ void exercise(std::string scenario, const char* file)
                 expect(std::get<Report>(change(false)).camera_light == false, "light did not turn off");
                 expect(std::get<Problem>(change(true)).reason == Error::Refused, "ignored refusal");
             }
-        } else if (scenario == "cancel-camera") {
+        } else if (scenario == "cancel-camera" || scenario == "cancel-http") {
             service->camera([](Video) { g_assert_not_reached(); });
-            g_usleep(350000);
-            service->camera({});
-            g_usleep(1100000);
+            g_usleep(scenario == "cancel-camera" ? 350000 : 2200000);
+            return close_camera();
         } else {
             std::optional<Video> result;
             service->camera([&](Video value) { result = std::move(value); });
             until([&] { return result || lost; });
-            if (scenario == "fallback") {
-                expect(result && std::holds_alternative<VideoFrame>(*result), "info stream fallback failed");
-                service->release();
-                return;
+            expect(result.has_value(), "camera disconnected");
+            if (scenario == "close-reader" || scenario == "cancel-full") {
+                check_stream(*result);
+                // A fresh light query must work while the writer is blocked
+                // on a full pipe, and after the reader goes away.
+                expect(std::get<Report>(change(false)).camera_light == false && !lost, "full pipe blocked status");
+                if (scenario == "close-reader") {
+                    result.reset();
+                    expect(std::get<Report>(change(false)).camera_light == false && !lost, "closed input blocked status");
+                }
+                return close_camera();
             }
-            auto expected = scenario == "no-decoder" ? CameraError::NoDecoder :
-                            scenario == "bad-url"    ? CameraError::Stream :
-                                                       CameraError::Decode;
-            expect(result && std::get<CameraError>(*result) == expected, "wrong camera diagnostic");
+            if (scenario == "fallback")
+                check_stream(*result);
+            else {
+                auto expected = scenario == "bad-url" || scenario == "redirect" ? CameraError::Stream : CameraError::Decode;
+                expect(std::get<CameraError>(*result) == expected, "wrong camera diagnostic");
+            }
         }
         expect(!lost, "accessory failure lost printer");
         service->release();
@@ -198,17 +225,15 @@ void exercise(std::string scenario, const char* file)
         expect(report.status == expected, "unexpected job state");
     }
     if (scenario == "camera") {
-        bool received = false;
+        std::optional<Video> result;
         service->camera([&](Video value) {
             g_assert(g_main_context_is_owner(g_main_context_get_thread_default()));
-            auto& frame = std::get<VideoFrame>(value);
-            g_assert(frame.width == 160 && frame.height == 90 && g_bytes_get_size(frame.pixels.get()) == 160 * 90 * 3);
-            auto pixels = static_cast<const guint8*>(g_bytes_get_data(frame.pixels.get(), nullptr));
-            g_assert(pixels[0] > 220);
-            received = true;
+            g_assert(!result);
+            result = std::move(value);
         });
-        until([&] { return received || lost; });
-        expect(received, "no frame");
+        until([&] { return result || lost; });
+        expect(result.has_value(), "no camera stream");
+        check_stream(*result);
         service->camera({});
     }
     int previous = updates;

@@ -1,4 +1,4 @@
-pkg_check_modules(LAN REQUIRED IMPORTED_TARGET libsoup-3.0 libmosquitto>=2.0 openssl>=3.0)
+pkg_check_modules(LAN REQUIRED IMPORTED_TARGET gio-unix-2.0>=2.78 libsoup-3.0 libmosquitto>=2.0 openssl>=3.0)
 find_package(Threads REQUIRED)
 add_library(klein_lan STATIC PrinterService.cpp Protocol.cpp Network.cpp Print.cpp Monitor.cpp)
 target_include_directories(klein_lan PUBLIC "${PROJECT_SOURCE_DIR}/src")

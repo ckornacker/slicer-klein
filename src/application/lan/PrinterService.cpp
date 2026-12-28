@@ -1,6 +1,5 @@
 #include "Network.hpp"
 #include <future>
-#include <mutex>
 #include <thread>
 #include <type_traits>
 
@@ -41,7 +40,7 @@ class Service final : public PrinterService
     Context                                             owner{g_main_context_ref_thread_default(), g_main_context_unref};
     Context                                             worker{g_main_context_new(), g_main_context_unref};
     std::shared_ptr<Watch>                              observer;
-    std::shared_ptr<Frame>                              feed;
+    std::shared_ptr<CameraUpdate>                       feed;
     Cancellation                                        operation;
     bool                                                timed_out = false;
     std::unique_ptr<GSource, decltype(&g_source_unref)> timer{nullptr, g_source_unref};
@@ -52,8 +51,8 @@ class Service final : public PrinterService
     std::map<std::string, std::unique_ptr<Session>>     sessions;
     std::optional<Device>                               watched;
     std::weak_ptr<Watch>                                listener;
-    std::unique_ptr<Camera>                             video;
-    Frame                                               deliver;
+    std::optional<Camera>                               video;
+    std::weak_ptr<CameraUpdate>                         viewer;
     struct LightChange
     {
         bool               on;
@@ -98,20 +97,28 @@ class Service final : public PrinterService
             }
         }
         video.reset();
-        deliver = {};
+        viewer.reset();
+    }
+
+    void notify_camera(Video value)
+    {
+        bool failed = std::holds_alternative<CameraError>(value);
+        post(owner.get(), [weak = viewer, value = std::move(value)]() mutable {
+            if (auto show = weak.lock())
+                (*show)(std::move(value));
+        });
+        if (failed)
+            stop_camera();
     }
 
     void monitor_camera(Session& session)
     {
         if (!video)
             return;
-        auto error = session.state().validate(*watched).camera == CameraAvailability::Missing ? std::optional{CameraError::Missing} :
-                                                                                                video->poll(session);
-        if (error) {
-            auto notify = deliver;
-            stop_camera();
-            notify(*error);
-        }
+        if (session.state().validate(*watched).camera == CameraAvailability::Missing)
+            return notify_camera(CameraError::Missing);
+        if (auto result = video->poll(session))
+            notify_camera(std::move(*result));
     }
 
     // A light command has its own lifecycle, independent of printing and
@@ -198,7 +205,7 @@ class Service final : public PrinterService
     {
         light.reset();
         video.reset();
-        deliver = {};
+        viewer.reset();
         watched.reset();
         post(owner.get(), [weak = listener] {
             if (auto view = weak.lock())
@@ -408,23 +415,23 @@ public:
         });
     }
 
-    void camera(Frame show) override
+    void camera(CameraUpdate show) override
     {
-        feed = show ? std::make_shared<Frame>(std::move(show)) : nullptr;
-        post(worker.get(), [this, weak = std::weak_ptr<Frame>(feed)] {
+        feed = show ? std::make_shared<CameraUpdate>(std::move(show)) : nullptr;
+        post(worker.get(), [this, weak = std::weak_ptr<CameraUpdate>(feed)] {
             stop_camera();
             if (weak.expired())
                 return;
-            deliver = camera_delivery(owner.get(), weak);
+            viewer = weak;
             try {
                 require(watched.has_value());
                 auto& session      = selected(*watched);
                 auto  availability = session.state().validate(*watched).camera;
                 if (availability != CameraAvailability::Present)
-                    return deliver(availability == CameraAvailability::Missing ? CameraError::Missing : CameraError::Stream);
-                video = open_camera(session, deliver);
+                    return notify_camera(availability == CameraAvailability::Missing ? CameraError::Missing : CameraError::Stream);
+                video.emplace(session);
             } catch (...) {
-                deliver(CameraError::Connection);
+                notify_camera(CameraError::Connection);
             }
         });
     }
@@ -446,45 +453,6 @@ public:
     }
 };
 } // namespace
-
-Frame camera_delivery(GMainContext* owner, std::weak_ptr<Frame> viewer)
-{
-    struct Pending
-    {
-        std::mutex           mutex;
-        std::optional<Video> latest;
-        bool                 finished = false;
-    };
-
-    return [owner, viewer, pending = std::make_shared<Pending>()](Video value) {
-        if (viewer.expired())
-            return;
-        {
-            // One callback per outstanding frame. A terminal error supersedes
-            // any unshown frame and cannot be overwritten by a late one.
-            std::lock_guard lock(pending->mutex);
-            if (pending->finished)
-                return;
-            pending->finished = std::holds_alternative<CameraError>(value);
-            bool queued       = pending->latest.has_value();
-            pending->latest   = std::move(value);
-            if (queued)
-                return;
-        }
-        post(owner, [viewer, pending] {
-            auto show = viewer.lock();
-            if (!show)
-                return;
-            Video next;
-            {
-                std::lock_guard lock(pending->mutex);
-                next = std::move(*pending->latest);
-                pending->latest.reset();
-            }
-            (*show)(std::move(next));
-        });
-    };
-}
 
 std::unique_ptr<PrinterService> make_service(Candidates candidates) { return std::make_unique<Service>(candidates); }
 

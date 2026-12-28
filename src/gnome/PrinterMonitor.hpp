@@ -33,12 +33,15 @@ private:
     AdwStatusPage*   status  = nullptr;
     AdwToastOverlay* overlay = nullptr;
     GtkStack*        stack   = nullptr;
+    GtkMediaStream*  media   = nullptr;
+    GSource*         stall   = nullptr;
     void             release_if_unused();
     void             sync();
     void             set_light(bool on);
     void             open_camera();
     void             stream();
     void             display(App::Lan::Video video);
+    void             stop_video();
     void             unavailable(App::Lan::CameraError error);
 };
 } // namespace SlicerKlein::Gnome

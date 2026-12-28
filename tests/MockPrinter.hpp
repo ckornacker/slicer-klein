@@ -9,18 +9,20 @@ class MockPrinter final : public Lan::PrinterService
 public:
     MockPrinter();
     ~MockPrinter() override;
-    void check(std::optional<std::string> hosts, Lan::Completion<Lan::Reports> done) override;
-    void cancel() override;
-    void select(const Lan::Device& device) override;
-    void execute(Lan::Command command, Lan::Progress progress, Lan::Completion<Lan::Report> done) override;
-    void watch(Lan::Device device, Lan::Update update, std::function<void()> disconnected) override;
-    void unwatch() override;
-    void camera(Lan::Frame show) override;
-    void set_light(Lan::Device device, bool on, Lan::Completion<Lan::Report> done) override;
-    void confirm_light(bool accepted);
-    void accessory(Lan::CameraAvailability camera, std::optional<bool> light);
-    void disconnect() { disconnected(); }
-    void interrupt(Lan::CameraError error) { frame(error); }
+    void                            check(std::optional<std::string> hosts, Lan::Completion<Lan::Reports> done) override;
+    void                            cancel() override;
+    void                            select(const Lan::Device& device) override;
+    void                            execute(Lan::Command command, Lan::Progress progress, Lan::Completion<Lan::Report> done) override;
+    void                            watch(Lan::Device device, Lan::Update update, std::function<void()> disconnected) override;
+    void                            unwatch() override;
+    void                            camera(Lan::CameraUpdate show) override;
+    void                            set_light(Lan::Device device, bool on, Lan::Completion<Lan::Report> done) override;
+    void                            confirm_light(bool accepted);
+    void                            accessory(Lan::CameraAvailability camera, std::optional<bool> light);
+    void                            disconnect() { disconnected(); }
+    void                            end_video() { source.reset(); }
+    std::optional<Lan::CameraError> camera_error;
+    bool                            invalid_video = false;
 
     unsigned          checks = 0, streams = 0;
     std::vector<bool> changes;
@@ -32,13 +34,13 @@ public:
     bool                               selected = false, watching = false, streaming = false;
 
 private:
-    Lan::Report                   report;
-    Lan::Update                   notify;
-    Lan::Frame                    frame;
-    Lan::Completion<Lan::Report>  confirm;
-    std::function<void()>         disconnected;
-    guint                         pending = 0;
-    Lan::Completion<Lan::Reports> complete;
-    Lan::Reports                  results;
+    Lan::Report                                               report;
+    Lan::Update                                               notify;
+    std::unique_ptr<GOutputStream, decltype(&g_object_unref)> source{nullptr, g_object_unref};
+    Lan::Completion<Lan::Report>                              confirm;
+    std::function<void()>                                     disconnected;
+    guint                                                     pending = 0;
+    Lan::Completion<Lan::Reports>                             complete;
+    Lan::Reports                                              results;
 };
 } // namespace SlicerKlein::Test

@@ -20,10 +20,12 @@ supply the slicing executable, printer presets and matching plate artwork.
 The [tested package](agents/installed-anycubic.md) reports version 2.0.0.7.
 
 Build dependencies include CMake 3.21+, Make, a C++17 compiler with floating
-point `from_chars`, pkg-config, GTK 4.14+, libadwaita 1.8+, GLib tools, epoxy,
-Pango/Cairo, libarchive, libxml2, Gmsh headers and shared library, gettext,
-libsoup 3, libmosquitto 2 and OpenSSL 3. Tests use Python 3 and the OpenSSL
-command-line tool. The build uses the repository's Eigen, NanoSVG and
+point `from_chars`, pkg-config, GTK 4.14+, libadwaita 1.8+, GLib 2.78+ with
+GIO Unix and GLib tools, epoxy, Pango/Cairo, libarchive, libxml2, Gmsh headers
+and shared library, gettext, libsoup 3, libmosquitto 2 and OpenSSL 3.
+Tests use Python 3 and the OpenSSL command-line tool. The camera test also
+uses the [video playback dependencies](#set-up-once).
+The build uses the repository's Eigen, NanoSVG and
 JSON headers and fetches a pinned Manifold 3.3.2 archive. Use the Adwaita icon
 theme and a driver with desktop OpenGL 3.3.
 
@@ -304,10 +306,14 @@ Printing, live video and camera light control still need supervised validation o
 ### Set up once
 
 On Ubuntu, the additional build packages are `libsoup-3.0-dev`,
-`libmosquitto-dev` and `libssl-dev`. Install FFmpeg for the optional camera
-viewer. The LAN client is linked directly into Slicer Klein.
-If you previously configured a Python environment for LAN printing, the
-application no longer uses it.
+`libmosquitto-dev` and `libssl-dev`. The LAN client is linked directly
+into Slicer Klein. If you previously configured a Python environment
+for LAN printing, the application no longer uses it.
+
+The camera uses GTK’s built-in media player. It needs GTK with GStreamer
+support and system plugins for FLV and H.264. On Ubuntu, install
+`gstreamer1.0-plugins-good` and `gstreamer1.0-plugins-bad` if these are
+missing. Printing and status updates work independently of video playback.
 
 ### Send a plate
 
@@ -348,16 +354,17 @@ printer. The app only connects when you ask. To switch printers, return to
   own window. Close the status dialog to work on a plate while you watch.
   Use **F11** to toggle fullscreen and **Esc** to leave it. The viewer keeps
   the camera’s aspect ratio and follows its frame rate automatically.
-  If the app is busy, the viewer skips to the newest frame so you can
-  see what the printer is doing now.
+  Playback starts muted. There are no frame-rate settings to adjust.
 - Use **Camera Light** in the status dialog or the sun button in the video
   window. Both show the state reported by the printer. The controls stay
   disabled until the Kobra 4 reports a camera light. Closing the viewer
   leaves the light in its current state.
 - If the printer reports no camera, check the camera connection. For an
   unavailable stream, close other viewers and select **Try Again**. If
-  FFmpeg is missing, install it and retry. A lost printer connection
-  requires refreshing or reopening **Printer Status**.
+  no new picture arrives for 15 seconds, **Video Interrupted** replaces
+  the frozen image. If playback keeps failing, check the
+  [video plugins](#set-up-once). If the printer disconnects, refresh or
+  reopen **Printer Status**.
 
 The status dialog updates progress, layer, remaining time and temperatures
 when reported. Pause, resume and stop each ask for confirmation and recheck
