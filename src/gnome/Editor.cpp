@@ -141,16 +141,17 @@ void Window::bind_editor()
         auto fill  = f.toggle(_("Fill remaining space"), false);
         changed(fill, "active", [=] { gtk_widget_set_sensitive(count, !active(fill)); });
         f.show(window(), _("Copy"), [=] {
-            auto  p     = project();
-            auto& pl    = p.plate();
-            auto  part  = *pl.selection();
-            auto  bed   = profiles->machine(p).bed;
-            int   n     = active(fill) ? 500 : number(count);
-            auto  start = pl.parts.size();
+            auto  p           = project();
+            auto& pl          = p.plate();
+            auto  part        = *pl.selection();
+            part.position.z() = 0;
+            auto bed          = profiles->machine(p).bed;
+            int  n            = active(fill) ? 500 : number(count);
+            auto start        = pl.parts.size();
             for (int i = 0; i < n; ++i) {
                 pl.parts.push_back(part);
                 if (active(fill)) {
-                    pl.arrange(bed, spacing, auto_rotate);
+                    pl.arrange(bed, spacing, auto_rotate, start);
                     if (!pl.issue(bed).empty()) {
                         pl.parts.pop_back();
                         break;
@@ -159,7 +160,7 @@ void Window::bind_editor()
             }
             if (start == pl.parts.size())
                 throw std::runtime_error(_("There is no room for another copy."));
-            pl.arrange(bed, spacing, auto_rotate);
+            pl.arrange(bed, spacing, auto_rotate, start);
             pl.choose(pl.parts.size() - 1);
             edit(std::move(p));
             view.fit();
@@ -261,7 +262,11 @@ void Window::bind_editor()
         clear_tools();
         surface_tool = [this](int i, int face, Vec) {
             history.project.plate().choose(i);
-            mesh_job([face](Parts p) { return Parts{orient(p.front(), face)}; });
+            mesh_job([face](Parts p) {
+                auto part         = orient(p.front(), face);
+                part.position.z() = 0;
+                return Parts{part};
+            });
         };
         refresh();
     });
@@ -406,6 +411,12 @@ void Window::bind_editor()
                [this, tolerance] { mesh_job([v = number(tolerance)](Parts p) { return Parts{simplify(p.front(), v)}; }); });
     });
     action("split", nullptr, [this] { mesh_job([](Parts p) { return split_shells(p.front()); }, true); });
+    action("drop-bed", nullptr, [this] {
+        auto  p  = project();
+        auto& pl = p.plate();
+        pl.move_selection(Vec(0, 0, -pl.selection()->position.z()));
+        edit(std::move(p));
+    });
     action("assemble", nullptr, [this] {
         Form  f(_("Assemble Models"), 410);
         auto& pl = project().plate();
@@ -456,7 +467,7 @@ void Window::bind_editor()
         auto& pl    = project().plate();
         auto& model = pl.parts.at(pl.selected);
         Form  f(_("Edit Parts and Modifiers"), 650);
-        f.group(model.name, _("Edit one part at a time. Offsets move it along the plate axes. The assembly rests on the bed."));
+        f.group(model.name, _("Offsets move one part along the plate axes. The bottom of the assembly stays at its current height."));
         std::vector<std::string> names;
         for (auto& v : model.volumes)
             names.push_back(std::to_string(names.size() + 1) + " · " + v.name);
@@ -761,6 +772,16 @@ void Window::sync_editor(bool preview)
     for (auto key : {"details", "copy", "stl-selected", "stl-separate"})
         enable(key, !busy && selected);
     bool assembly = single && !pl.parts[pl.selected].volumes.empty();
+    bool raised   = editable && selected;
+    bool has_base = false;
+    for (int i = 0; i < int(pl.parts.size()); ++i) {
+        if (pl.includes(i))
+            raised &= pl.parts[i].position.z() > 0;
+        else
+            has_base |= pl.parts[i].printable;
+    }
+    enable("drop-bed", raised);
+    enable("place-on", single && pl.parts[pl.selected].printable && has_base);
     bool multiple = editable && !pl.additional.empty();
     for (size_t i = 0; i < pl.parts.size(); ++i)
         if (pl.includes(i) && !pl.parts[i].volumes.empty())
@@ -801,6 +822,7 @@ void Window::sync_editor(bool preview)
     for (auto key : {"name", "slot"})
         gtk_widget_set_sensitive(rows.at(key), !pl.locked);
     gtk_widget_set_sensitive(model_tools, !pl.locked);
+    gtk_widget_set_sensitive(rows.at("orientation"), !pl.locked);
     gtk_widget_set_cursor_from_name(widget("canvas"), active_tool ? "crosshair" : nullptr);
     gtk_widget_set_has_tooltip(widget("canvas"), !active_tool);
     if (view.measurement) {

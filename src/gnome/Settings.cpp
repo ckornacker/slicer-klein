@@ -228,21 +228,37 @@ void Window::setup()
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(plate), model_size);
     button(plate, _("Models on This Plate…"), "win.organize");
     model_tools = group(page, _("Transform"));
-    for (std::string key : {"scale", "x", "y", "rx", "ry", "rz"}) {
-        bool        rotation = key[0] == 'r', scale = key == "scale";
-        std::string label = scale ? _("Scale (%)") : (rotation ? _("Rotate ") : _("Center "));
-        if (!scale)
-            label += std::string(1, g_ascii_toupper(key.back())) + (rotation ? " (°)" : " (mm)");
-        rows[key] = spin(model_tools, label.c_str(),
-                         scale    ? 1 :
-                         rotation ? -360 :
-                                    -1000,
-                         scale    ? 10000 :
-                         rotation ? 360 :
-                                    1000,
-                         rotation || scale ? 1 : 0.1, 0);
+    auto center = gtk_button_new_with_label(_("Center on Plate"));
+    gtk_actionable_set_action_name(GTK_ACTIONABLE(center), "win.center");
+    gtk_widget_add_css_class(center, "flat");
+    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(model_tools), center);
+    auto positions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_set_homogeneous(GTK_BOX(positions), true);
+    gtk_widget_set_margin_top(positions, 10);
+    auto place_button = [&](const char* label, const char* action, const char* tip) {
+        auto b = gtk_button_new_with_label(label);
+        gtk_actionable_set_action_name(GTK_ACTIONABLE(b), action);
+        gtk_widget_set_tooltip_text(b, tip);
+        gtk_box_append(GTK_BOX(positions), b);
+    };
+    place_button(_("Drop to Bed"), "win.drop-bed", _("Lower the selection to the bed without moving it sideways"));
+    place_button(_("Place on Model…"), "win.place-on", _("Select one model to place on another printable model"));
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(model_tools), positions);
+    rows["x"] = spin(model_tools, _("Center X (mm)"), -1000, 1000, .1, 0);
+    rows["y"] = spin(model_tools, _("Center Y (mm)"), -1000, 1000, .1, 0);
+    rows["z"] = spin(model_tools, _("Bottom Z (mm)"), 0, 1000, .1, 0);
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(rows["z"]), _("Height above the bed"));
+    for (auto key : {"x", "y", "z"})
+        adw_spin_row_set_digits(ADW_SPIN_ROW(rows[key]), 2);
+    auto orientation    = group(page, _("Scale and Rotation"));
+    rows["orientation"] = orientation;
+    rows["scale"]       = spin(orientation, _("Scale (%)"), 1, 10000, 1, 100);
+    rows["rx"]          = spin(orientation, _("Rotate X (°)"), -360, 360, 1, 0);
+    rows["ry"]          = spin(orientation, _("Rotate Y (°)"), -360, 360, 1, 0);
+    rows["rz"]          = spin(orientation, _("Rotate Z (°)"), -360, 360, 1, 0);
+    for (std::string key : {"x", "y", "z", "scale", "rx", "ry", "rz"}) {
         changed(rows[key], "value", [this, key] {
-            if (syncing)
+            if (syncing || busy || project().plate().locked)
                 return;
             auto  p    = project();
             auto* part = p.plate().selection();
@@ -253,12 +269,18 @@ void Window::setup()
                 part->scale = v / 100.f;
             else if (key[0] == 'r')
                 part->rotation[key[1] - 'x'] = v;
-            else
-                part->position[key[0] - 'x'] = v;
+            else {
+                int   axis     = key[0] - 'x';
+                float previous = part->position[axis];
+                p.plate().move_selection(Vec::Unit(axis) * (v - previous));
+                if (part->position[axis] == previous) {
+                    refresh();
+                    return;
+                }
+            }
             edit(std::move(p));
         });
     }
-    button(model_tools, _("Center on Plate"), "win.center");
     changed(get("panel"), "active", [this] {
         gtk_stack_set_visible_child(GTK_STACK(get("panels")),
                                     widget(adw_toggle_group_get_active(ADW_TOGGLE_GROUP(get("panel"))) ? "models" : "setup"));
@@ -311,7 +333,7 @@ void Window::sync_settings()
     fill(rows["part"], names, plate.selected < 0 ? GTK_INVALID_LIST_POSITION : unsigned(plate.selected));
     bool selected = plate.selected >= 0;
     gtk_widget_set_visible(rows["part"], !plate.parts.empty());
-    for (auto* w : {model_tools, model_size})
+    for (auto* w : {model_tools, model_size, rows["orientation"]})
         gtk_widget_set_visible(w, selected);
     gtk_widget_set_visible(rows["slot"], selected && profiles->supports_slots(p));
     if (!selected)
@@ -323,6 +345,7 @@ void Window::sync_settings()
     update("scale", part.scale * 100);
     update("x", part.position.x());
     update("y", part.position.y());
+    update("z", part.position.z());
     update("rx", part.rotation.x());
     update("ry", part.rotation.y());
     update("rz", part.rotation.z());

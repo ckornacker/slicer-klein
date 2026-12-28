@@ -256,8 +256,63 @@ void exercise_design(Window& w)
     require(gtk_widget_get_mapped(GTK_WIDGET(menu)), "Design menu hidden");
     require(gtk_widget_get_mapped(w.widget("open")) && !gtk_widget_get_mapped(w.widget("start")), "Missing header Open");
     inspect_menu(w, menu, "cad-menu");
-    for (auto key : {"parts", "separate"})
+    for (auto key : {"parts", "separate", "drop-bed", "place-on"})
         require(!g_action_group_get_action_enabled(map, key), "A single solid enabled assembly commands");
+    auto z = ADW_SPIN_ROW(row(w.widget("models"), "Bottom Z (mm)"));
+    require(z && adw_spin_row_get_digits(z) == 2, "Missing precise Z placement");
+    adw_spin_row_set_value(z, 2.25);
+    require(w.project().plate().parts.front().position.z() == 2.25 && !g_action_group_get_action_enabled(map, "slice") &&
+                adw_banner_get_revealed(ADW_BANNER(w.get("notice"))),
+            "Floating tag allowed");
+    act("drop-bed");
+    require(adw_spin_row_get_value(z) == 0 && g_action_group_get_action_enabled(map, "slice"), "Drop to Bed failed");
+    act("undo");
+    require(adw_spin_row_get_value(z) == 2.25, "Z undo failed");
+    act("undo");
+    act("duplicate");
+    auto first = w.project().plate().parts.front().position;
+    adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("panel")), 1);
+    auto split = ADW_OVERLAY_SPLIT_VIEW(w.get("split"));
+    adw_overlay_split_view_set_show_sidebar(split, true);
+    auto placement = button_named(w.widget("models"), "Place on Model…");
+    require(placement && gtk_widget_grab_focus(placement), "Place on Model button is unavailable");
+    capture(w, "transform");
+    require(gtk_widget_get_mapped(placement) && gtk_widget_activate(placement), "Cannot activate Place on Model");
+    pump(550);
+    ready();
+    number("X (mm)", 90);
+    pump(600);
+    require(!gtk_widget_get_sensitive(adw_dialog_get_default_widget(visible())), "Placement allowed a floating model");
+    capture(w, "place-miss");
+    auto pick_base = button_named(GTK_WIDGET(visible()), "Pick Face");
+    require(pick_base && gtk_widget_activate(pick_base), "Cannot pick a base face");
+    pump(650);
+    auto base_view = descendant(GTK_WIDGET(visible()), GTK_TYPE_GL_AREA);
+    click_surface(base_view, gtk_widget_get_width(base_view) * .5, gtk_widget_get_height(base_view) * .5);
+    ready();
+    require(adw_combo_row_get_selected(ADW_COMBO_ROW(field("Position"))) == 1, "Placement ignored picked face");
+    choose("Position", 0);
+    number("X (mm)", 2);
+    ready();
+    capture(w, "place-model");
+    require(w.project().plate().parts.back().position.z() == 0, "Draft moved the model");
+    apply();
+    require(w.project().plate().parts.size() == 2 && w.project().plate().parts.front().position == first &&
+                w.project().plate().parts.back().position.isApprox(first + App::Vec(2, 0, 3)) && adw_spin_row_get_value(z) == 3 &&
+                g_action_group_get_action_enabled(map, "slice"),
+            "Position did not match preview");
+    capture(w, "transform-stack");
+    if (adw_overlay_split_view_get_collapsed(split))
+        adw_overlay_split_view_set_show_sidebar(split, false);
+    adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("panel")), 0);
+    act("lock");
+    require(!g_action_group_get_action_enabled(map, "drop-bed") && !g_action_group_get_action_enabled(map, "place-on") &&
+                !gtk_widget_is_sensitive(GTK_WIDGET(z)),
+            "Locked placement controls");
+    act("undo");
+    act("undo");
+    require(w.project().plate().parts.back().position.z() == 0, "Placement should be one undo step");
+    act("undo");
     act("lettering");
     ready();
     require(!row(GTK_WIDGET(visible()), "Operation") && !row(GTK_WIDGET(visible()), "Face"), "Standalone text offers surface edits");
@@ -1011,6 +1066,21 @@ void exercise(Window& w)
     auto after = w.project().plate().parts.front().position;
     require(after.x() > before.x() && after.y() == before.y(), "X handle did not constrain movement");
     act("undo");
+    act("fit");
+    capture(w, "xyz-handles");
+    for (unsigned i = 0; i < g_list_model_get_n_items(controllers); ++i) {
+        g_autoptr(GObject) controller = G_OBJECT(g_list_model_get_item(controllers, i));
+        if (!GTK_IS_GESTURE_DRAG(controller) || gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(controller)) != 1)
+            continue;
+        g_signal_emit_by_name(controller, "drag-begin", gtk_widget_get_width(canvas) * .5, gtk_widget_get_height(canvas) * .5 - 68);
+        g_signal_emit_by_name(controller, "drag-update", 12., -26.);
+        g_signal_emit_by_name(controller, "drag-end", 12., -26.);
+        break;
+    }
+    after = w.project().plate().parts.front().position;
+    require(after.z() > 0 && after.x() == before.x() && after.y() == before.y(), "Z handle did not constrain movement");
+    act("undo");
+    act("top");
     act("handles");
     act("labels");
     act("measure");

@@ -393,8 +393,12 @@ void Viewport::drag(double dx, double dy)
             displacement.z() = 0;
         }
         auto box = plate.parts[moving].bounds();
-        for (int i = 0; i < 2; ++i)
-            if (box.sizes()[i] < bed[i])
+        if (plate.includes(moving))
+            for (size_t i = 0; i < plate.parts.size(); ++i)
+                if (plate.includes(i))
+                    box.extend(plate.parts[i].bounds());
+        for (int i = 0; i < 3; ++i)
+            if (displacement[i] != 0 && box.sizes()[i] <= bed[i])
                 displacement[i] = std::clamp(displacement[i], -box.min()[i], bed[i] - box.max()[i]);
     }
     queue_view();

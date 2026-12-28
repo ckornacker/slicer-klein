@@ -142,10 +142,7 @@ Window::Window(GtkApplication* application)
             return;
         if (!next.plate().includes(index))
             next.plate().choose(index);
-        Vec delta = position - next.plate().parts.at(index).position;
-        for (int i = 0; i < int(next.plate().parts.size()); ++i)
-            if (next.plate().includes(i))
-                next.plate().parts[i].position += delta;
+        next.plate().move_selection(position - next.plate().parts.at(index).position);
         edit(std::move(next));
     };
     view.failure  = [this](auto message) { info(_("3D View Unavailable"), message); };
@@ -468,11 +465,18 @@ void Window::add(std::vector<Part> parts)
         toast(_("Unlock this plate before adding models"));
         return;
     }
-    auto p = project();
+    auto p     = project();
+    auto first = p.plate().parts.size();
+    // A copy without its base starts on the bed. Keep relative Z within a copied stack.
+    float bottom = parts.empty() ? 0 : parts.front().position.z();
     for (auto& part : parts)
+        bottom = std::min(bottom, part.position.z());
+    for (auto& part : parts) {
+        part.position.z() -= bottom;
         p.plate().parts.push_back(std::move(part));
+    }
     p.plate().choose(int(p.plate().parts.size()) - 1);
-    p.plate().arrange(profiles->machine(p).bed, spacing, auto_rotate);
+    p.plate().arrange(profiles->machine(p).bed, spacing, auto_rotate, first);
     edit(std::move(p));
     view.fit();
 }

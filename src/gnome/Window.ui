@@ -150,7 +150,7 @@
     </section>
     <section>
       <item><attribute name="label" translatable="yes">Model Labels</attribute><attribute name="action">win.labels</attribute></item>
-      <item><attribute name="label" translatable="yes">X and Y Move Handles</attribute><attribute name="action">win.handles</attribute></item>
+      <item><attribute name="label" translatable="yes">XYZ Move Handles</attribute><attribute name="action">win.handles</attribute></item>
       <item><attribute name="label" translatable="yes">Toggle Perspective</attribute><attribute name="action">win.perspective</attribute></item>
     </section>
   </menu>

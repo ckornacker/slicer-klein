@@ -66,7 +66,7 @@ int Viewport::handle_at(double x, double y) const
     if (!handles || plate.selected < 0 || plate.locked || result || stroke || picking_surface)
         return -1;
     Screen d = Screen(x, y) - handle_origin();
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < 3; ++i) {
         auto v = handle_vector(i);
         if (!v.isZero() && (v - d).norm() < 16)
             return i;
@@ -190,7 +190,7 @@ void Viewport::draw_guides(cairo_t* cr, int width, int height)
     if (!show)
         return;
     Screen center = handle_origin();
-    for (int axis = 0; axis < 2; ++axis) {
+    for (int axis = 0; axis < 3; ++axis) {
         auto v = handle_vector(axis);
         if (v.isZero())
             continue;
@@ -198,8 +198,10 @@ void Viewport::draw_guides(cairo_t* cr, int width, int height)
         cairo_set_line_width(cr, 3);
         if (axis == 0)
             cairo_set_source_rgb(cr, .73, .11, .15);
-        else
+        else if (axis == 1)
             cairo_set_source_rgb(cr, .07, .45, .25);
+        else
+            cairo_set_source_rgb(cr, .1, .35, .76);
         cairo_move_to(cr, center.x(), center.y());
         cairo_line_to(cr, end.x(), end.y());
         cairo_stroke(cr);
@@ -208,7 +210,7 @@ void Viewport::draw_guides(cairo_t* cr, int width, int height)
         cairo_set_line_width(cr, 2);
         cairo_set_source_rgb(cr, 1, 1, 1);
         cairo_stroke(cr);
-        write(end, text(axis == 0 ? "X" : "Y"));
+        write(end, text(std::string(1, "XYZ"[axis])));
     }
 }
 } // namespace Slic3r::Gnome

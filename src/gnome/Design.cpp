@@ -70,7 +70,7 @@ class DesignDialog : public std::enable_shared_from_this<DesignDialog>
         Plate plate;
         plate.parts  = parts;
         plate.locked = true;
-        if (parts.size() > 1)
+        if (parts.size() > 1 && !positioning)
             plate.arrange(bed, 5);
         // Color only the temporary display copy. The printable mesh keeps its original material.
         if (parts.size() == 1)
@@ -78,6 +78,10 @@ class DesignDialog : public std::enable_shared_from_this<DesignDialog>
                 plate.parts.front().volumes.push_back({"", run.triangles, Role::Solid, run.from_tool ? 4u : 1u});
         for (size_t i = 0; i < parts.size(); ++i) {
             plate.parts[i].slot = 1 + i % 3;
+            if (positioning) {
+                plate.parts[i].volumes.clear();
+                plate.parts[i].facets.clear();
+            }
             plate.choose(i, true);
         }
         scene->show(plate, bed, nullptr);
@@ -104,7 +108,16 @@ class DesignDialog : public std::enable_shared_from_this<DesignDialog>
         auto size       = draft.front().bounds().sizes().eval();
         auto mm         = [](float x) { return decimal(std::round(x * 100) / 100); };
         auto dimensions = mm(size.x()) + " × " + mm(size.y()) + " × " + mm(size.z()) + " mm";
-        if (draft.size() > 1)
+        bool overhang   = false;
+        if (positioning) {
+            dimensions = std::string(_("Bottom Z")) + " " + mm(draft.back().position.z()) + " mm  ·  " + _("Top Z") + " " +
+                         mm(draft.back().bounds().max().z()) + " mm";
+            auto base = draft.front().bounds(), upper = draft.back().bounds();
+            overhang = (upper.min().head<2>().array() < base.min().head<2>().array() - .001f).any() ||
+                       (upper.max().head<2>().array() > base.max().head<2>().array() + .001f).any();
+            if (overhang)
+                dimensions += std::string("\n") + _("Extends past the base. Check whether supports are needed.");
+        } else if (draft.size() > 1)
             dimensions = std::to_string(draft.size()) + " " + _("pieces") + " · " + _("First piece") + " " + dimensions;
         bool oversized = std::any_of(draft.begin(), draft.end(),
                                      [this](const Part& p) { return (p.bounds().sizes().array() > bed.array() + .001f).any(); });
@@ -113,7 +126,7 @@ class DesignDialog : public std::enable_shared_from_this<DesignDialog>
         else if (task.lacks_base)
             dimensions += std::string("\n") + _("No flat base. Try Place Face on Bed or check supports before printing.");
         message(dimensions);
-        if (oversized || task.lacks_base)
+        if (oversized || task.lacks_base || overhang)
             gtk_widget_add_css_class(status, "warning");
         gtk_widget_set_sensitive(apply, true);
     }
@@ -125,7 +138,8 @@ class DesignDialog : public std::enable_shared_from_this<DesignDialog>
         if (picking) {
             gtk_spinner_stop(GTK_SPINNER(spinner));
             display(original);
-            message(_("Click a flat face in the preview to place the center."));
+            message(positioning ? _("Click a horizontal top face to place the model there.") :
+                                  _("Click a flat face in the preview to place the center."));
             return;
         }
         Build build;
@@ -188,7 +202,7 @@ class DesignDialog : public std::enable_shared_from_this<DesignDialog>
 public:
     Form                            form;
     Parts                           original;
-    bool                            create = false, picking = false;
+    bool                            create = false, picking = false, positioning = false;
     GtkWidget*                      pick = gtk_button_new_with_label(_("Pick Face"));
     std::function<Build()>          read;
     std::function<void(BrushPoint)> on_pick;
@@ -537,6 +551,91 @@ void cut_form(DesignDialog& d)
     };
 }
 
+void place_form(DesignDialog& d, const Plate& plate, Vec bed)
+{
+    d.positioning                   = true;
+    auto&                    f      = d.form;
+    auto                     source = std::make_shared<const Plate>(plate);
+    std::vector<std::string> names;
+    std::vector<size_t>      bases;
+    for (size_t i = 0; i < plate.parts.size(); ++i)
+        if (int(i) != plate.selected && plate.parts[i].printable) {
+            names.push_back(std::to_string(i + 1) + " · " + plate.parts[i].name);
+            bases.push_back(i);
+        }
+    f.group(plate.parts[plate.selected].name,
+            _("The orange model moves onto the blue base. Both stay separate. Use Pick Face to choose a spot on a flat top surface."));
+    auto base    = f.choice(_("Base model"), names);
+    auto anchor  = f.choice(_("Position"), {_("Top center")});
+    auto options = GTK_STRING_LIST(adw_combo_row_get_model(ADW_COMBO_ROW(anchor)));
+    auto hit     = std::make_shared<BrushPoint>();
+    f.group(_("Offsets"), _("Move from the chosen point along the bed axes. Check overhangs in Preview."));
+    auto x = f.number(_("X (mm)"), -1000, 1000, .1, 0);
+    auto y = f.number(_("Y (mm)"), -1000, 1000, .1, 0);
+    for (auto row : {x, y})
+        adw_spin_row_set_digits(ADW_SPIN_ROW(row), 2);
+    auto reset = [=, &d] {
+        set_value(x, 0);
+        set_value(y, 0);
+        d.choose_face(false);
+    };
+    auto change_base = [=, &d] {
+        d.original = {source->parts.at(bases.at(index_of(base)))};
+        gtk_widget_set_visible(anchor, false);
+        adw_combo_row_set_selected(ADW_COMBO_ROW(anchor), 0);
+        if (g_list_model_get_n_items(G_LIST_MODEL(options)) > 1)
+            gtk_string_list_remove(options, 1);
+        reset();
+    };
+    changed(base, "selected", change_base);
+    changed(anchor, "selected", reset);
+    gtk_widget_set_visible(d.pick, true);
+    clicked(d.pick, [&d] { d.choose_face(!d.picking); });
+    d.on_pick = [=](BrushPoint point) {
+        *hit = point;
+        if (g_list_model_get_n_items(G_LIST_MODEL(options)) == 1)
+            gtk_string_list_append(options, _("Picked face"));
+        gtk_widget_set_visible(anchor, true);
+        adw_combo_row_set_selected(ADW_COMBO_ROW(anchor), 1);
+        reset();
+    };
+    d.watch({x, y});
+    change_base();
+    d.read = [=]() -> Build {
+        auto  index    = bases.at(index_of(base));
+        auto& lower    = source->parts[index];
+        Vec   position = face_plane(lower, Side::Top).origin;
+        if (index_of(anchor)) {
+            if (picked_plane(lower, *hit).normal().z() < .999999f)
+                throw std::invalid_argument(_("Pick a horizontal face that points up."));
+            position = hit->hit;
+        }
+        position.x() += value(x);
+        position.y() += value(y);
+        return [source, index, position, bed](Surfaces&) {
+            auto upper     = source->parts[source->selected];
+            auto base      = source->parts[index];
+            upper.position = position;
+            check_contact(base, upper);
+            // Validate just this stack so unrelated floating objects can be fixed one at a time.
+            auto candidate                  = *source;
+            candidate.selection()->position = position;
+            for (auto& group : candidate.placement_groups()) {
+                if (std::find(group.begin(), group.end(), size_t(candidate.selected)) == group.end())
+                    continue;
+                Plate stack;
+                for (auto i : group)
+                    stack.parts.push_back(candidate.parts[i]);
+                if (auto issue = stack.issue(bed); !issue.empty())
+                    throw std::invalid_argument(issue);
+                print_stacks(stack);
+                break;
+            }
+            return Parts{base, upper};
+        };
+    };
+}
+
 void combine_form(DesignDialog& d)
 {
     auto& f = d.form;
@@ -597,5 +696,19 @@ void Window::bind_design()
     action("emboss", nullptr, [open] { open(_("Emboss or Engrave"), _("Apply"), [](auto& d) { text_form(d, true); }); });
     action("plane-cut", nullptr, [open] { open(_("Cut into Pieces"), _("Split"), cut_form); });
     action("combine", nullptr, [open] { open(_("Combine Models"), _("Combine"), combine_form); });
+    action("place-on", nullptr, [this] {
+        auto bed   = profiles->machine(project()).bed;
+        auto draft = std::make_shared<DesignDialog>(_("Place on Model"), bed, Parts{});
+        place_form(*draft, project().plate(), bed);
+        draft->show(window(), _("Place"), [this](Parts parts, bool) {
+            auto  p        = project();
+            auto& position = p.plate().selection()->position;
+            if (position != parts.back().position) {
+                position = parts.back().position;
+                edit(std::move(p));
+                view.fit(true);
+            }
+        });
+    });
 }
 } // namespace Slic3r::Gnome
