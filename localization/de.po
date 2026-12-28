@@ -2200,3 +2200,24 @@ msgstr "Installieren Sie das Paket slicer-klein-step, um STEP- und STP-Dateien z
 
 msgid "Could not convert this STEP file. Check the CAD model and slicer-klein-step installation."
 msgstr "Die STEP-Datei konnte nicht konvertiert werden. Prüfen Sie das CAD-Modell und die Installation von slicer-klein-step."
+
+msgid "Disconnect without stopping the print"
+msgstr "Verbindung trennen und Druck fortsetzen"
+
+msgid "Bed"
+msgstr "Druckbett"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Full Status"
+msgstr "Alle Details"
+
+msgid "Reconnect"
+msgstr "Erneut verbinden"
+
+msgid "No printer connected"
+msgstr "Kein Drucker verbunden"
+
+msgid "Firmware"
+msgstr "Firmware"

@@ -2,6 +2,108 @@
 <interface domain="slicer-klein">
   <requires lib="gtk" version="4.14"/>
   <requires lib="Adw" version="1.8"/>
+  <object class="GtkMenuButton" id="printer-button">
+    <property name="icon-name">printer-network-symbolic</property>
+    <property name="tooltip-text" translatable="yes">Printer Status</property>
+    <property name="popover">
+      <object class="GtkPopover" id="printer-popover">
+        <property name="child">
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="width-request">260</property>
+            <property name="spacing">10</property>
+            <property name="margin-start">8</property>
+            <property name="margin-end">8</property>
+            <property name="margin-top">6</property>
+            <property name="margin-bottom">8</property>
+            <child>
+              <object class="GtkBox">
+                <property name="spacing">4</property>
+                <child>
+                  <object class="GtkLabel" id="printer-name">
+                    <property name="xalign">0</property>
+                    <property name="hexpand">true</property>
+                    <property name="ellipsize">end</property>
+                    <property name="max-width-chars">24</property>
+                    <style><class name="heading"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="printer-disconnect">
+                    <property name="icon-name">network-offline-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Disconnect without stopping the print</property>
+                    <style><class name="flat"/><class name="circular"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="printer-close">
+                    <property name="icon-name">window-close-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Close</property>
+                    <style><class name="flat"/><class name="circular"/></style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="printer-state">
+                <property name="xalign">0</property>
+                <style><class name="heading"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="printer-version">
+                <property name="spacing">8</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label" translatable="yes">Firmware</property>
+                    <style><class name="dim-label"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="printer-firmware">
+                    <property name="xalign">1</property>
+                    <property name="hexpand">true</property>
+                    <property name="ellipsize">end</property>
+                    <property name="max-width-chars">18</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child><object class="GtkSeparator" id="printer-separator"/></child>
+            <child>
+              <object class="GtkBox" id="printer-temperatures">
+                <property name="spacing">8</property>
+                <style><class name="numeric"/></style>
+                <child><object class="GtkLabel"><property name="label" translatable="yes">Nozzle</property><style><class name="dim-label"/></style></object></child>
+                <child><object class="GtkLabel" id="printer-nozzle"><property name="xalign">0</property><property name="hexpand">true</property></object></child>
+                <child><object class="GtkLabel"><property name="label" translatable="yes">Bed</property><style><class name="dim-label"/></style></object></child>
+                <child><object class="GtkLabel" id="printer-bed"/></child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="printer-actions">
+                <property name="homogeneous">true</property>
+                <property name="spacing">8</property>
+                <child>
+                  <object class="GtkButton" id="printer-camera">
+                    <property name="child">
+                      <object class="AdwButtonContent">
+                        <property name="icon-name">camera-video-symbolic</property>
+                        <property name="label" translatable="yes">Camera</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child><object class="GtkButton" id="printer-full"><property name="label" translatable="yes">Full Status</property></object></child>
+              </object>
+            </child>
+            <child><object class="GtkButton" id="printer-reconnect"><property name="label" translatable="yes">Reconnect</property></object></child>
+            <child><object class="GtkButton" id="printer-setup"><property name="label" translatable="yes">LAN Printers…</property></object></child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </object>
   <menu id="menu">
     <section>
       <item><attribute name="label" translatable="yes">New Project</attribute><attribute name="action">win.new</attribute></item>
@@ -248,10 +350,14 @@
                       </object>
                     </child>
                     <property name="title-widget">
-                      <object class="AdwToggleGroup" id="mode">
-                        <property name="homogeneous">true</property>
-                        <child><object class="AdwToggle"><property name="label" translatable="yes">Prepare</property></object></child>
-                        <child><object class="AdwToggle" id="preview-toggle"><property name="label" translatable="yes">Preview</property><property name="enabled">false</property></object></child>
+                      <object class="AdwBin" id="mode-header">
+                        <property name="child">
+                          <object class="AdwToggleGroup" id="mode">
+                            <property name="homogeneous">true</property>
+                            <child><object class="AdwToggle"><property name="label" translatable="yes">Prepare</property></object></child>
+                            <child><object class="AdwToggle" id="preview-toggle"><property name="label" translatable="yes">Preview</property><property name="enabled">false</property></object></child>
+                          </object>
+                        </property>
                       </object>
                     </property>
                     <child type="end">
@@ -269,6 +375,12 @@
                         <style><class name="suggested-action"/></style>
                       </object>
                     </child>
+                  </object>
+                </child>
+                <child type="top">
+                  <object class="AdwBin" id="mode-toolbar">
+                    <property name="visible">false</property>
+                    <style><class name="toolbar"/></style>
                   </object>
                 </child>
                 <child type="top">
@@ -503,7 +615,7 @@
                     <property name="visible">false</property>
                     <style><class name="toolbar"/></style>
                     <child><object class="GtkMenuButton"><property name="menu-model">preview-menu</property><property name="icon-name">view-more-symbolic</property><property name="tooltip-text" translatable="yes">Inspect Layers</property></object></child>
-                    <child><object class="GtkLabel" id="layer-text"><property name="width-chars">17</property></object></child>
+                    <child><object class="GtkLabel" id="layer-text"><property name="width-chars">17</property><property name="ellipsize">end</property></object></child>
                     <child><object class="GtkScale" id="layers"><property name="hexpand">true</property><property name="digits">0</property><property name="round-digits">0</property><property name="adjustment"><object class="GtkAdjustment"><property name="lower">1</property><property name="upper">2</property><property name="step-increment">1</property><property name="page-increment">10</property></object></property></object></child>
                     <child><object class="GtkCheckButton" id="isolate"><property name="label" translatable="yes">Single layer</property></object></child>
                   </object>
@@ -523,6 +635,43 @@
                         <property name="ellipsize">end</property>
                         <property name="margin-end">8</property>
                         <style><class name="numeric"/></style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="monitor">
+                        <property name="visible">false</property>
+                        <property name="spacing">4</property>
+                        <child><object class="GtkSeparator"/></child>
+                        <child>
+                          <object class="GtkButton" id="monitor-status">
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="spacing">8</property>
+                                <style><class name="numeric"/></style>
+                                <child><object class="GtkImage"><property name="icon-name">printer-network-symbolic</property><style><class name="accent"/></style></object></child>
+                                <child>
+                                  <object class="GtkBox" id="monitor-track">
+                                    <child><object class="GtkProgressBar" id="monitor-bar"><property name="valign">center</property></object></child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="monitor-value">
+                                    <property name="ellipsize">end</property>
+                                    <property name="max-width-chars">18</property>
+                                    <style><class name="heading"/></style>
+                                  </object>
+                                </child>
+                                <child><object class="GtkLabel" id="monitor-time"/></child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="monitor-camera">
+                            <property name="icon-name">camera-video-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Printer Camera</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>

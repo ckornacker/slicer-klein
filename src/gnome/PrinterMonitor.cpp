@@ -1,9 +1,56 @@
 #include "PrinterMonitor.hpp"
 #include "Window.hpp"
 #include <glib/gi18n.h>
+#include <algorithm>
 
 namespace SlicerKlein::Gnome {
 using namespace App::Lan;
+
+namespace {
+std::string status_text(const Report& report)
+{
+    if (report.error)
+        return _("Printer error ") + std::to_string(report.error);
+    switch (report.status) {
+    case Status::Cloud: return _("LAN Mode is off");
+    case Status::Unavailable: return _("No response");
+    case Status::Idle: return _("Idle");
+    case Status::Printing: return _("Printing");
+    case Status::Paused: return _("Paused");
+    case Status::Busy: return _("Busy");
+    default: return _("Unknown state");
+    }
+}
+
+} // namespace
+
+bool PrinterSummary::printing(const Report& report) { return report.status == Status::Printing || report.status == Status::Paused; }
+
+PrinterSummary::PrinterSummary(const Report& report) : state(status_text(report)), value(state)
+{
+    auto temperature = [](const auto& value) { return value ? App::decimal(*value) + " °C" : std::string("—"); };
+    nozzle           = temperature(report.nozzle);
+    bed              = temperature(report.bed);
+    if (!printing(report))
+        return;
+    if (report.progress) {
+        auto progress = std::clamp(*report.progress, 0., 100.);
+        fraction      = progress / 100;
+        percent       = App::decimal(progress) + "%";
+        if (!report.error && report.status == Status::Printing)
+            value = percent;
+    }
+    if (report.minutes)
+        remaining = App::decimal(*report.minutes) + _(" min left");
+    if (report.layer) {
+        layer = std::string(_("Layer")) + " " + App::decimal(*report.layer);
+        if (report.total)
+            layer += " / " + App::decimal(*report.total);
+    }
+    for (auto& field : {percent, layer, remaining})
+        if (!field.empty())
+            details += (details.empty() ? "" : "  ·  ") + field;
+}
 
 PrinterMonitor::PrinterMonitor(PrinterService& service, GtkWindow* parent, const Report& initial, Clock::time_point sampled)
     : service(service), parent(parent), report(initial), received(sampled)
@@ -78,15 +125,20 @@ void PrinterMonitor::detach()
     camera_row = switch_row = nullptr;
     update                  = {};
     disconnected            = {};
-    release_if_unused();
+    sync();
 }
 
-void PrinterMonitor::release_if_unused()
+bool PrinterMonitor::has_view() const
 {
-    if (!camera && !camera_row && watching) {
-        watching = false;
-        service.release();
-    }
+    return camera || camera_row || popover || (local() && connected() && PrinterSummary::printing(report));
+}
+
+void PrinterMonitor::show_popover(bool visible)
+{
+    popover = visible;
+    if (visible && !lost)
+        watch();
+    sync();
 }
 
 void PrinterMonitor::receive(const Report& data)
@@ -113,6 +165,14 @@ void PrinterMonitor::controlling(bool active)
 
 void PrinterMonitor::sync()
 {
+    // A window keeps an active print visible after the last transient view
+    // closes. Background watches owned by an agent have their own lifetime.
+    if (local() && watching && !has_view()) {
+        watching = false;
+        service.release();
+    }
+    if (refresh)
+        refresh();
     syncing             = true;
     const bool  present = report.camera == CameraAvailability::Present;
     const bool  enabled = connected() && !pending && !control && report.camera_light.has_value();
@@ -140,6 +200,13 @@ void PrinterMonitor::sync()
         gtk_widget_set_sensitive(light, enabled);
         gtk_widget_set_tooltip_text(light, note ? note : _("Camera Light"));
         gtk_widget_set_sensitive(retry, connected() && present);
+        const PrinterSummary summary(report);
+        gtk_widget_set_visible(strip, connected() && PrinterSummary::printing(report));
+        gtk_widget_set_visible(track, !summary.percent.empty());
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(track), summary.fraction);
+        gtk_label_set_text(GTK_LABEL(progress), summary.value.c_str());
+        gtk_label_set_text(GTK_LABEL(remaining), summary.remaining.c_str());
+        gtk_label_set_text(GTK_LABEL(layer), summary.layer.c_str());
     }
     syncing = false;
 }
@@ -189,7 +256,7 @@ void PrinterMonitor::open_camera()
     camera    = GTK_WINDOW(adw_window_new());
     gtk_window_set_application(camera, gtk_window_get_application(parent));
     gtk_window_set_title(camera, _("Printer Camera"));
-    gtk_window_set_default_size(camera, 960, 590);
+    gtk_window_set_default_size(camera, 480, 370);
     auto toolbar = ADW_TOOLBAR_VIEW(adw_toolbar_view_new());
     auto header  = ADW_HEADER_BAR(adw_header_bar_new());
     auto title   = adw_window_title_new(_("Printer Camera"), report.name.empty() ? report.model.c_str() : report.name.c_str());
@@ -246,6 +313,33 @@ void PrinterMonitor::open_camera()
     gtk_stack_add_child(stack, GTK_WIDGET(picture));
     adw_toast_overlay_set_child(overlay, GTK_WIDGET(stack));
     adw_toolbar_view_set_content(toolbar, GTK_WIDGET(overlay));
+    strip = gtk_button_new();
+    gtk_widget_add_css_class(strip, "flat");
+    gtk_widget_set_tooltip_text(strip, _("Full Status"));
+    auto box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 5));
+    track    = gtk_progress_bar_new();
+    gtk_box_append(box, track);
+    auto labels = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8));
+    progress    = gtk_label_new(nullptr);
+    remaining   = gtk_label_new(nullptr);
+    layer       = gtk_label_new(nullptr);
+    gtk_widget_add_css_class(progress, "heading");
+    gtk_widget_add_css_class(layer, "dim-label");
+    gtk_widget_set_hexpand(remaining, true);
+    for (auto label : {progress, remaining, layer}) {
+        gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
+        gtk_widget_add_css_class(label, "numeric");
+        gtk_box_append(labels, label);
+    }
+    gtk_box_append(box, GTK_WIDGET(labels));
+    gtk_button_set_child(GTK_BUTTON(strip), GTK_WIDGET(box));
+    clicked(strip, [weak] {
+        if (auto self = weak.lock(); self && self->connected()) {
+            gtk_window_present(self->parent);
+            g_action_group_activate_action(G_ACTION_GROUP(self->parent), "printer-status", nullptr);
+        }
+    });
+    adw_toolbar_view_add_bottom_bar(toolbar, strip);
     adw_window_set_content(ADW_WINDOW(camera), GTK_WIDGET(toolbar));
     fired(camera, "unrealize", [weak] {
         if (auto self = weak.lock()) {
@@ -253,7 +347,6 @@ void PrinterMonitor::open_camera()
             self->camera = nullptr;
             self->service.camera({});
             self->sync();
-            self->release_if_unused();
         }
     });
     sync();

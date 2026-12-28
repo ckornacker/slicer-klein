@@ -1,3 +1,12 @@
+slicer-klein (0~git20261228.5-0local1) UNRELEASED; urgency=medium
+
+  * Keep print progress and camera access visible while editing a project.
+  * Show printer details and temperatures in the header without repeating
+    active print controls.
+  * Use the stock link icon for Agent Sharing.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Mon, 28 Dec 2026 17:48:03 +0100
+
 slicer-klein (0~git20261228.4-0local1) UNRELEASED; urgency=medium
 
   * Add a persistent Agent Sharing toggle to the desktop window.

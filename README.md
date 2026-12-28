@@ -439,14 +439,22 @@ missing. Printing and status updates work independently of video playback.
 
 ### Monitor and troubleshoot
 
-Choose **LAN Printers…** in the main menu and connect by IP or use **Find
-Printers**. You can do this with an empty plate. After the first connection,
-**Printer Status…** (**Ctrl+Shift+P**) goes straight to the last selected
-printer. The app only connects when you ask. To switch printers, return to
-**LAN Printers…**.
+Use the printer button in the header, even with an empty plate. On first
+use, choose **LAN Printers…** and enter an IP or use **Find Printers**.
+The button then checks the last selected printer when you open it. The app
+doesn't connect at startup. Use **LAN Printers…** to switch printers.
 
-- In **Printer Status**, select **Printer Camera**. The video opens in its
-  own window. Close the status dialog to work on a plate while you watch.
+- The header popover shows the printer name, model, firmware and reported
+  nozzle and bed temperatures. When idle, it offers **Camera** and **Full
+  Status**.
+- During a print, follow progress in the bottom toolbar in both Prepare
+  and Preview. Select the progress indicator for **Printer Status** or
+  use **Ctrl+Shift+P**. This follows the printer's active job even when
+  you edit or slice a different plate. The camera button appears beside
+  progress when the printer reports a camera.
+- The camera opens in its own window. Its progress strip shows the
+  percentage, remaining time and layer when reported. Select the strip to
+  return to **Printer Status**. Closing the camera stops video playback.
   Use **F11** to toggle fullscreen and **Esc** to leave it. The viewer keeps
   the camera’s aspect ratio and follows its frame rate automatically.
   Playback starts muted. There are no frame-rate settings to adjust.
@@ -463,9 +471,11 @@ printer. The app only connects when you ask. To switch printers, return to
 
 The status dialog updates progress, layer, remaining time and temperatures
 when reported. Pause, resume and stop each ask for confirmation and recheck
-the active job. The dialog and video share one session. Closing the last
-view disconnects and leaves the print running. Checking a new connection
-closes the old viewer. **Apply Colors** copies selected PLA colors into the
+the active job. Closing the dialog leaves monitoring active while printing
+or paused. Use the disconnect button in the header popover to end monitoring
+and close the viewer without stopping the print. Otherwise an idle printer
+disconnects when its last view closes. Checking a new connection closes
+the old viewer. **Apply Colors** copies selected PLA colors into the
 project and invalidates the slice. **Print History** lists the last 30
 confirmed starts from this computer. It does not record completion.
 

@@ -193,11 +193,13 @@ The non-interactive guide overlay projects axis labels from the same
   unselected sessions and keep the chosen connection through review, transfer,
   controls and monitoring. The MQTT thread only queues bounded reports.
   A disconnect invalidates the session. Refresh initiates a new check.
-- [PrinterMonitor.cpp](../src/gnome/PrinterMonitor.cpp) keeps the status
-  dialog and independent camera window on a single watch. Detach status
-  callbacks on close. Stop video when its window closes. Release the session
-  when both views close, on a fresh printer check or when the main window
-  closes. Keep the last selected private IP separate from the address list.
+- [PrinterMonitor.cpp](../src/gnome/PrinterMonitor.cpp) shares one watch
+  across the device popover, job indicator, status dialog and camera.
+  Detach dialog callbacks on close and stop video when its window closes.
+  The local indicator keeps the watch while printing or paused. Release
+  idle sessions when the last view closes. Explicit disconnect, a fresh
+  printer check or closing the main window also releases a local watch.
+  Keep the last selected private IP separate from the address list.
   `win.printer-status` reuses a live session or probes that one address on
   request. Never initiate discovery or connect at startup.
 - Deliver callbacks on the creating main context. Keep weak references in
@@ -267,7 +269,7 @@ cmake --preset gnome
 cmake --build --preset gnome --parallel 3
 ctest --preset gnome -R '^gnome-(workspace|kobra|lan|lan-print)$' --output-on-failure
 SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh
-WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(ui|open|monitor|design|locale)$'
+WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(ui|open|monitor|monitor-ui|design|locale)$'
 cmake --build --preset gnome --target gnome-pot
 cmake --install build-gnome --prefix "$PWD/build-gnome/staged"
 desktop-file-validate build-gnome/staged/share/applications/*.desktop
@@ -281,6 +283,7 @@ appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 | gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
 | gnome-open | Checks initial and subsequent 3MF and STL opens, missing STEP support, cancel, plate locks, adding models with undo, and independent project windows. |
 | gnome-monitor | Tests GTK playback of a non-seekable H.264 stream, native dimensions, end of stream, malformed media, stalls, retry, light changes and refusals, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
+| gnome-monitor-ui | Checks the device popover, live print indicator across Prepare and Preview, camera shortcuts and strip, missing readings, connection loss, reconnect and automatic release using the mock printer. |
 | gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
 | gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks the About dialog, embedded icon, unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome_tests '[design]'` for [solid tests](../tests/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |

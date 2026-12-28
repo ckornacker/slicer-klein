@@ -510,6 +510,16 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     live = status();
     confirm_control("pause");
     require(lan.controls == std::vector<App::Lan::Action>{App::Lan::Action::Pause} && status().at("can_resume"), "Missing confirmed pause");
+    // The local job indicator keeps the watch even without a dialog or viewer.
+    checks = lan.checks;
+    dismiss();
+    require(gtk_widget_get_mapped(w.widget("monitor")) && lan.watching && !call("capabilities").at("printing").at("can_query"),
+            "The local job lost ownership of its session");
+    selected("refresh", true);
+    request("discover", true);
+    require(status().at("status") == "paused" && lan.checks == checks, "Agent replaced the local job");
+    selected("monitor");
+    pump(440);
     // Open video from GTK only. Agent reads must preserve both native views.
     require(lan.streams == 0 && lan.changes.empty(), "Agent touched printer peripherals");
     auto camera = row(GTK_WIDGET(visible()), "Printer Camera");

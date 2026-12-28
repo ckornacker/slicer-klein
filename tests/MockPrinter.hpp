@@ -9,17 +9,29 @@ class MockPrinter final : public Lan::PrinterService
 public:
     MockPrinter();
     ~MockPrinter() override;
-    void                            check(std::optional<std::string> hosts, Lan::Completion<Lan::Reports> done) override;
-    void                            cancel() override;
-    void                            select(const Lan::Device& device) override;
-    void                            execute(Lan::Command command, Lan::Progress progress, Lan::Completion<Lan::Report> done) override;
-    void                            watch(Lan::Device device, Lan::Update update, std::function<void()> disconnected) override;
-    void                            unwatch() override;
-    void                            camera(Lan::CameraUpdate show) override;
-    void                            set_light(Lan::Device device, bool on, Lan::Completion<Lan::Report> done) override;
-    void                            confirm_light(bool accepted);
-    void                            accessory(Lan::CameraAvailability camera, std::optional<bool> light);
-    void                            disconnect() { disconnected(); }
+    void check(std::optional<std::string> hosts, Lan::Completion<Lan::Reports> done) override;
+    void cancel() override;
+    void select(const Lan::Device& device) override;
+    void execute(Lan::Command command, Lan::Progress progress, Lan::Completion<Lan::Report> done) override;
+    void watch(Lan::Device device, Lan::Update update, std::function<void()> disconnected) override;
+    void unwatch() override;
+    void camera(Lan::CameraUpdate show) override;
+    void set_light(Lan::Device device, bool on, Lan::Completion<Lan::Report> done) override;
+    void confirm_light(bool accepted);
+    void accessory(Lan::CameraAvailability camera, std::optional<bool> light);
+    void disconnect()
+    {
+        auto lost = disconnected;
+        lost();
+    }
+    const Lan::Report& sample() const { return report; }
+    void               publish(Lan::Report value)
+    {
+        report = std::move(value);
+        // A terminal report can synchronously release the last view.
+        if (auto update = notify)
+            update(report);
+    }
     void                            end_video() { source.reset(); }
     std::optional<Lan::CameraError> camera_error;
     bool                            invalid_video = false;

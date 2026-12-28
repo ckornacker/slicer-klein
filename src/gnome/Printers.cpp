@@ -26,21 +26,6 @@ std::string message(const Lan::Problem& problem)
     }
 }
 
-std::string status_text(const Report& report)
-{
-    if (report.error)
-        return _("Printer error ") + std::to_string(report.error);
-    switch (report.status) {
-    case Status::Cloud: return _("LAN Mode is off");
-    case Status::Unavailable: return _("No response");
-    case Status::Idle: return _("Idle");
-    case Status::Printing: return _("Printing");
-    case Status::Paused: return _("Paused");
-    case Status::Busy: return _("Busy");
-    default: return _("Unknown state");
-    }
-}
-
 std::string name_for(const Report& report)
 {
     const auto& name = report.name.empty() ? report.model : report.name;
@@ -155,10 +140,147 @@ void Window::bind_printers()
         if (printers.live())
             show_printer(printers.monitor->current());
         else if (!last_printer.address.empty())
-            check_printers(false, false, last_printer.address);
+            check_printers(PrinterPurpose::Status, false, last_printer.address);
     });
     action("printers", nullptr, [this] { printer_setup(false); });
     action("print", "<Control>p", [this] { printer_setup(true); });
+}
+
+void Window::bind_monitor()
+{
+    auto button = GTK_MENU_BUTTON(get("printer-button"));
+    adw_header_bar_pack_start(ADW_HEADER_BAR(get("header")), GTK_WIDGET(button));
+    auto close = [button] { gtk_menu_button_popdown(button); };
+    clicked(widget("printer-close"), close);
+    clicked(widget("monitor-status"), [this, button] {
+        if (printers.live())
+            g_action_group_activate_action(G_ACTION_GROUP(window()), "printer-status", nullptr);
+        else
+            gtk_menu_button_popup(button);
+    });
+    auto reconnect = [this] {
+        if (!busy && !last_printer.address.empty())
+            check_printers(PrinterPurpose::Monitor, false, last_printer.address);
+    };
+    clicked(widget("printer-reconnect"), reconnect);
+    changed(get("printer-popover"), "visible", [this, reconnect] {
+        auto& monitor = printers.monitor;
+        if (!gtk_widget_get_visible(widget("printer-popover"))) {
+            if (monitor && monitor->local())
+                monitor->show_popover(false);
+            return;
+        }
+        if (printers.live()) {
+            monitor_printer(monitor->current());
+            monitor->show_popover(true);
+        } else if (monitor && monitor->local() && monitor->connection_lost())
+            monitor->show_popover(true);
+        else
+            reconnect();
+    });
+    clicked(widget("printer-setup"), [this, close] {
+        close();
+        g_action_group_activate_action(G_ACTION_GROUP(window()), "printers", nullptr);
+    });
+    clicked(widget("printer-full"), [this, close] {
+        // Attach the dialog before dismissing an idle printer's last view.
+        if (printers.live())
+            g_action_group_activate_action(G_ACTION_GROUP(window()), "printer-status", nullptr);
+        close();
+    });
+    auto camera = [this, close] {
+        if (printers.live() && printers.monitor->local())
+            printers.monitor->open_camera();
+        close();
+    };
+    clicked(widget("printer-camera"), camera);
+    clicked(widget("monitor-camera"), camera);
+    clicked(widget("printer-disconnect"), [this, close] {
+        close();
+        if (!printer_dialog && printers.monitor && printers.monitor->local()) {
+            printers.release();
+            sync_monitor();
+        }
+    });
+}
+
+void Window::monitor_printer(const Report& data)
+{
+    printers.take_over();
+    if (!printers.monitor)
+        printers.monitor = std::make_shared<PrinterMonitor>(*printers.service, window(), data);
+    printers.monitor->bind_window([this] { sync_monitor(); });
+}
+
+void Window::sync_monitor()
+{
+    const auto& monitor  = printers.monitor;
+    bool        local    = monitor && monitor->local();
+    bool        live     = local && monitor->connected();
+    bool        lost     = local && monitor->connection_lost();
+    bool        checking = printers.checking();
+    auto        label    = [this](const char* id, const std::string& value) { gtk_label_set_text(GTK_LABEL(get(id)), value.c_str()); };
+    auto        visible  = [this](const char* id, bool show) { gtk_widget_set_visible(widget(id), show); };
+    enable("printer-status", !busy && (live || !last_printer.address.empty()));
+    gtk_widget_set_sensitive(widget("printer-button"), !busy || live || gtk_widget_get_visible(widget("printer-popover")));
+    gtk_widget_set_sensitive(widget("printer-full"), !busy);
+    gtk_widget_set_sensitive(widget("printer-setup"), !busy);
+    gtk_widget_set_sensitive(widget("printer-reconnect"), !busy);
+    visible("printer-setup", !live && !checking);
+    visible("printer-reconnect", !live && !checking && !last_printer.address.empty());
+    visible("printer-disconnect", live || lost);
+    // The toolbar owns the active job and its camera shortcut. Only offer
+    // these actions in the device popover when there is no print to follow.
+    bool printing = live && PrinterSummary::printing(monitor->current());
+    visible("printer-state", !printing);
+    visible("printer-actions", live && !printing);
+    visible("printer-temperatures", live);
+    visible("printer-separator", live);
+    visible("printer-version", live && !monitor->current().firmware.empty());
+    visible("monitor", printing || lost);
+    gtk_widget_set_sensitive(widget("monitor-status"), !busy);
+    if (!live) {
+        label("printer-name", _("Printer Status"));
+        gtk_widget_set_tooltip_text(widget("printer-name"), nullptr);
+        label("printer-state", checking ? _("Checking LAN printers…") : lost ? _("Connection Lost") : _("No printer connected"));
+        visible("monitor-bar", false);
+        visible("monitor-camera", false);
+        gtk_label_set_ellipsize(GTK_LABEL(get("monitor-value")), PANGO_ELLIPSIZE_END);
+        label("monitor-value", lost ? _("Connection Lost") : "");
+        label("monitor-time", "");
+        gtk_widget_set_tooltip_text(widget("monitor-status"), lost ? _("Reconnect") : nullptr);
+        return;
+    }
+
+    const auto&    report = monitor->current();
+    PrinterSummary summary(report);
+    auto           name = report.name;
+    if (!report.model.empty() && report.model != name)
+        name += (name.empty() ? "" : "  ·  ") + report.model;
+    if (name.empty())
+        name = _("Printer");
+    label("printer-name", name);
+    gtk_widget_set_tooltip_text(widget("printer-name"), name.c_str());
+    label("printer-state", printing ? "" : summary.state);
+    label("printer-firmware", report.firmware);
+    label("printer-nozzle", summary.nozzle);
+    label("printer-bed", summary.bed);
+    visible("monitor-bar", !summary.percent.empty());
+    gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(get("monitor-bar")), summary.fraction);
+    label("monitor-value", summary.value);
+    gtk_label_set_ellipsize(GTK_LABEL(get("monitor-value")), summary.value != summary.state ? PANGO_ELLIPSIZE_NONE : PANGO_ELLIPSIZE_END);
+    label("monitor-time", summary.remaining.empty() ? "" : "·  " + summary.remaining);
+    auto description = name + "\n" + summary.state;
+    if (!summary.details.empty())
+        description += "  ·  " + summary.details;
+    gtk_widget_set_tooltip_text(widget("monitor-status"), description.c_str());
+    bool camera = report.camera == Lan::CameraAvailability::Present;
+    visible("monitor-camera", camera);
+    gtk_widget_set_sensitive(widget("printer-camera"), camera);
+    gtk_widget_set_tooltip_text(widget("printer-camera"), camera ? _("Show the camera window") :
+                                                          report.camera == Lan::CameraAvailability::Missing ?
+                                                                   _("No camera detected. Check the camera cable.") :
+                                                                   _("The printer hasn’t reported a camera."));
 }
 
 void Window::printer_setup(bool printing)
@@ -169,7 +291,7 @@ void Window::printer_setup(bool printing)
     link_row(f, _("Find Printers"), _("Look for nearby printers on this network"), "printer-network-symbolic",
              [this, printing, dialog = f.dialog] {
                  adw_dialog_close(dialog);
-                 check_printers(printing, true);
+                 check_printers(printing ? PrinterPurpose::Print : PrinterPurpose::Status, true);
              });
     f.group(_("Connect by IP"), _("For several printers, separate their addresses with spaces."));
     auto hosts = f.text(_("Printer IP addresses"), printer_addresses);
@@ -192,7 +314,7 @@ void Window::printer_setup(bool printing)
                 throw std::runtime_error(_("Enter a local printer address."));
             printer_addresses = input;
             adw_dialog_close(f.dialog);
-            check_printers(printing, false);
+            check_printers(printing ? PrinterPurpose::Print : PrinterPurpose::Status, false);
         } catch (const std::exception& e) {
             info(_("Check the Address"), e.what());
         }
@@ -226,6 +348,7 @@ void Window::leave_printer_dialog()
         printers.monitor.reset();
     else
         printers.service->unwatch();
+    sync_monitor();
     adw_dialog_close(dialog);
 }
 
@@ -263,17 +386,20 @@ void Window::probe_printers(std::optional<std::string> hosts, Lan::Completion<La
         begin_printer_job(discover ? _("Finding printers…") : _("Checking LAN printers…"));
 }
 
-void Window::check_printers(bool printing, bool discover, std::string address)
+void Window::check_printers(PrinterPurpose purpose, bool discover, std::string address)
 {
     if (busy)
         return;
     auto hosts = discover ? std::nullopt : std::optional{address.empty() ? printer_addresses : address};
-    probe_printers(hosts, [this, printing, discover, output = result](auto reply) {
-        if (closing) {
+    probe_printers(hosts, [this, purpose, discover, output = result](auto reply) mutable {
+        const bool printing = purpose == PrinterPurpose::Print;
+        if (closing || (purpose == PrinterPurpose::Monitor && !gtk_widget_get_visible(widget("printer-popover")))) {
             printers.release();
             return;
         }
         if (auto error = std::get_if<Lan::Problem>(&reply)) {
+            if (purpose == PrinterPurpose::Monitor)
+                gtk_menu_button_popdown(GTK_MENU_BUTTON(get("printer-button")));
             if (error->reason != Lan::Error::Cancelled)
                 throw std::runtime_error(message(*error));
             return;
@@ -281,12 +407,17 @@ void Window::check_printers(bool printing, bool discover, std::string address)
         const auto& reports = std::get<Lan::Reports>(reply);
         if (printing && (!output || output != result))
             throw std::runtime_error(_("Slice again before sending."));
+        auto available = [](const Report& r) { return r.status != Status::Unavailable && r.status != Status::Cloud; };
+        if (purpose == PrinterPurpose::Monitor && (reports.size() != 1 || !reports.front().kobra || !available(reports.front()))) {
+            gtk_menu_button_popdown(GTK_MENU_BUTTON(get("printer-button")));
+            purpose = PrinterPurpose::Status;
+        }
         if (reports.empty()) {
             printer_setup(printing);
             info(_("No Printers Found"), _("Check LAN mode and enter the IP address shown on the printer."));
             return;
         }
-        auto select = [this, printing, discover](const Report& report) {
+        auto select = [this, purpose, discover](const Report& report) {
             printers.service->select(report.device);
             if (discover)
                 printer_addresses = normalized(report.device.address);
@@ -298,12 +429,14 @@ void Window::check_printers(bool printing, bool discover, std::string address)
             } catch (const std::exception& e) {
                 toast(e.what());
             }
-            if (printing)
+            if (purpose == PrinterPurpose::Print)
                 review_print(report);
-            else
+            else if (purpose == PrinterPurpose::Monitor) {
+                monitor_printer(report);
+                printers.monitor->show_popover(true);
+            } else
                 show_printer(report);
         };
-        auto available = [](const Report& r) { return r.status != Status::Unavailable && r.status != Status::Cloud; };
         if (reports.size() == 1 && available(reports.front())) {
             select(reports.front());
             return;
@@ -312,7 +445,7 @@ void Window::check_printers(bool printing, bool discover, std::string address)
         own_printer_dialog(f.dialog);
         f.group(_("Printers on this network"), _("If a printer does not respond, check LAN mode and its IP address."));
         for (auto& r : reports) {
-            auto row = link_row(f, name_for(r), status_text(r), "printer-network-symbolic", [=] {
+            auto row = link_row(f, name_for(r), PrinterSummary(r).state, "printer-network-symbolic", [=] {
                 if (printer_dialog != f.dialog)
                     return;
                 leave_printer_dialog();
@@ -558,7 +691,7 @@ void Window::show_printer(const Report& data)
         if (printer_dialog != f.dialog || busy)
             return;
         leave_printer_dialog();
-        check_printers(false, false, report->device.address);
+        check_printers(PrinterPurpose::Status, false, report->device.address);
     });
     f.group(name_for(r), r.model + "  ·  " + r.firmware);
     auto state = f.detail("", "");
@@ -579,8 +712,7 @@ void Window::show_printer(const Report& data)
     adw_preferences_group_add(f.section, actions);
     GtkWidget *camera = nullptr, *light = nullptr;
     if (r.kobra) {
-        if (!printers.monitor)
-            printers.monitor = std::make_shared<PrinterMonitor>(*printers.service, window(), r);
+        monitor_printer(r);
         f.group("");
         camera = f.detail(_("Printer Camera"), "");
         adw_action_row_add_prefix(ADW_ACTION_ROW(camera), gtk_image_new_from_icon_name("camera-video-symbolic"));
@@ -623,22 +755,18 @@ void Window::show_printer(const Report& data)
         enable_apply();
     }
     auto update = [=](const Report& current) {
-        *report     = current;
-        auto metric = [](auto value) { return value ? decimal(*value) : std::string("—"); };
-        auto label  = status_text(current);
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), label.c_str());
+        *report = current;
+        PrinterSummary summary(current);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), summary.state.c_str());
         adw_action_row_set_subtitle(ADW_ACTION_ROW(state), current.job.c_str());
-        bool active_job = current.status == Status::Printing || current.status == Status::Paused;
+        bool active_job = PrinterSummary::printing(current);
         gtk_widget_set_visible(actions, active_job && current.kobra && !current.task.empty());
         gtk_button_set_label(GTK_BUTTON(pause), current.status == Status::Paused ? _("Resume…") : _("Pause…"));
-        gtk_widget_set_visible(bar, active_job && current.progress.has_value());
-        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), std::clamp(current.progress.value_or(0) / 100, 0., 1.));
-        gtk_widget_set_visible(progress, active_job);
-        auto text = metric(current.progress) + "%  ·  " + _("Layer") + " " + metric(current.layer) + " / " + metric(current.total) +
-                    "  ·  " + metric(current.minutes) + _(" min left");
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(progress), text.c_str());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(temperature),
-                                    (metric(current.nozzle) + " °C  ·  " + metric(current.bed) + " °C").c_str());
+        gtk_widget_set_visible(bar, !summary.percent.empty());
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), summary.fraction);
+        gtk_widget_set_visible(progress, !summary.details.empty());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(progress), summary.details.c_str());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(temperature), (summary.nozzle + "  ·  " + summary.bed).c_str());
         gtk_widget_set_visible(last, !current.previous.empty());
         adw_action_row_set_subtitle(ADW_ACTION_ROW(last), (current.previous + "  " + current.previous_state).c_str());
         if (current.slots != slots) {
@@ -732,8 +860,8 @@ void Window::show_printer(const Report& data)
     request_control = controls;
     clicked(pause, [=] { controls(report->status == Status::Paused ? Lan::Action::Resume : Lan::Action::Pause, {}); });
     clicked(stop, [=] { controls(Lan::Action::Stop, {}); });
-    f.show(window());
     if (r.kobra)
         printers.monitor->attach(camera, light, update, disconnected);
+    f.show(window());
 }
 } // namespace SlicerKlein::Gnome

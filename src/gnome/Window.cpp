@@ -120,15 +120,26 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
                            GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
     auto narrow = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 930sp"));
     adw_breakpoint_add_setters(narrow, get("split"), "collapsed", true, get("split"), "show-sidebar", false, get("undo"), "visible", false,
-                               get("redo"), "visible", false, nullptr);
+                               get("redo"), "visible", false, get("monitor-track"), "visible", false, nullptr);
     adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), narrow);
     auto small = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 580sp"));
     adw_breakpoint_add_setters(small, get("split"), "collapsed", true, get("split"), "show-sidebar", false, get("undo"), "visible", false,
-                               get("redo"), "visible", false, get("bed-info"), "visible", false, get("mode"), "homogeneous", false,
-                               nullptr);
+                               get("redo"), "visible", false, get("bed-info"), "visible", false, get("mode-toolbar"), "visible", true,
+                               get("layer-text"), "width-chars", 10, get("monitor-track"), "visible", false, get("monitor-time"), "visible",
+                               false, get("bottom"), "spacing", 2, get("summary"), "margin-end", 0, nullptr);
+    // Keep both workspace names legible alongside the printer and window controls.
+    auto place_mode = [header = ADW_BIN(get("mode-header")), toolbar = ADW_BIN(get("mode-toolbar"))](bool compact) {
+        auto source               = compact ? header : toolbar;
+        g_autoptr(GtkWidget) mode = GTK_WIDGET(g_object_ref(adw_bin_get_child(source)));
+        adw_bin_set_child(source, nullptr);
+        adw_bin_set_child(compact ? toolbar : header, mode);
+    };
+    fired(small, "apply", [place_mode] { place_mode(true); });
+    fired(small, "unapply", [place_mode] { place_mode(false); });
 #ifdef KLEIN_MCP
     bind_sharing(small);
 #endif
+    bind_monitor();
     adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), small);
     tool(widget("tools"), "edit-copy-symbolic", _("Duplicate Model"), "win.duplicate");
     tool(widget("tools"), "object-rotate-left-symbolic", _("Rotate Model 90° Counterclockwise Around Z (Ctrl+R)"), "win.rotate");
@@ -621,7 +632,7 @@ void Window::refresh()
 #endif
     enable("print", printable);
     enable("printers", !busy);
-    enable("printer-status", !busy && !last_printer.address.empty());
+    sync_monitor();
     gtk_widget_set_visible(widget("print"), printable);
     if (printable) {
         gtk_widget_remove_css_class(widget("primary"), "suggested-action");

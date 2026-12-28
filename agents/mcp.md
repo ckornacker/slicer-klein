@@ -253,8 +253,11 @@ Call `printer_request` with one of these actions. Use the returned opaque
 
 Allow at least a second between network checks. A fresh check replaces
 the candidate list and releases an agent-owned watch. The app declines
-checks while a user has printer views open. Closing the last local view
-releases its session. Use `refresh` to reconnect or `last` to select again.
+checks while a user has printer views open. The local progress indicator
+counts as a view while printing or paused, even after the status dialog
+closes. The user can disconnect in the printer popover without stopping the
+job. An idle session ends when the last local view closes. Use `refresh`
+to reconnect or `last` to select again.
 Agent queries leave saved addresses unchanged.
 
 Read `live` and `age_ms` alongside the status. During review or transfer
