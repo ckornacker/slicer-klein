@@ -438,6 +438,22 @@ void exercise_design(Window& w)
         wait(w);
         require(!visible(), "Unexpected dialog after Apply");
     };
+    auto box_span = [&] {
+        ready();
+        pump(350);
+        auto area                   = descendant(GTK_WIDGET(visible()), GTK_TYPE_GL_AREA);
+        g_autoptr(GdkTexture) image = snapshot_widget(area, "Add Shape box");
+        int                 width = gdk_texture_get_width(image), height = gdk_texture_get_height(image);
+        std::vector<guchar> pixels(width * height * 4);
+        gdk_texture_download(image, pixels.data(), width * 4);
+        // Compare the blue cube's center scanline against the light background.
+        int span = 0;
+        for (int x = 0; x < width; ++x)
+            if (pixels[4 * ((height / 2) * width + x) + 1] < 200)
+                ++span;
+        require(span > 0 && span < width, "Missing or clipped Add Shape box");
+        return double(span) / height;
+    };
     check_menus(w);
     require(!g_action_group_get_action_enabled(map, "hole"), "Hole requires a base");
     require(!gtk_widget_get_mapped(w.widget("open")) && gtk_widget_get_mapped(w.widget("start")), "Duplicate Open on empty plate");
@@ -445,6 +461,7 @@ void exercise_design(Window& w)
     inspect_menu(w, GTK_MENU_BUTTON(w.widget("create-model")), "cad-create-menu");
     act("shape");
     pump(550);
+    auto initial_box = box_span();
     choose("Shape", unsigned(App::Structure::Sphere));
     ready();
     capture(w, "cad-base-warning");
@@ -579,6 +596,12 @@ void exercise_design(Window& w)
             "Hole did not go through");
     act("undo");
     act("shape");
+    pump(550);
+    require(std::abs(box_span() - initial_box) < .02, "Selection changed the camera for a standalone shape");
+    capture(w, "cad-box-selected");
+    auto reset = icon_button(GTK_WIDGET(visible()), "view-restore-symbolic");
+    require(reset && gtk_widget_activate(reset), "Cannot reset Add Shape preview");
+    require(std::abs(box_span() - initial_box) < .02, "Add Shape opened at a different angle from Reset View");
     choose("Shape", unsigned(App::Structure::Tube));
     choose("Operation", 1);
     number("Diameter (mm)", 9);

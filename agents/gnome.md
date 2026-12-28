@@ -107,6 +107,8 @@ The non-interactive guide overlay projects axis labels from the same
   Letter outlines come from Pango and Cairo. Native projects store the final
   mesh, without a feature history.
 - The model-only preview reuses the viewport camera and triangle picker.
+  Add Shape starts at the same angle as Reset View, even when a model is
+  selected. Only orient to a workplane when the operation uses a face.
   Manifold's original mesh IDs identify new surfaces. Only the display copy
   receives colored volume spans. Never write preview colors to a project or
   send them to the slicer. Keep all geometry changes undoable and preserve

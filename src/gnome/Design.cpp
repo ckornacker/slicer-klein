@@ -267,13 +267,15 @@ public:
         button("view-app-grid-symbolic", _("View from Above"), [this] { scene->top(); });
         button("zoom-out-symbolic", _("Zoom Out"), [this] { scene->zoom(.8f); });
         button("zoom-in-symbolic", _("Zoom In"), [this] { scene->zoom(1.25f); });
-        button("view-restore-symbolic", _("Reset View"), [this] { scene->fit(true); });
+        button("view-restore-symbolic", _("Reset View"), [this] { reset_view(); });
     }
     ~DesignDialog()
     {
         if (timer)
             g_source_remove(timer);
     }
+
+    void reset_view() { scene->fit(true); }
 
     void look_at(Side side)
     {
@@ -344,16 +346,22 @@ std::function<Placement()> placement(DesignDialog& d, GtkWidget* mode, std::func
             *plane = *picked;
         else if (!d.original.empty()) {
             *plane = face_plane(d.original.front(), Side(index_of(side)));
-            d.look_at(Side(index_of(side)));
+            // A hidden placement face must not steer the camera for a standalone shape.
+            if (!d.create)
+                d.look_at(Side(index_of(side)));
         }
         set_value(x, 0);
         set_value(y, 0);
         d.choose_face(false);
     };
     changed(mode, "selected", [=, &d] {
+        bool was_creating = d.create;
         update();
-        if (d.create)
+        if (d.create) {
             adw_combo_row_set_selected(ADW_COMBO_ROW(side), 0);
+            d.reset_view();
+        } else if (was_creating)
+            d.look_at(Side::Top);
         d.choose_face(!d.create && d.picking);
     });
     changed(side, "selected", orient);
