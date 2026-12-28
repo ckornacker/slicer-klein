@@ -81,7 +81,46 @@ GtkWidget* check(GtkWidget* group, const char* title, bool active)
 }
 
 std::string short_name(std::string name) { return name.substr(0, name.find(" @")); }
+
+std::string plate_name(GtkWidget* entry)
+{
+    g_autofree char* text = g_strdup(gtk_editable_get_text(GTK_EDITABLE(entry)));
+    return g_strstrip(text);
+}
 } // namespace
+
+void Window::rename_plate()
+{
+    if (busy || project().plate().locked)
+        return;
+    auto dialog = ADW_ALERT_DIALOG(adw_alert_dialog_new(_("Rename Plate"), nullptr));
+    auto entry  = gtk_entry_new();
+    gtk_accessible_update_property(GTK_ACCESSIBLE(entry), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Plate name"), -1);
+    gtk_editable_set_text(GTK_EDITABLE(entry), project().plate().name.c_str());
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), true);
+    adw_alert_dialog_set_extra_child(dialog, entry);
+    adw_alert_dialog_add_responses(dialog, "cancel", _("Cancel"), "rename", _("Rename"), nullptr);
+    adw_alert_dialog_set_close_response(dialog, "cancel");
+    adw_alert_dialog_set_default_response(dialog, "rename");
+    adw_alert_dialog_set_response_appearance(dialog, "rename", ADW_RESPONSE_SUGGESTED);
+    adw_alert_dialog_set_response_enabled(dialog, "rename", false);
+    fired(entry, "changed", [this, entry, dialog] {
+        auto name = plate_name(entry);
+        adw_alert_dialog_set_response_enabled(dialog, "rename", !name.empty() && name != project().plate().name);
+    });
+    g_signal_connect(dialog, "response::rename", G_CALLBACK(+[](AdwAlertDialog* dialog, const char*, Window* self) {
+                         auto name = plate_name(adw_alert_dialog_get_extra_child(dialog));
+                         auto p    = self->project();
+                         if (p.plate().locked || name.empty() || name == p.plate().name)
+                             return;
+                         p.plate().name = std::move(name);
+                         self->edit(std::move(p));
+                     }),
+                     this);
+    adw_dialog_set_focus(ADW_DIALOG(dialog), entry);
+    adw_dialog_present(ADW_DIALOG(dialog), GTK_WIDGET(window()));
+    gtk_editable_select_region(GTK_EDITABLE(entry), 0, -1);
+}
 
 void Window::setup()
 {
@@ -190,15 +229,13 @@ void Window::setup()
 
     page         = widget("models");
     auto plate   = group(page, _("Build Plate"));
-    rows["name"] = append(plate, adw_entry_row_new(), _("Plate name"));
-    adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(rows["name"]), true);
-    fired(rows["name"], "apply", [this] {
-        auto        p    = project();
-        std::string name = gtk_editable_get_text(GTK_EDITABLE(rows["name"]));
-        if (!name.empty())
-            p.plate().name = name;
-        edit(std::move(p));
-    });
+    auto name    = GTK_WIDGET(g_object_new(ADW_TYPE_ACTION_ROW, "accessible-role", GTK_ACCESSIBLE_ROLE_BUTTON, nullptr));
+    rows["name"] = append(plate, name, _("Plate name"));
+    adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(name), 1);
+    adw_action_row_add_suffix(ADW_ACTION_ROW(name), gtk_image_new_from_icon_name("document-edit-symbolic"));
+    gtk_widget_set_tooltip_text(name, _("Rename Plate"));
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(name), true);
+    fired(name, "activated", [this] { rename_plate(); });
     rows["part"] = combo(plate, _("Selected model"), true);
     changed(rows["part"], "selected", [this] {
         if (syncing)
@@ -326,7 +363,7 @@ void Window::sync_settings()
     adw_spin_row_set_value(ADW_SPIN_ROW(rows["density"]), std::stod(profiles->value(p, "sparse_infill_density")));
     gtk_check_button_set_active(GTK_CHECK_BUTTON(rows["support"]), profiles->value(p, "enable_support") == "1");
     auto& plate = p.plate();
-    gtk_editable_set_text(GTK_EDITABLE(rows["name"]), plate.name.c_str());
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(rows["name"]), plate.name.c_str());
     std::vector<std::string> names;
     for (auto& part : plate.parts)
         names.push_back(plate.parts.size() == 1 ? part.name : std::to_string(names.size() + 1) + " · " + part.name);

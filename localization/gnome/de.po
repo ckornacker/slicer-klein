@@ -59,6 +59,12 @@ msgstr "Druckplatte"
 msgid "Plate name"
 msgstr "Plattenname"
 
+msgid "Rename Plate"
+msgstr "Druckplatte umbenennen"
+
+msgid "Rename"
+msgstr "Umbenennen"
+
 msgid "Selected model"
 msgstr "Ausgewähltes Modell"
 

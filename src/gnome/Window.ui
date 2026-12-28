@@ -199,8 +199,8 @@
                 <child type="top">
                   <object class="AdwToggleGroup" id="panel">
                     <property name="homogeneous">true</property>
-                    <property name="margin-start">16</property>
-                    <property name="margin-end">16</property>
+                    <property name="margin-start">12</property>
+                    <property name="margin-end">12</property>
                     <property name="margin-top">6</property>
                     <property name="margin-bottom">6</property>
                     <child><object class="AdwToggle"><property name="label" translatable="yes">Print Setup</property></object></child>

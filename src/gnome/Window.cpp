@@ -23,6 +23,25 @@ void tool(GtkWidget* box, const char* icon, const char* title, const char* actio
     gtk_actionable_set_action_name(GTK_ACTIONABLE(button), action);
     gtk_box_append(GTK_BOX(box), button);
 }
+void setup_plate_selector(GtkDropDown* plates)
+{
+    // Keep GTK's checked list in the popup. Only the toolbar needs a bounded label.
+    gtk_drop_down_set_list_factory(plates, gtk_drop_down_get_factory(plates));
+    g_autoptr(GtkListItemFactory) factory = gtk_signal_list_item_factory_new();
+    g_signal_connect(factory, "setup", G_CALLBACK(+[](GtkSignalListItemFactory*, GtkListItem* item, gpointer) {
+                         auto label = gtk_label_new(nullptr);
+                         gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_MIDDLE);
+                         gtk_label_set_max_width_chars(GTK_LABEL(label), 22);
+                         gtk_list_item_set_child(item, label);
+                     }),
+                     nullptr);
+    g_signal_connect(factory, "bind", G_CALLBACK(+[](GtkSignalListItemFactory*, GtkListItem* item, gpointer) {
+                         auto name = gtk_string_object_get_string(GTK_STRING_OBJECT(gtk_list_item_get_item(item)));
+                         gtk_label_set_text(GTK_LABEL(gtk_list_item_get_child(item)), name);
+                     }),
+                     nullptr);
+    gtk_drop_down_set_factory(plates, factory);
+}
 std::string extension(const fs::path& path)
 {
     auto ext = path.extension().string();
@@ -146,6 +165,7 @@ Window::Window(GtkApplication* application)
         edit(std::move(next));
     };
     view.failure = [this](auto message) { info(_("3D View Unavailable"), message); };
+    setup_plate_selector(GTK_DROP_DOWN(get("plates")));
     changed(get("plates"), "selected", [this] {
         if (syncing || busy)
             return;

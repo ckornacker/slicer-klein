@@ -114,6 +114,9 @@ The non-interactive guide overlay projects axis labels from the same
 
 ## Rules for edits and debugging
 
+- Check layout against stock Adwaita first. Prefer native row types and
+  their title, subtitle and suffix conventions. Skip theme-specific spacing
+  fixes unless a standard GTK or libadwaita control resolves the issue.
 - Use [Forms.hpp](../src/gnome/Forms.hpp) for native Adwaita dialogs.
   Use AdwComboRow for choices, AdwSpinRow for numbers and entry rows only
   for editable text. Set combo subtitle mode before installing its model.

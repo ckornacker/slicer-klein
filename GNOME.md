@@ -204,8 +204,9 @@ earlier shapes or text.
 - The upper-right **Model Tools** menu contains copies, orientation, mesh
   repair, paint and local print settings. **Geometry → Split Disconnected
   Shells** separates unconnected pieces that already exist in one mesh.
-  **Models → Models on This Plate…** in the sidebar manages names, selection
-  and printability.
+  **Models → Models on This Plate…** in the sidebar manages model names,
+  selection and printability. To rename the active plate, choose **Models →
+  Plate name**, enter a name and press **Enter**.
 - For a repositionable hole, select the cutter, then Ctrl-click the body.
   Choose **Design → Assemble Models…** and set **Other models** to
   **Negative parts**.

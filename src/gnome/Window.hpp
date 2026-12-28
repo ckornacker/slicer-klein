@@ -46,6 +46,7 @@ private:
     void                                            enable(const char* name, bool on);
     void                                            bind_actions();
     void                                            setup();
+    void                                            rename_plate();
     void                                            sync_settings();
     void                                            advanced();
     enum class FileAction { Open, Save, Gcode, Package };

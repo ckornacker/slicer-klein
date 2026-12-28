@@ -350,6 +350,53 @@ void exercise_plate(Window& w)
     check_axes("plate-dark", "XYZ");
 }
 
+void check_plate_name(Window& w)
+{
+    auto name     = row(w.widget("models"), "Plate name");
+    auto original = w.project().plate().name;
+    require(ADW_IS_ACTION_ROW(name) && !GTK_IS_EDITABLE(name) && gtk_list_box_row_get_activatable(GTK_LIST_BOX_ROW(name)) &&
+                adw_action_row_get_subtitle(ADW_ACTION_ROW(name)) == original,
+            "Plate name should be an action with the current name as its subtitle");
+    auto visible = [&] { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window())); };
+    auto open    = [&] {
+        require(gtk_widget_grab_focus(name) && gtk_widget_activate(name), "Cannot activate Plate name");
+        pump(450);
+        require(ADW_IS_ALERT_DIALOG(visible()), "Missing rename dialog");
+        auto entry = adw_alert_dialog_get_extra_child(ADW_ALERT_DIALOG(visible()));
+        int  start, end;
+        require(GTK_IS_ENTRY(entry) && content_of(entry) == original &&
+                       gtk_editable_get_selection_bounds(GTK_EDITABLE(entry), &start, &end) && start == 0 &&
+                       end == g_utf8_strlen(original.c_str(), -1),
+                   "Plate name should be selected for replacement");
+        return entry;
+    };
+    auto entry = open();
+    gtk_editable_set_text(GTK_EDITABLE(entry), "Discard me");
+    adw_dialog_close(visible());
+    pump(450);
+    require(w.project().plate().name == original, "Cancelled rename changed the plate");
+    entry = open();
+    capture(w, "rename-plate");
+    auto dialog = ADW_ALERT_DIALOG(visible());
+    require(!adw_alert_dialog_get_response_enabled(dialog, "rename"), "Unchanged plate name enabled Rename");
+    gtk_editable_set_text(GTK_EDITABLE(entry), "   ");
+    require(!adw_alert_dialog_get_response_enabled(dialog, "rename"), "Blank plate name enabled Rename");
+    std::string replacement = "Housings & brackets <left> for the cabinet with the extra mounting holes, revision 12";
+    gtk_editable_set_text(GTK_EDITABLE(entry), replacement.c_str());
+    require(adw_alert_dialog_get_response_enabled(dialog, "rename") && gtk_entry_get_activates_default(GTK_ENTRY(entry)),
+            "Cannot rename with Enter");
+    g_signal_emit_by_name(adw_dialog_get_focus(visible()), "activate");
+    pump(600);
+    auto selected = gtk_drop_down_get_selected_item(GTK_DROP_DOWN(w.get("plates")));
+    require(!visible() && w.project().plate().name == replacement && adw_action_row_get_subtitle(ADW_ACTION_ROW(name)) == replacement &&
+                GTK_IS_STRING_OBJECT(selected) && gtk_string_object_get_string(GTK_STRING_OBJECT(selected)) == replacement,
+            "Renaming lost the plate name or left a stale selection");
+    require(gtk_widget_get_width(w.widget("bottom")) <= gtk_widget_get_width(GTK_WIDGET(w.window())),
+            "Long plate name pushed controls offscreen");
+    g_action_group_activate_action(G_ACTION_GROUP(w.window()), "undo", nullptr);
+    require(w.project().plate().name == original && adw_action_row_get_subtitle(ADW_ACTION_ROW(name)) == original, "Rename did not undo");
+}
+
 void exercise_design(Window& w)
 {
     auto map     = G_ACTION_GROUP(w.window());
@@ -432,11 +479,13 @@ void exercise_design(Window& w)
     act("undo");
     require(adw_spin_row_get_value(z) == 2.25, "Z undo failed");
     act("undo");
-    act("duplicate");
-    auto first = w.project().plate().parts.front().position;
     adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("panel")), 1);
     auto split = ADW_OVERLAY_SPLIT_VIEW(w.get("split"));
     adw_overlay_split_view_set_show_sidebar(split, true);
+    capture(w, "build-plate", 550);
+    check_plate_name(w);
+    act("duplicate");
+    auto first     = w.project().plate().parts.front().position;
     auto placement = button_named(w.widget("models"), "Place on Model…");
     require(placement && gtk_widget_grab_focus(placement), "Place on Model button is unavailable");
     capture(w, "transform");
@@ -469,6 +518,7 @@ void exercise_design(Window& w)
         adw_overlay_split_view_set_show_sidebar(split, false);
     adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("panel")), 0);
     act("lock");
+    require(!gtk_widget_is_sensitive(row(w.widget("models"), "Plate name")), "Locked plate allowed renaming");
     require(!g_action_group_get_action_enabled(map, "drop-bed") && !g_action_group_get_action_enabled(map, "place-on") &&
                 !gtk_widget_is_sensitive(GTK_WIDGET(z)),
             "Locked placement controls");
