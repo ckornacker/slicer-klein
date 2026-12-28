@@ -1,14 +1,16 @@
 cmake_minimum_required(VERSION 3.21)
-project(AnycubicGNOME LANGUAGES C CXX)
+project(SlicerKlein
+    DESCRIPTION "A native GNOME slicer for Anycubic 3D printers"
+    LANGUAGES C CXX)
 
-option(SLIC3R_GNOME "Build the native GNOME application using the slicer CLI" OFF)
-if(SLIC3R_GNOME)
-    include(GNUInstallDirs)
-    include(CTest)
-    add_subdirectory(src/application)
-    add_subdirectory(src/gnome)
-    if(BUILD_TESTING)
-        add_subdirectory(tests/gnome)
-    endif()
-    return()
+include(GNUInstallDirs)
+include(CTest)
+
+add_subdirectory(src/application)
+add_subdirectory(src/gnome)
+if(BUILD_TESTING)
+    add_subdirectory(tests/gnome)
 endif()
+
+install(FILES LICENSE.txt DESTINATION ${CMAKE_INSTALL_DOCDIR})
+install(DIRECTORY LICENSES DESTINATION ${CMAKE_INSTALL_DOCDIR})

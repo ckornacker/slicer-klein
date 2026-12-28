@@ -3,12 +3,11 @@
   "configurePresets": [
     {
       "name": "gnome",
-      "displayName": "Anycubic Slicer for GNOME",
+      "displayName": "Slicer Klein",
       "generator": "Unix Makefiles",
       "binaryDir": "${sourceDir}/build-gnome",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "SLIC3R_GNOME": "ON",
         "BUILD_TESTING": "ON"
       }
     }
