@@ -16,13 +16,14 @@ void invoke(Action* fn)
 {
     // A handler may close the dialog that owns its closure.
     auto copy = *fn;
-    copy();
-}
-void on_response(AdwAlertDialog* dialog, const char* response, Action fn)
-{
-    g_signal_connect_data(dialog, (std::string("response::") + response).c_str(),
-                          G_CALLBACK(+[](AdwAlertDialog*, const char*, Action* fn) { invoke(fn); }), new Action(std::move(fn)),
-                          destroy_action, G_CONNECT_DEFAULT);
+    try {
+        copy();
+    } catch (const std::exception& e) {
+        // Never unwind through GLib. Edits work on copies, so the project is intact.
+        g_critical("Unhandled error in a signal handler: %s", e.what());
+    } catch (...) {
+        g_critical("Unhandled error in a signal handler");
+    }
 }
 void tool(GtkWidget* box, const char* icon, const char* title, const char* action)
 {
@@ -70,6 +71,12 @@ std::vector<fs::path> paths_for(GListModel* files)
 }
 } // namespace
 
+void on_response(AdwAlertDialog* dialog, const char* response, Action fn)
+{
+    g_signal_connect_data(dialog, (std::string("response::") + response).c_str(),
+                          G_CALLBACK(+[](AdwAlertDialog*, const char*, Action* fn) { invoke(fn); }), new Action(std::move(fn)),
+                          destroy_action, G_CONNECT_DEFAULT);
+}
 void fired(gpointer object, const char* signal, Action fn)
 {
     g_signal_connect_data(object, signal, G_CALLBACK(+[](GObject*, Action* fn) { invoke(fn); }), new Action(std::move(fn)), destroy_action,
@@ -300,6 +307,8 @@ void Window::action(const char* name, const char* shortcut, Action fn)
                                                                               gtk_named_action_new(detailed.c_str())));
         return;
     }
+    const char* keys[] = {shortcut, nullptr};
+    gtk_application_set_accels_for_action(app, detailed.c_str(), keys);
 }
 void Window::enable(const char* name, bool on)
 {
@@ -701,6 +710,7 @@ void Window::job(const char* status, std::function<Action()> run)
             std::unique_ptr<Task> task(static_cast<Task*>(ptr));
             auto                  self      = task->window;
             bool                  cancelled = self->cancel && self->cancel->load();
+            bool                  failed    = !cancelled && !task->error.empty();
             self->cancel.reset();
             self->busy = false;
             self->refresh();
@@ -712,13 +722,11 @@ void Window::job(const char* status, std::function<Action()> run)
                 try {
                     task->finish();
                 } catch (const std::exception& e) {
+                    failed = true;
                     self->info(_("Operation Failed"), e.what());
                 }
             }
-            if (self->closing && gtk_window_get_application(self->window())) {
-                self->closing = false;
-                gtk_window_close(self->window());
-            }
+            self->finish_closing(failed);
         },
         data);
     g_task_set_task_data(task, data, nullptr);
@@ -731,6 +739,18 @@ void Window::job(const char* status, std::function<Action()> run)
         }
         g_task_return_boolean(task, true);
     });
+}
+
+// Closing waits for work in flight. After a failure, drop the close request.
+// Adwaita would close the new error dialog instead of the window, and nobody
+// would learn that an unconfirmed print may already be running.
+void Window::finish_closing(bool failed)
+{
+    if (!closing || !gtk_window_get_application(window()))
+        return;
+    closing = false;
+    if (!failed)
+        gtk_window_close(window());
 }
 
 void Window::offer_projects(std::vector<fs::path> paths, Action create)
@@ -875,18 +895,24 @@ void Window::choose(FileAction operation, Action after)
     g_list_store_append(filters, types);
     gtk_file_dialog_set_filters(dialog, G_LIST_MODEL(filters));
     if (!saving) {
+        ++choosing;
         gtk_file_dialog_open_multiple(
             dialog, window(), nullptr,
             [](GObject* object, GAsyncResult* r, gpointer ptr) {
-                auto self                   = static_cast<Window*>(ptr);
+                std::unique_ptr<std::weak_ptr<Window*>> owner(static_cast<std::weak_ptr<Window*>*>(ptr));
                 g_autoptr(GError) error     = nullptr;
                 g_autoptr(GListModel) files = gtk_file_dialog_open_multiple_finish(GTK_FILE_DIALOG(object), r, &error);
+                auto alive                  = owner->lock();
+                if (!alive)
+                    return;
+                auto self = *alive;
+                --self->choosing;
                 if (files)
                     self->open(paths_for(files));
                 else if (!g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
                     self->info(_("Could Not Open"), error->message);
             },
-            this);
+            new std::weak_ptr<Window*>(lifetime));
         return;
     }
     auto name = file.empty() ? project().plate().name : display_name(file.stem());
@@ -902,18 +928,23 @@ void Window::choose(FileAction operation, Action after)
     gtk_file_dialog_set_initial_name(dialog, (name + (gcode ? ".gcode" : ".3mf")).c_str());
     struct Save
     {
-        Window*                 self;
+        std::weak_ptr<Window*>  owner;
         std::shared_ptr<Result> output;
         Action                  after;
         bool                    package;
     };
+    ++choosing;
     gtk_file_dialog_save(
         dialog, window(), nullptr,
         [](GObject* object, GAsyncResult* r, gpointer ptr) {
             std::unique_ptr<Save> request(static_cast<Save*>(ptr));
-            auto                  self = request->self;
-            g_autoptr(GError) error    = nullptr;
-            g_autoptr(GFile) file      = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(object), r, &error);
+            g_autoptr(GError) error = nullptr;
+            g_autoptr(GFile) file   = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(object), r, &error);
+            auto alive              = request->owner.lock();
+            if (!alive)
+                return;
+            auto self = *alive;
+            --self->choosing;
             if (!file) {
                 if (!g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
                     self->info(_("Could Not Save"), error->message);
@@ -938,7 +969,7 @@ void Window::choose(FileAction operation, Action after)
             }
             self->export_result(path);
         },
-        new Save{this, (gcode || package) ? result : nullptr, std::move(after), package});
+        new Save{lifetime, (gcode || package) ? result : nullptr, std::move(after), package});
 }
 
 void Window::export_result(const fs::path& path)

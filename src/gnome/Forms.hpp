@@ -6,6 +6,13 @@ namespace SlicerKlein::Gnome {
 // Each editor owns its controls through the dialog. Read values only when the user confirms.
 class Form
 {
+    // Group labels parse markup. Model, plate and printer names are plain text.
+    static std::string plain(const std::string& text)
+    {
+        g_autofree char* escaped = g_markup_escape_text(text.c_str(), -1);
+        return escaped;
+    }
+
 public:
     GtkWidget*           page    = adw_preferences_page_new();
     AdwDialog*           dialog  = adw_dialog_new();
@@ -24,8 +31,8 @@ public:
     void group(const std::string& title, const std::string& description = {})
     {
         section = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
-        adw_preferences_group_set_title(section, title.c_str());
-        adw_preferences_group_set_description(section, description.c_str());
+        adw_preferences_group_set_title(section, plain(title).c_str());
+        adw_preferences_group_set_description(section, plain(description).c_str());
         adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), section);
     }
     GtkWidget* add(GtkWidget* row, const std::string& title)

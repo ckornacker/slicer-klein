@@ -87,7 +87,7 @@ void MockPrinter::execute(Lan::Command command, Lan::Progress progress, Lan::Com
         g_assert(expect_external ? !print->targets.front() : print->targets.front() == report.slots.front());
         g_assert(!sent && print->gcode);
         ++print_attempts;
-        if (print_error)
+        if (print_error && !defer_print)
             return done(Lan::Problem{*print_error});
         sent = print->gcode;
         progress(100);

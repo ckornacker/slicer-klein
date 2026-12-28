@@ -494,6 +494,7 @@
                                 <property name="hexpand">true</property>
                                 <property name="vexpand">true</property>
                                 <property name="tooltip-text" translatable="yes">Drag a model to move it · Drag the background to orbit · Right-drag to pan · Scroll to zoom</property>
+                                <accessibility><property name="label" translatable="yes">3D view</property></accessibility>
                               </object>
                             </property>
                             <child type="overlay">
