@@ -302,11 +302,13 @@ Json Session::run(const Json& call, History& h, Results& results)
     auto& a    = call.at("arguments");
     auto& p    = h.project;
     if (name == "capabilities") {
-        auto out                = capabilities(a);
-        out["live"]             = live;
-        out["write"]            = writable;
-        out["files"]            = !root.empty();
-        out["printer_review"]   = printers;
+        auto out              = capabilities(a);
+        out["live"]           = live;
+        out["write"]          = writable;
+        out["files"]          = !root.empty();
+        out["printer_review"] = printers;
+        if (!a.contains("op"))
+            out["printing"] = {{"granted", printers}};
         out["engine_installed"] = access(Anycubic::engine().c_str(), X_OK) == 0;
         return out;
     }

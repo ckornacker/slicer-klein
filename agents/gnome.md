@@ -165,23 +165,78 @@ The non-interactive guide overlay projects axis labels from the same
   and history. Only Preview with a current Kobra 4 result enables `win.print`.
   Preserve the readiness switch, one explicit Start Print and Cancel as the
   default for controls. A saved address never authorizes a command.
-- [LanClient.cpp](../src/gnome/LanClient.cpp) launches the adjacent
-  [helper](../src/application/lan.py) after a user action. Requests are JSON
-  lines on stdin. Only start adds the exact preview bytes. Run blocking
-  calls in `Window::job`. The monitor owns one async stream, including video
-  requested with `camera` and stopped with `close`. End it before issuing a
-  control or refresh. Some printers only allow one client. Closing a dialog
-  must leave no callback that can touch its disposed widgets.
-- The helper limits handshakes and downloads to private IPv4 addresses.
-  Discovery uses the sender's address. Keep credentials, raw reports, signed
-  URLs and exception text out of GTK, saved projects and logs. Camera data
-  stays in memory. An FFmpeg process reads FLV from a pipe.
+- [PrinterCoordinator.cpp](../src/gnome/PrinterCoordinator.cpp) owns the
+  window's service and shared monitor. [MCP](mcp.md#supervised-printing)
+  may own a search or background watch until a local view takes over.
+  Revoke only the caller's work. Keep printer approval in the native UI,
+  and keep camera and light state out of automation responses.
+- [PrinterService.hpp](../src/application/lan/PrinterService.hpp) is the
+  GTK-independent C++ boundary. The window creates the service on first use.
+  Inject a test service through the window constructor. Keep transport JSON,
+  raw messages, authentication and socket handling out of the UI.
+- [PrinterService.cpp](../src/application/lan/PrinterService.cpp) owns a
+  worker thread with a private GLib main context. Discovery and address
+  checks are explicit and cancellable. Probe candidates concurrently, release
+  unselected sessions and keep the chosen connection through review, transfer,
+  controls and monitoring. The MQTT thread only queues bounded reports.
+  A disconnect invalidates the session. Refresh initiates a new check.
+- [PrinterMonitor.cpp](../src/gnome/PrinterMonitor.cpp) keeps the status
+  dialog and independent camera window on a single watch. Detach status
+  callbacks on close. Stop video when its window closes. Release the session
+  when both views close, on a fresh printer check or when the main window
+  closes. Keep the last selected private IP separate from the address list.
+  `win.printer-status` reuses a live session or probes that one address on
+  request. Never initiate discovery or connect at startup.
+- Deliver callbacks on the creating main context. Keep weak references in
+  queued updates. During a dialog transition, detach the outgoing owner
+  before closing it. An old
+  `closed` signal must never tear down a new view. Keep the status dialog
+  open while verifying a control. Cancel a search freely, but preserve an
+  uncertain outcome once a command could have reached the printer.
+- [Network.cpp](../src/application/lan/Network.cpp) uses GIO for SSDP,
+  libsoup for the local HTTP handshake, OpenSSL for the firmware credential
+  format and libmosquitto for MQTT 3.1.1 over TLS. Accept private IPv4
+  senders only. Ignore discovery URLs, HTTP redirects and retained messages.
+  Check the selected identity and certificate again before any command.
+  Keep credentials, raw reports, signed URLs and exception text out of GTK,
+  saved projects and logs. [Monitor.cpp](../src/application/lan/Monitor.cpp)
+  shares the broker session with the camera. Follow the [camera startup
+  report](https://github.com/chrisfore/anycubic_ha_local/issues/6).
+  Stop capture, wait one second, then start. Wait up to four seconds for a
+  start response with a session URL before trying the printer’s info URL.
+  Limit HTTP to the selected address on port 18088. Check the HTTP status
+  and FLV header. Read and finalize the libsoup response on the thread
+  that opened it. Passing the response across GLib contexts can abort
+  libsoup. A bounded, cancellable GIO Unix pipe carries only compressed
+  bytes to the viewer. Keep the signed URL inside the LAN service.
+- [PrinterMonitor.cpp](../src/gnome/PrinterMonitor.cpp) gives the pipe’s
+  input stream to `GtkMediaFile` and displays it as a `GtkPicture` paintable.
+  GTK handles decoding and timing. Reveal the picture on the first frame
+  and reset the 15-second stall timer on content changes. On error, end of
+  stream or timeout, clear the picture and offer retry. Invalidate the
+  current player before clearing it so late signals cannot stop a retry.
+- The [Kobra 4 camera LED report](https://github.com/chrisfore/anycubic_ha_local/issues/17)
+  identifies light type 3. Ignore type 2. Handle both a list of lights and
+  an individual update. Query a fresh reading before changing the light and
+  wait for a matching reading after the write. Never issue a command from
+  a programmatic widget update. Keep peripheral failures independent of
+  print controls.
 - Follow the [community protocol, section 7.3](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
-  The helper checks model ID 20028, identity, idle state, nozzle metadata and
-  the G-code's zero-based `paint_info`. Match one external spool or distinct
-  slots on ACE box 0. Check fresh reports before issuing a command. Treat
-  reused LAN task ID -1 as insufficient on its own.
-- The printer fetches one HTTP URL from the selected local interface.
+  [Protocol.cpp](../src/application/lan/Protocol.cpp) checks model ID 20028,
+  identity, idle state, nozzle metadata and the G-code's zero-based
+  `paint_info`. Match one external spool or distinct slots on ACE box 0.
+  Require fresh `info.project` before a print command. For starts, wait for
+  the selected feeder's inventory or the external sensor fields previously
+  observed. Ignore empty acknowledgements and `extfilbox` auto updates.
+  Treat reused LAN task ID -1 as insufficient on its own. See the [Kobra 4 field
+  reports](https://github.com/Nino6689/hass-anycubic-next/blob/d57d0321df11488f9e1d8c758b1659317ab860d9/docs/ACCEPTANCE.md)
+  for camera responses (D7) and task IDs (D15).
+- [Print.cpp](../src/application/lan/Print.cpp) offers the reviewed G-code on
+  one random HTTP path bound to the selected local interface. Share the
+  immutable slice through an aliasing pointer to the reviewed result.
+  Dispatch only the download server’s private context while waiting for
+  confirmation to prevent reentrant service commands. Only the
+  chosen printer may download it, once, in full.
   A matching active job and a completed download are both required for
   confirmation. Never automatically repeat a command after connection loss.
   For hardware validation use authorized equipment with a clear bed and
@@ -199,7 +254,7 @@ cmake --preset gnome
 cmake --build --preset gnome --parallel 3
 ctest --preset gnome -R '^gnome-(workspace|kobra|lan|lan-print)$' --output-on-failure
 SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh
-WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(design|locale)$'
+WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(ui|monitor|design|locale)$'
 cmake --build --preset gnome --target gnome-pot
 cmake --install build-gnome --prefix "$PWD/build-gnome/staged"
 desktop-file-validate build-gnome/staged/share/applications/*.desktop
@@ -211,23 +266,39 @@ appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 | gnome-workspace | [Catch2](../tests/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
 | gnome-kobra | Same binary with the installed tag. Uses real CLI slices and profiles. Check all four nozzle variants, materials, layer actions and negative geometry. |
 | gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
+| gnome-monitor | Tests GTK playback of a non-seekable H.264 stream, native dimensions, end of stream, malformed media, stalls, retry, light changes and refusals, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
 | gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
 | gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks the About dialog, embedded icon, unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome_tests '[design]'` for [solid tests](../tests/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |
-| gnome-lan | [Offline tests](../tests/LanTests.py) with community library data classes and mock failures. Configure Python 3.13+ and the pinned dependency as described in [LAN setup](../README.md#local-network-printing). |
-| gnome-lan-print | [Simulated printer](../tests/LanPrintTests.py) checks transfer, spool mapping, job controls and network boundaries. Requires loopback sockets. The camera test generates FLV if FFmpeg is installed. |
+| gnome-lan | [Offline C++ tests](../tests/LanTests.cpp) check network boundaries, state transitions, camera URLs, identity, material selection and G-code validation. |
+| gnome-lan-print | [Simulated printer](../tests/LanPrintTests.py) exercises the compiled client on loopback with HTTP, a temporary certificate, MQTT over TLS, file transfer and job controls. Requires free loopback ports 18910, 9883 and 18088. Checks fresh light readings, refusals, camera startup, URL fallback, redirects, fragmented headers, early reader closure and cancellation with a full pipe. |
 
-Keep [MockPrinter.py](../tests/MockPrinter.py) beside the test binary
-as `slicer-klein-lan.py` and the production helper beside the app. Verify the
-staged helper against `src/application/lan.py`. The GTK suite exercises
-discovery, manual entry, review, byte-identical transfer, display, camera
-and job controls without access to printer hardware.
+The GTK suite injects [MockPrinter.cpp](../tests/MockPrinter.cpp) to cover
+discovery, cancellation, review, shared preview ownership, camera and job
+controls without printer access. [LanLoopback.cpp](../tests/LanLoopback.cpp)
+links the same service as the frontend and injects a loopback-only address
+source. The Python fixture counts MQTT connections and handshakes, serves
+synthetic reports and verifies exact bytes, fresh identity and spool checks,
+lost connections, interrupted handshakes and single command delivery. Keep
+the driver test-only and never use a real printer address in the fixture.
+
+The monitor test requires the [GTK playback dependencies](../README.md#set-up-once).
+The mock feeds [camera.flv](../tests/data/camera.flv) through a pipe and
+keeps it open so the test can distinguish a stall from end of stream.
+To regenerate the synthetic color bars from the repository root, run
+
+```sh
+gst-launch-1.0 -q videotestsrc pattern=smpte-rp-219 num-buffers=30 \
+  ! video/x-raw,format=I420,width=1280,height=720,framerate=10/1 \
+  ! openh264enc ! h264parse ! flvmux streamable=true \
+  ! filesink location=tests/data/camera.flv
+```
 
 The headless script uses a private Weston compositor, disposable XDG paths,
 software GL and a memory GSettings backend. The optional second argument
 filters test names. The UI tests share a CTest resource lock because Weston
 kiosk mode only renders the foreground window. Check for skipped suites when
-running CTest without the engine, Wayland or the LAN dependency. Inspect a
+running CTest without the engine or Wayland. Inspect a
 staged install with `ldd` on the frontend and STEP helper and convert a STEP
 fixture before distributing it.
 

@@ -77,12 +77,13 @@ void changed(gpointer object, const char* property, Action fn)
                           G_CONNECT_DEFAULT);
 }
 
-Window::Window(GtkApplication* application)
+Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService> service)
     : app(application)
     , builder(gtk_builder_new_from_resource("/io/github/ckornacker/SlicerKlein/Window.ui"), g_object_unref)
     , view(GTK_GL_AREA(get("canvas")))
     , profiles(std::make_shared<Profiles>(Anycubic::profiles()))
     , engine(Anycubic::engine())
+    , printers(std::move(service))
 {
     initial = profiles->defaults();
     std::string setup_error;
@@ -107,6 +108,14 @@ Window::Window(GtkApplication* application)
 #ifdef KLEIN_MCP
     bind_sharing();
 #endif
+    fired(window(), "unrealize", [this] {
+#ifdef KLEIN_MCP
+        sharing.reset();
+#endif
+        request_control = {};
+        printer_dialog  = nullptr;
+        printers.monitor.reset();
+    });
     g_object_bind_property(get("split"), "show-sidebar", get("sidebar-toggle"), "active",
                            GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
     auto narrow = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 930sp"));
@@ -220,6 +229,9 @@ Window::~Window()
 #endif
     if (backup_timer)
         g_source_remove(backup_timer);
+    printer_dialog = nullptr;
+    printers.monitor.reset();
+    printers.service.reset();
     std::error_code ec;
     fs::remove(recovery, ec);
     builder.reset();
@@ -370,6 +382,7 @@ void Window::bind_actions()
     action("zoom-out", "<Control>minus", [this] { view.zoom(0.8f); });
     action("slice", "<Control>Return", [this] { slice(); });
     action("cancel", "Escape", [this] {
+        printers.cancel_check();
         if (cancel)
             cancel->store(true);
         if (surface_tool || view.stroke || view.measurement) {
@@ -403,9 +416,10 @@ void Window::bind_actions()
                             {_("Zoom Out"), "win.zoom-out"}});
         section(_("Printing"), {{_("Advanced Settings"), "win.advanced"},
                                 {_("Slice Plate"), "win.slice"},
-                                {_("Cancel Slice"), "win.cancel"},
+                                {_("Cancel"), "win.cancel"},
                                 {_("Export G-code"), "win.export"},
-                                {_("Send to Printer"), "win.print"}});
+                                {_("Send to Printer"), "win.print"},
+                                {_("Printer Status"), "win.printer-status"}});
         adw_dialog_present(dialog, GTK_WIDGET(window()));
     });
     action("about", nullptr, [this] {
@@ -582,7 +596,6 @@ void Window::refresh()
     enable("process-copy", !busy && result != nullptr);
     enable("export-package", !busy && result && result->package);
     enable("export", !busy && result != nullptr);
-    enable("cancel", busy && cancel != nullptr);
     for (auto id : {"panels", "plates", "mode"})
         gtk_widget_set_sensitive(widget(id), !busy);
     sync_editor(preview);
@@ -595,10 +608,11 @@ void Window::refresh()
     enable("close-trace", !busy && preview && tracing);
     enable("layer-action", !busy && preview && !plate.locked);
     auto primary = GTK_BUTTON(get("primary"));
-    gtk_widget_set_visible(GTK_WIDGET(primary), !busy || cancel != nullptr);
+    gtk_widget_set_visible(GTK_WIDGET(primary), !busy || cancel != nullptr || printers.checking());
     bool printable = preview && !busy && machine.model == "Anycubic Kobra 4";
     enable("print", printable);
     enable("printers", !busy);
+    enable("printer-status", !busy && !last_printer.empty());
     gtk_widget_set_visible(widget("print"), printable);
     if (printable) {
         gtk_widget_remove_css_class(widget("primary"), "suggested-action");
@@ -922,6 +936,7 @@ bool Window::close()
 {
     if (busy) {
         closing = true;
+        printers.cancel_check();
         if (cancel)
             cancel->store(true);
         return true;

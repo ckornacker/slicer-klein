@@ -1,5 +1,5 @@
 #include "Forms.hpp"
-#include "LanClient.hpp"
+#include "PrinterTools.hpp"
 #include "mcp/Automation.hpp"
 #include "mcp/Connection.hpp"
 #include <gio/gunixsocketaddress.h>
@@ -20,15 +20,14 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
     GSocketService* service = g_socket_service_new();
     struct Client : std::enable_shared_from_this<Client>
     {
-        std::weak_ptr<Sharing>      owner;
-        GSocketConnection*          socket;
-        Session                     session;
-        std::shared_ptr<Review>     review;
-        std::map<std::string, Json> printers;
-        Clock::time_point           last_query{};
-        std::string                 buffer;
-        guint32                     length  = 0;
-        bool                        granted = false;
+        std::weak_ptr<Sharing>                              owner;
+        GSocketConnection*                                  socket;
+        Session                                             session;
+        std::shared_ptr<PrinterTools>                       printers;
+        std::unique_ptr<GSource, decltype(&g_source_unref)> disconnect{nullptr, g_source_unref};
+        std::string                                         buffer;
+        guint32                                             length  = 0;
+        bool                                                granted = false;
         Client(std::shared_ptr<Sharing> share, GSocketConnection* peer) : owner(share), socket(G_SOCKET_CONNECTION(g_object_ref(peer)))
         {
             session.profiles = share->window.profiles;
@@ -40,8 +39,12 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
         void close()
         {
             session.stop = true;
-            if (review)
-                review->active = false;
+            if (disconnect)
+                g_source_destroy(disconnect.get());
+            if (printers) {
+                printers->revoke();
+                printers.reset();
+            }
             g_io_stream_close(G_IO_STREAM(socket), nullptr, nullptr);
             if (auto share = owner.lock(); share && share->client.get() == this)
                 share->client.reset();
@@ -114,80 +117,34 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
             auto& w = share->window;
             if (name == "desktop_view")
                 return set_view(w, a);
-            if (name == "review_status") {
-                require(review && review->id == a.at("review_id"), "Unknown review.");
-                return {{"review_id", review->id}, {"state", review->state.load()}};
+            if (name == "review_status" || name == "print_request_review") {
+                require(bool(printers), "Printer requests have not been granted.");
+                return printers->print(name, a);
             }
-            if (name == "print_request_review") {
-                auto id = a.at("printer_id").get<std::string>();
-                require(printers.count(id), "Discover or check printers first.");
-                require(w.result && w.results.at(w.project().active) == w.result &&
-                            adw_toggle_group_get_active(ADW_TOGGLE_GROUP(w.get("mode"))) == 1,
-                        "Open the current slice in Preview first.");
-                review = std::make_shared<Review>();
-                w.review_print(printers.at(id).dump(), review);
-                return {{"review_id", review->id}, {"state", review->state.load()}};
-            }
+            require(name == "desktop_request", "Unknown desktop workflow.");
             auto action = a.at("action").get<std::string>();
-            if (name == "desktop_request") {
-                auto group = G_ACTION_GROUP(w.window());
-                require(g_action_group_has_action(group, action.c_str()) && g_action_group_get_action_enabled(group, action.c_str()),
-                        "Workflow unavailable in current mode.");
-                g_action_group_activate_action(group, action.c_str(), nullptr);
-            } else if (action == "history")
-                w.print_history();
-            else {
-                auto id = a.value("printer_id", "");
-                require(printers.count(id), "Discover or check printers first.");
-                auto& r = printers.at(id);
-                require(r.value("kobra", false), "Select an available Kobra 4.");
-                if (action == "pause" || action == "resume" || action == "stop") {
-                    auto state = r.value("status", "");
-                    require(!r.value("task", "").empty() &&
-                                ((state == "printing" && action != "resume") || (state == "paused" && action != "pause")),
-                            "Check the active job before requesting this control.");
-                }
-                if (action == "camera")
-                    require(r.value("camera", false), "Camera unavailable.");
-                w.show_printer(r.dump(), action);
-            }
+            auto group  = G_ACTION_GROUP(w.window());
+            require(g_action_group_has_action(group, action.c_str()) && g_action_group_get_action_enabled(group, action.c_str()),
+                    "Workflow unavailable in current mode.");
+            g_action_group_activate_action(group, action.c_str(), nullptr);
             return {{"state", "requested"}, {"action", action}};
         }
-        Json reports(std::string hosts, const Json& a)
+
+        // There is no outstanding socket read while a printer check runs.
+        // Observe hangup independently so even a slow search can be revoked.
+        void grant_printers(Window& w)
         {
-            require(session.printers, "Printer requests have not been granted.");
-            bool discover = a.at("action") == "discover";
-            auto id       = a.value("printer_id", "");
-            if (a.at("action") == "status") {
-                require(printers.count(id), "Discover or check printers first.");
-                hosts = printers.at(id).at("address").get<std::string>();
-            }
-            require(discover || !hosts.empty(), "Configure printer addresses in LAN Printers or use discovery.");
-            require(Clock::now() - last_query >= std::chrono::seconds(1), "Wait a second before querying the printer again.");
-            last_query   = Clock::now();
-            auto reports = Lan::request({{"op", discover ? "find" : "check"}, {"addresses", hosts}}).at("reports");
-            require(reports.is_array() && reports.size() <= 16, "Invalid printer reports.");
-            Json rows = Json::array();
-            if (a.at("action") == "status") {
-                auto previous = printers.at(id);
-                printers.erase(id);
-                require(reports.size() == 1 && reports.front().value("device", "") != "" &&
-                            reports.front().value("device", "") == previous.value("device", ""),
-                        "Printer changed or unavailable. Check printers again.");
-            } else {
-                printers.clear();
-                id.clear();
-            }
-            for (auto& report : reports) {
-                auto handle      = id.empty() ? session_id() : id;
-                printers[handle] = report;
-                Json item        = {{"printer_id", handle}};
-                for (auto key : {"status", "kobra", "camera", "model", "metrics", "slots"})
-                    if (report.contains(key))
-                        item[key] = report.at(key);
-                rows.push_back(item);
-            }
-            return {{"printers", rows}};
+            session.printers = true;
+            printers         = std::make_shared<PrinterTools>(w);
+            disconnect.reset(g_socket_create_source(g_socket_connection_get_socket(socket), GIOCondition(G_IO_HUP | G_IO_ERR), nullptr));
+            g_source_set_callback(disconnect.get(), G_SOURCE_FUNC(+[](GSocket*, GIOCondition, gpointer ptr) -> gboolean {
+                                      if (auto client = static_cast<std::weak_ptr<Client>*>(ptr)->lock())
+                                          client->close();
+                                      return G_SOURCE_REMOVE;
+                                  }),
+                                  new std::weak_ptr<Client>(weak_from_this()),
+                                  [](gpointer ptr) { delete static_cast<std::weak_ptr<Client>*>(ptr); });
+            g_source_attach(disconnect.get(), g_main_context_get_thread_default());
         }
         void authorize(int pid)
         {
@@ -215,8 +172,12 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                     self->session.grant_files(root);
                 }
                 self->session.writable = active(edits);
-                self->session.printers = active(printer);
-                self->granted          = true;
+                auto share             = self->owner.lock();
+                if (!share)
+                    return;
+                if (active(printer))
+                    self->grant_printers(share->window);
+                self->granted = true;
                 self->read();
             });
         }
@@ -279,32 +240,33 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                 auto share = owner.lock();
                 if (!share)
                     return;
-                auto& w        = share->window;
-                auto  call     = request(buffer);
-                auto  name     = call.at("name").get<std::string>();
-                auto& a        = call.at("arguments");
-                auto  action   = a.value("action", "");
-                bool  query    = name == "printer_request" && (action == "discover" || action == "check" || action == "status");
-                bool  mutating = !catalog().at(name).at("annotations").at("readOnlyHint").get<bool>();
-                if (query && (w.busy || w.closing || (action != "status" && unavailable(w))))
-                    throw Error("Finish the current window action before querying printers.");
-                if ((mutating || name == "job_status") && !query && unavailable(w))
+                auto& w    = share->window;
+                auto  call = request(buffer);
+                auto  name = call.at("name").get<std::string>();
+                auto& a    = call.at("arguments");
+                if (name == "printer_request") {
+                    require(printers && !w.closing, "Printer requests have not been granted in this window.");
+                    printers->request(a, [weak = weak_from_this()](const Json& response) {
+                        if (auto self = weak.lock())
+                            self->reply(response);
+                    });
+                    return;
+                }
+                bool mutating = !catalog().at(name).at("annotations").at("readOnlyHint").get<bool>();
+                if ((mutating || name == "job_status") && unavailable(w))
                     throw Error("Window busy or a dialog is open. Finish the current action first.");
                 if (name == "edit_preview" || name == "render_view" || name == "model_inspect" || name == "pick_surface" ||
                     name == "project_open" || name == "viewer_open" || name == "project_save" || name == "export_file" ||
-                    name == "slice_inspect" || query) {
+                    name == "slice_inspect") {
                     struct Work
                     {
-                        Ref         client;
-                        Json        call;
-                        History     snapshot;
-                        Results     results;
-                        std::string hosts;
-                        bool        query;
-                        Json        response;
+                        Ref     client;
+                        Json    call;
+                        History snapshot;
+                        Results results;
+                        Json    response;
                     };
-                    auto work =
-                        new Work{shared_from_this(), std::move(call), w.history.snapshot(), w.results, w.printer_addresses, query, {}};
+                    auto work             = new Work{shared_from_this(), std::move(call), w.history.snapshot(), w.results, {}};
                     g_autoptr(GTask) task = g_task_new(
                         nullptr, nullptr,
                         [](GObject*, GAsyncResult*, gpointer data) {
@@ -335,10 +297,7 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                     g_task_run_in_thread(task, [](GTask* task, gpointer, gpointer data, GCancellable*) {
                         auto& work = *static_cast<Work*>(data);
                         try {
-                            if (work.query)
-                                work.response = work.client->reports(work.hosts, work.call.at("arguments"));
-                            else
-                                work.response = work.client->session.execute(work.call, work.snapshot, work.results);
+                            work.response = work.client->session.execute(work.call, work.snapshot, work.results);
                         } catch (const std::exception& e) {
                             work.response = {{"error", e.what()}};
                         }
@@ -348,6 +307,8 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                 }
                 auto generation = w.history.generation();
                 auto result     = session.execute(call, w.history, w.results);
+                if (printers && name == "capabilities" && !a.contains("op"))
+                    result["printing"] = printers->capabilities();
                 if (w.history.generation() != generation) {
                     if (name == "project_new")
                         w.file.clear();

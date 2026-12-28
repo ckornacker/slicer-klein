@@ -13,7 +13,7 @@ The current tally is **28 available, 21 partial, 4 experimental and 4 missing**.
 - **Partial** identifies the subset available and the specific limitation.
 - **Experimental** means the workflow uses a community protocol and has
   simulation, loopback or offline test coverage. Physical Kobra 4, ACE and
-  camera operation still need supervised validation.
+  camera and light operation still need supervised validation.
 - **Missing** means there is no corresponding GTK workflow.
 
 A control may be hidden if the installed preset has no supported value.
@@ -133,17 +133,17 @@ and [layer actions](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103e
 
 ## Connected printers and Anycubic services
 
-Selecting a printer profile configures the local engine. The optional
+Selecting a printer profile configures the local engine. The native
 [LAN printing integration](README.md#local-network-printing) is separate. Service
 availability in the original application varies by firmware and account.
 
 | # | Workflow | GTK status | Current behavior and limits |
 | ---: | --- | --- | --- |
 | 47 | Sign in and pair | Missing | No account registration, login, network plugin setup or printer pairing. [Quick start][quick-start] and [Kobra 4 manual][manual]. |
-| 48 | Connect over LAN | Experimental | Find Printers uses local SSDP discovery. Check queries up to 16 private IPv4 addresses. LAN mode disconnects cloud services. [Kobra 4 LAN guide][lan]. |
-| 49 | Send and monitor a job | Experimental | Preview → Print sends the current Kobra 4 G-code after review. Confirmation requires a complete transfer and matching active job. Live progress, temperatures, layer, remaining time and optional FFmpeg camera. [Software 2.0][software]. |
+| 48 | Connect over LAN | Experimental | Find Printers uses local SSDP discovery. Check queries up to 16 private IPv4 addresses. Printer Status (Ctrl+Shift+P) reconnects to the last selection. LAN mode disconnects cloud services. [Kobra 4 LAN guide][lan]. |
+| 49 | Send and monitor a job | Experimental | Preview → Print sends the current Kobra 4 G-code after review. Confirmation requires a complete transfer and matching active job. Live progress, temperatures, layer, remaining time and a separate camera window with native-resolution playback and fullscreen. GTK handles playback using the system’s GStreamer plugins for FLV and H.264. [Software 2.0][software]. |
 | 50 | Match loaded filament | Experimental | Import PLA colors, review and recheck matching material and color on the first ACE, or select one external spool. Physical checks still required. No second ACE dispatch. [Software 2.0][software]. |
-| 51 | Manage hardware | Experimental | Confirm pause, resume or stop for the current Kobra 4 job. No manual motion, heating, printer-side calibration or firmware updates. [Release notes][releases]. |
+| 51 | Manage hardware | Experimental | Confirm pause, resume or stop in the current Kobra 4 status dialog. Control the reported camera light from status or video. No manual motion, heating, printer-side calibration or firmware updates. [Release notes][releases]. |
 | 52 | Reuse files and jobs | Missing | Print History lists local starts only. Cloud and printer file management, reprinting from history and cross-device filament sync are absent. [Software 2.0][software]. |
 | 53 | Browse an account | Missing | No embedded MakerOnline account, collections, likes or messages. [Kobra 4 manual][manual]. |
 | 54 | Run a print farm | Missing | Check several addresses and choose one printer at a time. There is no fleet grouping, queue, job assignment or coordinated control. [Farm Mode guide][farm]. |
@@ -157,7 +157,7 @@ in GTK. Support for a generic print host does not establish Kobra 4 compatibilit
 
 | # | Workflow | GTK status | Current behavior and limits |
 | ---: | --- | --- | --- |
-| 55 | Install and update | Partial | CMake installs the GTK executable, STEP helper, LAN script, desktop entry, icon and translations. Installation and Updates compares the Anycubic engine versions in APT. System tools handle downloads. No plugin or independent profile updater. |
+| 55 | Install and update | Partial | CMake installs the GTK executable, STEP helper, desktop entry, icon and translations. Installation and Updates compares the Anycubic engine versions in APT. System tools handle downloads. No plugin or independent profile updater. |
 | 56 | Customize the interface | Partial | System styling, shortcuts, zoom, mouse buttons, perspective and language preferences. English plus partial German coverage. Other upstream translations need porting. |
 | 57 | Get help and diagnose issues | Available | Help and Diagnostics lists a daily tip, first-print instructions, network availability and installed resources. Calibration gives per-test guidance. Preferences opens the configuration folder. LAN queries are explicit. |
 

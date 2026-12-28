@@ -1,5 +1,6 @@
 #pragma once
 #include "Viewport.hpp"
+#include "PrinterCoordinator.hpp"
 #include <adwaita.h>
 #include <functional>
 #include <memory>
@@ -16,7 +17,7 @@ void fired(gpointer object, const char* signal, Action action);
 class Window
 {
 public:
-    explicit Window(GtkApplication* application);
+    explicit Window(GtkApplication* application, std::unique_ptr<App::Lan::PrinterService> printers = {});
     ~Window();
     void                present();
     void                export_result(const App::fs::path& path);
@@ -68,21 +69,24 @@ private:
     void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
     void        bind_files();
     void        remember(const App::fs::path& path);
-    std::string printer_addresses, filename_pattern;
-    void        bind_printers();
-    void        printer_setup(bool printing);
-    void        check_printers(bool printing, bool discover);
-    struct Review
-    {
-        std::string              id = App::session_id();
-        std::atomic<const char*> state{"pending"};
-        bool                     active = true;
-    };
-    void show_printer(const std::string& data, const std::string& requested = {});
-    void review_print(const std::string& data, std::shared_ptr<Review> review = {});
-    void printer_command(const std::string& command, std::shared_ptr<App::Result> output = {}, std::shared_ptr<Review> review = {});
+    std::string printer_addresses, last_printer, filename_pattern;
+    PrinterCoordinator                           printers;
+    AdwDialog*                                   printer_dialog = nullptr;
+    std::function<void(App::Lan::Action, Grant)> request_control;
+    void probe_printers(std::optional<std::string> hosts, App::Lan::Completion<App::Lan::Reports> done, Grant owner = {});
+    void bind_printers();
+    void own_printer_dialog(AdwDialog* dialog);
+    void leave_printer_dialog();
+    void begin_printer_job(const char* status);
+    void finish_printer_job(Action finish);
+    void printer_setup(bool printing);
+    void check_printers(bool printing, bool discover, std::string address = {});
+    void show_printer(const App::Lan::Report& data);
+    void review_print(const App::Lan::Report& data, std::shared_ptr<PrintReview> review = {});
+    void send_print(App::Lan::PrintRequest request, std::shared_ptr<PrintReview> review);
     void print_history();
 #ifdef KLEIN_MCP
+    friend class PrinterTools;
     struct Sharing;
     std::shared_ptr<Sharing> sharing;
     void                     bind_sharing();

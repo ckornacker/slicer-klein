@@ -157,7 +157,20 @@ Json result_schema(const std::string& name)
     else if (name == "instance_attach")
         result({{"live", flag}});
     else if (name == "capabilities") {
-        result({{"operations", record}, {"example", list}, {"live", flag}, {"write", flag}, {"files", flag}, {"printer_review", flag}});
+        result({{"operations", record},
+                {"example", list},
+                {"live", flag},
+                {"write", flag},
+                {"files", flag},
+                {"printer_review", flag},
+                {"printing", object({{"granted", flag},
+                                     {"connected", flag},
+                                     {"can_query", flag},
+                                     {"can_check", flag},
+                                     {"can_use_last", flag},
+                                     {"preview_ready", flag},
+                                     {"requires_approval", flag}},
+                                    {"granted"})}});
         result({{"properties", record}, {"required", list}});
     } else if (name == "project_inspect" || name == "edit_preview") {
         Json fields = {{"plates", list}, {"models", list}, {"plate_id", id}, {"machine", id}, {"bed_mm", list}, {"issue", id}};
@@ -201,10 +214,36 @@ Json result_schema(const std::string& name)
     else if (name == "desktop_view")
         result({{"plate_id", id}, {"mode", choice({"prepare", "preview"})}});
     else if (name == "printer_request") {
-        result({{"printers", list}});
-        result({{"action", id}, {"state", id}});
+        const Json metric  = {{"type", "number"}};
+        auto       metrics = object({{"bed", metric},
+                                     {"nozzle", metric},
+                                     {"progress", metric},
+                                     {"minutes", metric},
+                                     {"layer", metric},
+                                     {"total", metric},
+                                     {"error", {{"type", "integer"}}}});
+        auto spool   = object({{"box", count}, {"index", count}, {"material", id}, {"color", id}}, {"box", "index", "material", "color"});
+        auto printer = object({{"printer_id", id},
+                               {"status", choice({"unavailable", "cloud", "unknown", "idle", "busy", "printing", "paused"})},
+                               {"model", id},
+                               {"kobra", flag},
+                               {"live", flag},
+                               {"age_ms", count},
+                               {"metrics", metrics},
+                               {"slots", {{"type", "array"}, {"items", spool}}},
+                               {"job_id", id},
+                               {"can_pause", flag},
+                               {"can_resume", flag},
+                               {"can_stop", flag},
+                               {"can_start_review", flag}},
+                              {"printer_id", "status", "model", "kobra", "live", "age_ms", "metrics", "slots", "can_pause", "can_resume",
+                               "can_stop", "can_start_review"});
+        result({{"printers", array(printer, 16)}});
+        result({{"action", id}, {"state", choice({"requested"})}});
     } else if (name == "review_status" || name == "print_request_review")
-        result({{"review_id", id}, {"state", choice({"unavailable", "pending", "dismissed", "transferring", "accepted", "unconfirmed"})}});
+        result({{"review_id", id},
+                {"state", choice({"unavailable", "pending", "dismissed", "transferring", "accepted", "refused", "invalidated", "cancelled",
+                                  "unconfirmed"})}});
     else
         throw std::logic_error("Missing result schema for " + name);
     return object({{"data", {{"type", "object"}, {"properties", props}, {"anyOf", variants}}}}, {"data"});
@@ -307,12 +346,21 @@ Json tools()
            {{"slice_id", text()}, {"printer_id", text()}}, {"slice_id", "printer_id"});
     add("review_status", "Read the outcome of the latest supervised print request. Accepted means started, not finished.",
         {{"review_id", text()}}, {"review_id"});
+    auto printer_actions = Json::array(
+        {object({{"action", choice({"discover", "check", "last", "history"})}}, {"action"}),
+         object({{"action", choice({"status", "refresh", "monitor", "colors"})}, {"printer_id", text()}}, {"action", "printer_id"}),
+         object({{"action", choice({"pause", "resume", "stop"})}, {"printer_id", text()}, {"job_id", text()}},
+                {"action", "printer_id", "job_id"})});
+    Names actions;
+    for (const auto& variant : printer_actions)
+        for (const auto& action : variant.at("properties").at("action").at("enum"))
+            actions.push_back(action.get<std::string>());
     add("printer_request",
-        "Shared window only. Request discovery, selected printer status, spool mapping, camera, or user-confirmed controls via native "
-        "dialogs.",
-        {{"action", choice({"discover", "check", "status", "monitor", "camera", "colors", "history", "pause", "resume", "stop"})},
-         {"printer_id", text()}},
-        {"action"}, true);
+        "Shared window with printer permission. Use discover to search LAN, check for configured printers or last for the live or saved "
+        "printer. With printer_id use status for a shared watch (age_ms), refresh to reconnect, monitor or colors to open GTK. "
+        "For pause, resume or stop supply printer_id and current job_id from status. A person confirms. Use history for local history.",
+        {{"action", choice(actions)}, {"printer_id", text()}, {"job_id", text()}}, {"action"}, true);
+    all["printer_request"]["inputSchema"]["oneOf"] = std::move(printer_actions);
     change("desktop_view",
            "Switch a shared window to Prepare or a cached Preview. Select models by ID, orbit or focus on a layer. No project edits.",
            {{"plate_id", text()},
@@ -411,6 +459,15 @@ Json request(const std::string& message)
     require(catalog().contains(name), "Unknown tool");
     auto& args = call.at("arguments");
     validate(catalog().at(name).at("inputSchema"), args, name);
+    if (name == "printer_request") {
+        for (const auto& variant : catalog().at(name).at("inputSchema").at("oneOf")) {
+            const auto& actions = variant.at("properties").at("action").at("enum");
+            if (std::find(actions.begin(), actions.end(), args.at("action")) != actions.end()) {
+                validate(variant, args, name);
+                break;
+            }
+        }
+    }
     if (name == "edit_preview")
         for (auto& op : args.at("operations")) {
             auto key = op.at("op").get<std::string>();

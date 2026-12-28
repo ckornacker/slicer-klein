@@ -1,6 +1,6 @@
 // Included by UITests.cpp so these cases use its isolated config, Wayland
-// harness and the non-networking MockPrinter.py beside gnome_ui_tests.
-void exercise_mcp(Window& w)
+// harness and injected, in-memory printer.
+void exercise_mcp(Window& w, Test::MockPrinter& lan)
 {
     using Json = nlohmann::json;
     using namespace std::chrono_literals;
@@ -11,66 +11,16 @@ void exercise_mcp(Window& w)
     auto group   = G_ACTION_GROUP(w.window());
     for (auto& action : actions)
         require(g_action_group_has_action(group, action.c_str()), "Missing desktop workflow " + action);
-    const std::set<std::string> typed = {"add-plate",
-                                         "labels",
-                                         "handles",
-                                         "arrange",
-                                         "assemble",
-                                         "auto-orient",
-                                         "cancel",
-                                         "center",
-                                         "clean",
-                                         "combine",
-                                         "copies",
-                                         "copy",
-                                         "cut-selection",
-                                         "delete",
-                                         "details",
-                                         "drop-bed",
-                                         "duplicate",
-                                         "duplicate-plate",
-                                         "ear",
-                                         "earlier",
-                                         "emboss",
-                                         "export",
-                                         "export-package",
-                                         "first-plate",
-                                         "generic",
-                                         "hole",
-                                         "lay-flat",
-                                         "lettering",
-                                         "lock",
-                                         "measure",
-                                         "new",
-                                         "paint",
-                                         "parts",
-                                         "paste",
-                                         "place-on",
-                                         "plane-cut",
-                                         "print",
-                                         "printers",
-                                         "redo",
-                                         "refine",
-                                         "reload",
-                                         "remove-plate",
-                                         "replace",
-                                         "reset",
-                                         "resize",
-                                         "rotate",
-                                         "sample",
-                                         "save",
-                                         "select-all",
-                                         "separate",
-                                         "shape",
-                                         "simplify",
-                                         "slice",
-                                         "slice-all",
-                                         "split",
-                                         "stl-all",
-                                         "stl-selected",
-                                         "undo",
-                                         "variable-layers",
-                                         "vendor"};
+    const std::set<std::string> typed =
+        {"add-plate",    "labels",         "handles",     "arrange",         "assemble", "auto-orient",   "cancel",
+         "center",       "clean",          "combine",     "copies",          "copy",     "cut-selection", "delete",
+         "details",      "drop-bed",       "duplicate",   "duplicate-plate", "ear",      "earlier",       "emboss",
+         "export",       "export-package", "first-plate", "generic",         "hole",     "lay-flat",      "lettering",
+         "lock",         "measure",        "new",         "paint",           "parts",    "paste",         "place-on",
+         "plane-cut",    "print",          "printers",    "printer-status",  "redo",     "refine",        "reload",
+         "remove-plate", "replace",        "reset",       "resize",          "rotate",   "sample",        "save",
+         "select-all",   "separate",       "shape",       "simplify",        "slice",    "slice-all",     "split",
+         "stl-all",      "stl-selected",   "undo",        "variable-layers", "vendor"};
     const std::set<std::string> local = {"share-agent", "save-setup"};
     g_auto(GStrv) registered          = g_action_group_list_actions(group);
     for (auto item = registered; *item; ++item)
@@ -140,6 +90,8 @@ void exercise_mcp(Window& w)
     input["operations"] = Json::parse(R"([{"op":"shape","kind":"key_tag"}])");
     call("edit_preview", input, true);
     call("printer_request", {{"action", "discover"}}, true);
+    call("printer_request", {{"action", "last"}}, true);
+    require(!call("capabilities").at("printing").at("granted") && lan.checks == 0, "Printer access without a grant");
     call("instance_attach");
     pump(400);
     pair(true);
@@ -167,6 +119,7 @@ void exercise_mcp(Window& w)
             "Saving a copy changed the live document binding");
     call("project_open", save, true);
     call("desktop_request", {{"action", "print"}}, true);
+    call("desktop_request", {{"action", "printer-status"}}, true);
     call("desktop_request", {{"action", "share-agent"}}, true);
     auto job = call("slice_start", revision(p));
     Json result;
@@ -195,58 +148,198 @@ void exercise_mcp(Window& w)
     call("desktop_view", view);
     require(gtk_widget_get_visible(w.widget("layer-bar")) && gtk_range_get_value(GTK_RANGE(w.get("layers"))) == 6,
             "Preview interval not set");
-    auto reports = call("printer_request", {{"action", "discover"}});
-    require(reports.dump().find("192.168.") == std::string::npos && !reports.at("printers").front().contains("device"),
-            "Leaked printer details");
+    auto request = [&](const char* action, bool fail = false) { return call("printer_request", {{"action", action}}, fail); };
+    auto dismiss = [&] {
+        require(visible(), "No dialog to dismiss");
+        adw_dialog_close(visible());
+        pump(550);
+    };
+    require(call("capabilities").at("printing").at("can_use_last"), "Missing saved printer");
+    request("check", true);
+    request("status", true);
+    request("camera", true);
+    request("light", true);
+    require(lan.checks == 0 && !lan.streaming && lan.changes.empty(), "Unexpected printer access");
+
+    // Cancellation while no socket read is pending must reach the outstanding
+    // search. Disconnecting from the next session must not cancel a GTK search.
+    lan.check_delay_ms = 5000;
+    auto pending       = invoke("printer_request", {{"action", "discover"}});
+    for (int i = 0; i < 100 && !w.working(); ++i)
+        pump(10);
+    require(w.working(), "Agent search did not start");
+    connection.cancel();
+    collect(std::move(pending), true);
+    connection.reset_cancel();
+    pump(470);
+    require(!w.working() && lan.cancellations == 1, "Disconnected search was not cancelled");
+    pair(true);
+    act("printer-status");
+    require(w.working(), "Expected an in-progress GTK search");
+    call("instance_attach");
+    pump(300);
+    require(w.working() && lan.cancellations == 1, "Agent cancelled the user's search");
+    act("cancel");
+    require(!w.working() && lan.cancellations == 2, "User search cancellation failed");
+    lan.check_delay_ms = 100;
+    pair(true);
+
+    auto reports  = request("discover");
+    auto redacted = [&](const Json& data) {
+        for (auto hidden : {"192.168.", "fingerprint", "mock-device", "mock-task", "camera", "light", "address", "Plate123.gcode"})
+            require(data.dump().find(hidden) == std::string::npos, "Leaked printer details");
+    };
+    redacted(reports);
     auto print          = revision(p);
     print["printer_id"] = reports.at("printers").front().at("printer_id");
-    print["slice_id"]   = "old";
+    auto selected       = [&](std::string action, bool fail = false) {
+        return call("printer_request", {{"action", action}, {"printer_id", print.at("printer_id")}}, fail);
+    };
+    auto status = [&] {
+        auto data = selected("status");
+        redacted(data);
+        return Json(data.at("printers").front());
+    };
+    auto refresh = [&] {
+        auto data = selected("refresh");
+        require(data.at("printers").front().at("printer_id") == print.at("printer_id"), "Printer identity changed");
+    };
+    require(reports.at("printers").size() == 2 && reports.at("printers").back().at("status") == "cloud", "Missing cloud state");
+    print["slice_id"] = "old";
     call("print_request_review", print, true);
-    print["slice_id"] = result.at("slices").front().at("slice_id");
-    auto review       = call("print_request_review", print);
-    pump(500);
-    auto sent = App::fs::path(g_get_user_config_dir()) / "sent.gcode";
-    require(review.at("state") == "pending" && visible() && !App::fs::exists(sent), "Review started printer");
-    auto start = button_named(GTK_WIDGET(visible()), "Start Print");
-    require(start && !gtk_widget_is_sensitive(start), "Start enabled before readiness");
-    adw_dialog_close(visible());
-    pump(520);
-    auto status = [&] { return call("review_status", {{"review_id", review.at("review_id")}}).at("state").get<std::string>(); };
-    require(status() == "dismissed" && !App::fs::exists(sent), "Dismissal was not recorded");
-    review = call("print_request_review", print);
-    pump(500);
-    auto dialog = GTK_WIDGET(visible());
-    require(dialog, "No second review");
-    auto ready = row(dialog, "Bed clear, nozzle and spools checked");
-    adw_switch_row_set_active(ADW_SWITCH_ROW(ready), true);
-    adw_combo_row_set_selected(ADW_COMBO_ROW(descendant(dialog, ADW_TYPE_COMBO_ROW)), 1);
-    start = button_named(dialog, "Start Print");
-    require(gtk_widget_is_sensitive(start) && gtk_widget_activate(start), "Simulator readiness failed");
-    pump(500);
+    require(status().at("live") && lan.watching, "Status did not select the printer");
+    require(request("last").at("printers").front().at("printer_id") == print.at("printer_id"), "Lost active identity");
+    auto checks = lan.checks;
+    require(status().at("can_start_review") && lan.checks == checks, "Polling reconnected the printer");
+    auto inspect = [&] { print["slice_id"] = call("project_inspect").at("plates").front().at("slice_id"); };
+    inspect();
+    Json review;
+    auto state       = [&] { return call("review_status", {{"review_id", review.at("review_id")}}).at("state").get<std::string>(); };
+    auto open_review = [&] {
+        review = call("print_request_review", print);
+        pump(510);
+        require(visible() && state() == "pending" && !lan.sent && !lan.watching, "Review bypassed authorization");
+        auto start = button_named(GTK_WIDGET(visible()), "Start Print");
+        require(start && !gtk_widget_is_sensitive(start), "Start enabled before readiness");
+    };
+    auto approve = [&](bool wait_for_print = true) {
+        auto dialog = GTK_WIDGET(visible());
+        auto ready  = row(dialog, "Bed clear, nozzle and spools checked");
+        adw_switch_row_set_active(ADW_SWITCH_ROW(ready), true);
+        adw_combo_row_set_selected(ADW_COMBO_ROW(descendant(dialog, ADW_TYPE_COMBO_ROW)), 1);
+        auto start = button_named(dialog, "Start Print");
+        require(gtk_widget_is_sensitive(start) && gtk_widget_activate(start), "Simulator readiness failed");
+        pump(500);
+        if (wait_for_print)
+            wait(w);
+    };
+    open_review();
+    request("discover", true);
+    require(!status().at("live") && lan.checks == checks, "Query interrupted print review");
+    dismiss();
+    require(state() == "dismissed" && !lan.sent && !lan.selected, "Dismissal sent a print or leaked the session");
+    call("print_request_review", print, true);
+    refresh();
+    open_review();
+    call("instance_attach");
+    pump(400);
+    approve();
+    require(!lan.sent && !visible() && lan.print_attempts == 0, "Revoked review sent a print");
+    pair(true);
+    inspect();
+    print["printer_id"] = request("last").at("printers").front().at("printer_id");
+    for (auto [error, expected] :
+         std::initializer_list<std::pair<App::Lan::Error, std::string>>{{App::Lan::Error::Changed, "invalidated"},
+                                                                        {App::Lan::Error::Refused, "refused"},
+                                                                        {App::Lan::Error::Cancelled, "cancelled"},
+                                                                        {App::Lan::Error::Uncertain, "unconfirmed"}}) {
+        lan.print_error = error;
+        auto attempts   = lan.print_attempts;
+        open_review();
+        approve();
+        require(state() == expected && ADW_IS_ALERT_DIALOG(visible()), "Incorrect transfer outcome");
+        dismiss();
+        require(!lan.sent && lan.print_attempts == attempts + 1, "Unexpected automatic retry");
+        // Each additional approval below is a separate, simulated user decision.
+        refresh();
+    }
+    lan.print_error.reset();
+    open_review();
+    auto reviewed   = w.preview();
+    lan.defer_print = true;
+    approve(false);
+    require(w.working() && state() == "transferring" && !status().at("live"), "Lost a pending transfer");
+    request("discover", true);
+    selected("refresh", true);
+    lan.finish_print();
     wait(w);
-    std::ifstream received(sent, std::ios::binary);
-    require(status() == "accepted" && std::string(std::istreambuf_iterator<char>(received), {}) == w.preview()->gcode,
-            "Simulator did not receive reviewed bytes");
-    adw_dialog_close(visible());
+    require(state() == "accepted" && lan.sent && lan.sent.get() == &reviewed->gcode && *lan.sent == w.preview()->gcode,
+            "Simulator did not receive the exact reviewed preview");
+    auto live = status();
+    require(live.at("status") == "printing" && live.at("metrics").at("layer") == 70 && live.at("can_pause") && !live.at("can_resume") &&
+                live.at("age_ms") >= 0,
+            "Wrong live status");
+    auto control = [&](const char* action, bool fail = false) {
+        return call("printer_request", {{"action", action}, {"printer_id", print.at("printer_id")}, {"job_id", live.at("job_id")}}, fail);
+    };
+    selected("pause", true);
+    control("resume", true);
+    // A task can disappear and return with the same identity between reads.
+    lan.change_task();
+    lan.change_task();
+    control("pause", true);
+    require(status().at("job_id") != live.at("job_id"), "Reused a stale job handle");
+    live = status();
+    control("pause");
     pump(550);
-    auto refresh = call("printer_request", {{"action", "status"}, {"printer_id", print.at("printer_id")}});
-    require(refresh.at("printers").front().at("printer_id") == print.at("printer_id"), "Lost printer identity");
-    call("printer_request", {{"action", "camera"}, {"printer_id", print.at("printer_id")}});
-    pump(800);
-    require(visible() && descendant(GTK_WIDGET(visible()), GTK_TYPE_PICTURE), "Missing simulated camera");
-    adw_dialog_close(visible());
+    require(ADW_IS_ALERT_DIALOG(visible()) && lan.controls.empty(), "Pause bypassed confirmation");
+    dismiss();
+    require(lan.controls.empty(), "Dismissal sent printer control");
+    control("pause");
     pump(550);
-    adw_dialog_close(visible());
+    lan.change_task();
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(visible()), "apply");
+    dismiss();
+    require(lan.controls.empty() && ADW_IS_ALERT_DIALOG(visible()), "Applied a control to a replacement job");
+    dismiss();
+    live = status();
+    control("pause");
     pump(550);
-    auto control = sent.parent_path() / "control";
-    call("printer_request", {{"action", "pause"}, {"printer_id", print.at("printer_id")}});
-    pump(550);
-    require(ADW_IS_ALERT_DIALOG(visible()) && !App::fs::exists(control), "Pause bypassed confirmation");
-    adw_dialog_close(visible());
-    pump(550);
-    require(!App::fs::exists(control), "Dismissal sent printer control");
-    adw_dialog_close(visible());
-    pump(550);
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(visible()), "apply");
+    dismiss();
+    require(lan.controls == std::vector<App::Lan::Action>{App::Lan::Action::Pause} && status().at("can_resume"), "Missing confirmed pause");
+    // Open video from GTK only. Agent reads must preserve both native views.
+    require(lan.streams == 0 && lan.changes.empty(), "Agent touched printer peripherals");
+    auto camera = row(GTK_WIDGET(visible()), "Printer Camera");
+    adw_action_row_activate(ADW_ACTION_ROW(camera));
+    pump(510);
+    auto viewer = camera_window();
+    require(viewer && lan.streaming, "Missing local viewer");
+    checks = lan.checks;
+    dismiss();
+    selected("refresh", true);
+    request("discover", true);
+    selected("camera", true);
+    selected("light", true);
+    require(status().at("status") == "paused" && lan.checks == checks && lan.streaming && lan.streams == 1 && lan.changes.empty(),
+            "Agent disturbed local playback");
+    view["mode"] = "prepare";
+    view.erase("layer");
+    view.erase("end_layer");
+    call("desktop_view", view);
+    require(lan.streaming && lan.watching, "Prepare interrupted the user's stream");
+    selected("monitor");
+    pump(440);
+    gtk_window_close(viewer);
+    pump(480);
+    require(!lan.streaming && lan.watching && lan.checks == checks, "Monitor reopened a connection");
+    lan.disconnect();
+    selected("status", true);
+    control("resume", true);
+    dismiss();
+    lan.change_device();
+    selected("refresh", true);
+    selected("status", true);
     act("share-agent");
     call("project_inspect", Json::object(), true);
     require(!call("instance_attach").at("live").get<bool>(), "Failed to detach");

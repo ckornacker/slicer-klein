@@ -1,56 +1,65 @@
 #include "Forms.hpp"
-#include "LanClient.hpp"
+#include "PrinterCoordinator.hpp"
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <fstream>
-#include <sstream>
 
 namespace SlicerKlein::Gnome {
 using namespace App;
-using Lan::Json;
+using Json = nlohmann::json;
+using Lan::Report;
+using Lan::Status;
 namespace {
-std::string status_text(const Json& report)
+std::string message(const Lan::Problem& problem)
 {
-    auto status = report.at("status").get<std::string>();
-    if (report.value("reason", "") == "cloud")
-        return _("LAN Mode is off");
-    if (status == "unavailable")
-        return _("No response");
-    if (report.at("metrics").contains("error"))
-        return _("Printer error ") + report.at("metrics").at("error").dump();
-    if (status == "idle")
-        return _("Idle");
-    if (status == "printing")
-        return _("Printing");
-    if (status == "paused")
-        return _("Paused");
-    if (status == "busy")
-        return _("Busy");
-    return _("Unknown state");
-}
-
-std::string name_for(const Json& report)
-{
-    auto name = report.value("name", "");
-    if (name.empty())
-        name = report.value("model", "");
-    return name.empty() ? report.value("address", "") : name + "  ·  " + report.at("address").get<std::string>();
-}
-
-std::string normalized(std::string text)
-{
-    std::replace(text.begin(), text.end(), ',', ' ');
-    std::istringstream    input(text);
-    std::string           address, list;
-    std::set<std::string> seen;
-    while (input >> address) {
-        g_autoptr(GInetAddress) ip = g_inet_address_new_from_string(address.c_str());
-        if (!ip || g_inet_address_get_family(ip) != G_SOCKET_FAMILY_IPV4 || !g_inet_address_get_is_site_local(ip))
-            throw std::runtime_error(_("Enter private IPv4 addresses separated by spaces."));
-        if (seen.insert(address).second)
-            list += (list.empty() ? "" : " ") + address;
+    using Lan::Error;
+    switch (problem.reason) {
+    case Error::Cloud: return _("Turn on LAN Mode on the printer, then check its address again.");
+    case Error::Busy: return _("The printer is busy or reports an error. Check its screen before trying again.");
+    case Error::Changed: return _("The printer or the active job changed. Check the printer again.");
+    case Error::Filament: return _("The filament changed or a slot is empty. Check the spools and choose again.");
+    case Error::Refused: return _("Printer error ") + std::to_string(problem.code) + _(". Check the printer screen before sending again.");
+    case Error::Slice: return _("The G-code does not match the reviewed setup. Slice the plate again.");
+    case Error::Uncertain:
+        return _("No confirmation from the printer. Check the printer screen before trying again. The job may already be running.");
+    default: return _("Cannot reach the printer. Check its address and LAN mode, then try again.");
     }
-    if (seen.size() > 16)
-        throw std::runtime_error(_("Enter up to 16 local printer addresses."));
+}
+
+std::string status_text(const Report& report)
+{
+    if (report.error)
+        return _("Printer error ") + std::to_string(report.error);
+    switch (report.status) {
+    case Status::Cloud: return _("LAN Mode is off");
+    case Status::Unavailable: return _("No response");
+    case Status::Idle: return _("Idle");
+    case Status::Printing: return _("Printing");
+    case Status::Paused: return _("Paused");
+    case Status::Busy: return _("Busy");
+    default: return _("Unknown state");
+    }
+}
+
+std::string name_for(const Report& report)
+{
+    const auto& name = report.name.empty() ? report.model : report.name;
+    return name.empty() ? report.device.address : name + "  ·  " + report.device.address;
+}
+
+std::string normalized(const std::string& text)
+{
+    if (text.find_first_not_of(" ,\t\r\n") == std::string::npos)
+        return {};
+    std::string list;
+    try {
+        for (auto& address : Lan::addresses(text))
+            list += (list.empty() ? "" : " ") + address;
+    } catch (const Lan::Problem& error) {
+        if (error.reason == Lan::Error::TooManyHosts)
+            throw std::runtime_error(_("Enter up to 16 local printer addresses."));
+        throw std::runtime_error(_("Enter private IPv4 addresses separated by spaces."));
+    }
     return list;
 }
 
@@ -69,14 +78,6 @@ GtkWidget* link_row(Form& f, const std::string& title, const std::string& note, 
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), true);
     fired(row, "activated", std::move(fn));
     return row;
-}
-
-std::string paint_color(const Json& item)
-{
-    auto&            rgb  = item.at("paint_color");
-    g_autofree char* text = g_strdup_printf("#%02X%02X%02X", rgb.at(0).get<unsigned>(), rgb.at(1).get<unsigned>(),
-                                            rgb.at(2).get<unsigned>());
-    return text;
 }
 
 void swatch(GtkWidget* row, const std::string& color)
@@ -101,16 +102,10 @@ void swatch(GtkWidget* row, const std::string& color)
     adw_action_row_add_prefix(ADW_ACTION_ROW(row), dot);
 }
 
-std::string slot_label(const Json& slot)
+std::string slot_label(const Lan::Spool& slot)
 {
-    return "ACE " + std::to_string(slot.at("box").get<int>() + 1) + "  ·  " + _("Slot ") +
-           std::to_string(slot.at("index").get<unsigned>() + 1) + "  ·  " + slot.at("material").get<std::string>() + "  " +
-           slot.at("color").get<std::string>();
-}
-
-Json command_for(const Json& report, const char* op)
-{
-    return {{"op", op}, {"address", report.at("address")}, {"device", report.at("device")}, {"task", report.at("task")}};
+    return "ACE " + std::to_string(slot.box + 1) + "  ·  " + _("Slot ") + std::to_string(slot.index + 1) + "  ·  " + slot.material + "  " +
+           slot.color;
 }
 
 void confirm(GtkWindow* parent, const char* title, const std::string& body, const char* label, Action fn, bool destructive = false)
@@ -148,6 +143,20 @@ void Window::bind_printers()
             printer_addresses = normalized(line);
         } catch (const std::exception&) {}
     }
+    std::ifstream recent(setup_file.parent_path() / "last-printer");
+    if (std::getline(recent, line) && line.size() <= 15) {
+        try {
+            auto addresses = Lan::addresses(line);
+            if (addresses.size() == 1 && line == addresses.front())
+                last_printer = line;
+        } catch (const Lan::Problem&) {}
+    }
+    action("printer-status", "<Control><Shift>p", [this] {
+        if (printers.live())
+            show_printer(printers.monitor->current());
+        else if (!last_printer.empty())
+            check_printers(false, false, last_printer);
+    });
     action("printers", nullptr, [this] { printer_setup(false); });
     action("print", "<Control>p", [this] { printer_setup(true); });
 }
@@ -191,99 +200,181 @@ void Window::printer_setup(bool printing)
     f.show(window());
 }
 
-void Window::check_printers(bool printing, bool discover)
+// Dialog transitions overlap during the libadwaita closing animation. Only
+// the current owner may release a session, never an outgoing chooser/review.
+void Window::own_printer_dialog(AdwDialog* dialog)
 {
-    job(discover ? _("Finding printers…") : _("Checking LAN printers…"),
-        [this, printing, discover, hosts = printer_addresses, output = result] {
-            auto reports = Lan::request({{"op", discover ? "find" : "check"}, {"addresses", hosts}}).at("reports");
-            return [this, reports, printing, discover, output] {
-                if (printing && (!output || output != result))
-                    throw std::runtime_error(_("Slice again before sending."));
-                if (reports.empty()) {
-                    printer_setup(printing);
-                    info(_("No Printers Found"), _("Check LAN mode and enter the IP address shown on the printer."));
-                    return;
-                }
-                if (!reports.is_array() || reports.size() > 16)
-                    throw std::runtime_error(_("Invalid printer reports."));
-                auto select = [this, printing, discover](const Json& report) {
-                    auto host = normalized(report.at("address"));
-                    if (discover)
-                        printer_addresses = host;
-                    store_text(setup_file.parent_path() / "printers", printer_addresses);
-                    if (printing)
-                        review_print(report.dump());
-                    else
-                        show_printer(report.dump());
-                };
-                if (reports.size() == 1 && reports.front().at("status") != "unavailable") {
-                    select(reports.front());
-                    return;
-                }
-                Form f(_("Choose Printer"), 420);
-                f.group(_("Printers on this network"), _("If a printer does not respond, check LAN mode and its IP address."));
-                for (auto& r : reports) {
-                    auto row = link_row(f, name_for(r), status_text(r), "printer-network-symbolic", [=] {
-                        try {
-                            adw_dialog_close(f.dialog);
-                            select(r);
-                        } catch (const std::exception& e) {
-                            info(_("Check Printer"), e.what());
-                        }
-                    });
-                    gtk_widget_set_sensitive(row, r.at("status") != "unavailable");
-                }
-                f.group("");
-                link_row(f, _("Change Addresses"), "", "network-wired-symbolic", [=] {
-                    adw_dialog_close(f.dialog);
-                    printer_setup(printing);
-                });
-                f.show(window());
-            };
-        });
+    printer_dialog = dialog;
+    fired(dialog, "closed", [this, dialog] {
+        if (printer_dialog == dialog) {
+            printer_dialog  = nullptr;
+            request_control = {};
+            if (printers.monitor)
+                printers.monitor->detach();
+            else
+                printers.release();
+        }
+    });
 }
 
-void Window::review_print(const std::string& data, std::shared_ptr<Review> review)
+void Window::leave_printer_dialog()
 {
-    auto report     = Json::parse(data);
+    auto dialog     = printer_dialog;
+    printer_dialog  = nullptr;
+    request_control = {};
+    if (printers.monitor)
+        printers.monitor.reset();
+    else
+        printers.service->unwatch();
+    adw_dialog_close(dialog);
+}
+
+void Window::begin_printer_job(const char* status)
+{
+    busy = true;
+    refresh();
+    gtk_label_set_text(GTK_LABEL(get("summary")), status);
+}
+
+void Window::finish_printer_job(Action finish)
+{
+    busy = false;
+    refresh();
+    try {
+        finish();
+    } catch (const std::exception& e) {
+        printers.release();
+        info(_("Could Not Complete the Operation"), e.what());
+    }
+    if (closing && gtk_window_get_application(window())) {
+        closing = false;
+        gtk_window_close(window());
+    }
+}
+
+void Window::probe_printers(std::optional<std::string> hosts, Lan::Completion<Lan::Reports> done, Grant owner)
+{
+    bool discover = !hosts;
+    printers.check(
+        std::move(hosts), [this, done = std::move(done)](auto reply) { finish_printer_job([&] { done(std::move(reply)); }); },
+        std::move(owner));
+    // Busy and initialization failures may complete synchronously.
+    if (printers.checking())
+        begin_printer_job(discover ? _("Finding printers…") : _("Checking LAN printers…"));
+}
+
+void Window::check_printers(bool printing, bool discover, std::string address)
+{
+    if (busy)
+        return;
+    auto hosts = discover ? std::nullopt : std::optional{address.empty() ? printer_addresses : address};
+    probe_printers(hosts, [this, printing, discover, output = result](auto reply) {
+        if (closing) {
+            printers.release();
+            return;
+        }
+        if (auto error = std::get_if<Lan::Problem>(&reply)) {
+            if (error->reason != Lan::Error::Cancelled)
+                throw std::runtime_error(message(*error));
+            return;
+        }
+        const auto& reports = std::get<Lan::Reports>(reply);
+        if (printing && (!output || output != result))
+            throw std::runtime_error(_("Slice again before sending."));
+        if (reports.empty()) {
+            printer_setup(printing);
+            info(_("No Printers Found"), _("Check LAN mode and enter the IP address shown on the printer."));
+            return;
+        }
+        auto select = [this, printing, discover](const Report& report) {
+            printers.service->select(report.device);
+            if (discover)
+                printer_addresses = normalized(report.device.address);
+            last_printer = normalized(report.device.address);
+            enable("printer-status", true);
+            try {
+                store_text(setup_file.parent_path() / "last-printer", last_printer);
+                store_text(setup_file.parent_path() / "printers", printer_addresses);
+            } catch (const std::exception& e) {
+                toast(e.what());
+            }
+            if (printing)
+                review_print(report);
+            else
+                show_printer(report);
+        };
+        auto available = [](const Report& r) { return r.status != Status::Unavailable && r.status != Status::Cloud; };
+        if (reports.size() == 1 && available(reports.front())) {
+            select(reports.front());
+            return;
+        }
+        Form f(_("Choose Printer"), 420);
+        own_printer_dialog(f.dialog);
+        f.group(_("Printers on this network"), _("If a printer does not respond, check LAN mode and its IP address."));
+        for (auto& r : reports) {
+            auto row = link_row(f, name_for(r), status_text(r), "printer-network-symbolic", [=] {
+                if (printer_dialog != f.dialog)
+                    return;
+                leave_printer_dialog();
+                try {
+                    select(r);
+                } catch (const std::exception& e) {
+                    printers.release();
+                    info(_("Check Printer"), e.what());
+                }
+            });
+            gtk_widget_set_sensitive(row, available(r));
+        }
+        f.group("");
+        link_row(f, _("Change Addresses"), "", "network-wired-symbolic", [=] {
+            adw_dialog_close(f.dialog);
+            printer_setup(printing);
+        });
+        f.show(window());
+    });
+}
+
+void Window::review_print(const Report& report, std::shared_ptr<PrintReview> review)
+{
     auto output     = result;
     auto generation = history.generation();
-    if (review)
-        review->state = "unavailable";
+    auto document   = history.document_id();
+    auto plate      = project().plate().id;
     if (!output || output->machine != project().machine || profiles->machine(project()).model != "Anycubic Kobra 4")
         throw std::runtime_error(_("Slice again before sending."));
-    if (!report.at("kobra").get<bool>()) {
+    if (!report.kobra) {
+        printers.release();
         info(_("Printer Mismatch"), name_for(report) + "\n" + _("This plate requires an Anycubic Kobra 4."));
         return;
     }
-    if (report.at("status") != "idle" || report.at("metrics").contains("error")) {
-        show_printer(data);
+    if (report.status != Status::Idle || report.error) {
+        show_printer(report);
         toast(_("The printer must be idle before you can send this plate."));
         return;
     }
-    const auto&       gcode  = output->gcode;
-    const std::string prefix = "; paint_info = ";
-    auto              start  = gcode.find(prefix);
-    if (start == gcode.npos || start > 131072)
+    Lan::PrintRequest command;
+    command.device  = report.device;
+    command.machine = output->machine;
+    command.gcode   = std::shared_ptr<const std::string>(output, &output->gcode);
+    auto& paints    = command.paints;
+    try {
+        paints = Lan::slice_paints(*command.gcode);
+    } catch (const Lan::Problem& e) {
+        if (e.reason == Lan::Error::Filament)
+            throw std::runtime_error(
+                _("LAN printing supports one external spool or up to four slots on the first ACE. Use USB for other jobs."));
         throw std::runtime_error(_("No filament information in this slice. Export G-code for USB printing."));
-    start += prefix.size();
-    auto paints = Json::parse(gcode.substr(start, gcode.find('\n', start) - start), nullptr, false);
-    if (!paints.is_array() || paints.empty() || paints.size() > 4)
-        throw std::runtime_error(
-            _("LAN printing supports one external spool or up to four slots on the first ACE. Use USB for other jobs."));
-    Json command       = command_for(report, "start");
-    command["machine"] = output->machine;
-    command["size"]    = gcode.size();
-    command["paints"]  = paints;
+    }
     if (paints.size() > 1) {
         size_t compatible = 0;
-        for (auto& slot : report.at("slots"))
-            if (slot.at("box") == 0 && slot.at("material") == "PLA" && slot.at("color") != "")
+        for (auto& slot : report.slots)
+            if (slot.box == 0 && slot.material == "PLA" && slot.color != "")
                 ++compatible;
         if (compatible < paints.size())
             throw std::runtime_error(_("Load one PLA spool for each color in the first ACE, then check the printer again."));
     }
     Form f(_("Review Print"), paints.size() == 1 ? 580 : 690);
+    own_printer_dialog(f.dialog);
     f.group(name_for(report), _("Idle  ·  Kobra 4  ·  Local network"));
     f.detail(project().plate().name,
              output->duration + "  ·  " + output->grams + " g  ·  " + std::to_string(output->layers.size()) + _(" layers"));
@@ -293,31 +384,31 @@ void Window::review_print(const std::string& data, std::shared_ptr<Review> revie
     f.group(_("Filament source"), _("Match each color to a loaded spool. Only slots with the correct material are listed."));
     struct Choice
     {
-        GtkWidget*        row;
-        std::vector<Json> slots;
+        GtkWidget*                             row;
+        std::vector<std::optional<Lan::Spool>> slots;
     };
     std::vector<Choice> choices;
     std::set<unsigned>  suggested;
     for (auto& paint : paints) {
-        unsigned                 index    = paint.at("paint_index");
-        auto                     color    = paint_color(paint);
-        auto                     material = paint.at("material_type").get<std::string>();
-        auto                     id       = project().material(index + 1);
-        std::vector<std::string> labels{_("Choose a spool")};
-        std::vector<Json>        slots{nullptr};
-        unsigned                 initial = 0;
-        for (auto& slot : report.at("slots")) {
-            if (slot.at("box") != 0 || slot.at("material") != material || slot.at("color") == "" || material == "TPU")
+        unsigned                               index    = paint.index;
+        auto                                   color    = paint.color;
+        auto                                   material = paint.material;
+        auto                                   id       = project().material(index + 1);
+        std::vector<std::string>               labels{_("Choose a spool")};
+        std::vector<std::optional<Lan::Spool>> slots{std::nullopt};
+        unsigned                               initial = 0;
+        for (auto& slot : report.slots) {
+            if (slot.box != 0 || slot.material != material || slot.color == "" || material == "TPU")
                 continue;
-            if (slot.at("color") == color && !initial && suggested.insert(slot.at("index").get<unsigned>()).second)
+            if (slot.color == color && !initial && suggested.insert(slot.index).second)
                 initial = slots.size();
             labels.push_back(slot_label(slot));
             slots.push_back(slot);
         }
         if (paints.size() == 1) {
             labels.push_back(_("External spool"));
-            slots.push_back("external");
-            if (slots.size() == 2 && report.at("slots").empty())
+            slots.push_back(std::nullopt);
+            if (slots.size() == 2 && report.slots.empty())
                 initial = 1;
         }
         auto row = f.choice(_("Slot ") + std::to_string(index + 1) + "  ·  " + id.substr(0, id.find(" @")) + "  ·  " + color, labels,
@@ -337,9 +428,9 @@ void Window::review_print(const std::string& data, std::shared_ptr<Review> revie
         bool               valid = active(ready), repeated = false;
         for (auto& choice : choices) {
             auto& target = choice.slots.at(index_of(choice.row));
-            if (target.is_null())
+            if (index_of(choice.row) == 0)
                 valid = false;
-            if (target.is_object() && !used.insert(target.at("index").get<unsigned>()).second)
+            if (target && !used.insert(target->index).second)
                 repeated = true;
         }
         gtk_widget_set_visible(duplicate, repeated);
@@ -349,83 +440,81 @@ void Window::review_print(const std::string& data, std::shared_ptr<Review> revie
         changed(choice.row, "selected", update);
     changed(ready, "active", update);
     update();
+    using State = PrintReview::State;
     if (review) {
-        review->state = "pending";
+        review->state = State::Pending;
         fired(f.dialog, "closed", [review] {
-            if (std::string(review->state.load()) == "pending")
-                review->state = "dismissed";
+            if (review->state == State::Pending)
+                review->state = State::Dismissed;
         });
     }
     clicked(next, [=]() mutable {
-        if ((review && !review->active) || history.generation() != generation) {
+        if (busy || printer_dialog != f.dialog || !active(ready) || !gtk_widget_is_sensitive(next))
+            return;
+        if (output != result || document != history.document_id() || generation != history.generation() || plate != project().plate().id ||
+            (review && (!review->grant->active || review->state != State::Pending))) {
+            if (review)
+                review->state = State::Invalidated;
             adw_dialog_close(f.dialog);
-            toast(_("Slice again before sending."));
+            toast(_("Print review expired. Check the plate and printer again."));
             return;
         }
-        if (busy || output != result || !active(ready) || !gtk_widget_is_sensitive(next))
-            return;
         gtk_widget_set_sensitive(next, false);
         for (auto& choice : choices)
-            command["targets"].push_back(choice.slots.at(index_of(choice.row)));
+            command.targets.push_back(choice.slots.at(index_of(choice.row)));
+        leave_printer_dialog();
         if (review)
-            review->state = "transferring";
-        adw_dialog_close(f.dialog);
-        printer_command(command.dump(), output, review);
+            review->state = State::Transferring;
+        send_print(std::move(command), review);
     });
     f.show(window());
 }
 
-void Window::printer_command(const std::string& command, std::shared_ptr<Result> output, std::shared_ptr<Review> review)
+void Window::send_print(Lan::PrintRequest request, std::shared_ptr<PrintReview> review)
 {
-    auto transfer = std::make_shared<bool>(true);
-    auto update   = [this, token = std::weak_ptr<bool>(transfer)](int percent) {
-        auto apply = new Action([this, token, percent] {
-            if (token.expired())
-                return;
-            std::string text = percent == 100 ? _("Waiting for the printer to start…") :
-                                                  _("Sending plate… ") + std::to_string(percent) + "%";
-            gtk_label_set_text(GTK_LABEL(get("summary")), text.c_str());
-        });
-        g_idle_add_full(
-            G_PRIORITY_DEFAULT,
-            [](gpointer data) -> gboolean {
-                (*static_cast<Action*>(data))();
-                return G_SOURCE_REMOVE;
-            },
-            apply, [](gpointer data) { delete static_cast<Action*>(data); });
+    begin_printer_job(_("Checking printer and sending plate…"));
+    auto update = [this](int percent) {
+        std::string text = percent == 100 ? _("Waiting for the printer to start…") : _("Sending plate… ") + std::to_string(percent) + "%";
+        gtk_label_set_text(GTK_LABEL(get("summary")), text.c_str());
     };
-    job(output ? _("Checking printer and sending plate…") : _("Waiting for printer…"), [this, command, output, transfer, update, review] {
-        Json report;
-        try {
-            report = Lan::request(Json::parse(command), output ? std::string_view(output->gcode) : std::string_view{}, update);
-            if (review)
-                review->state = "accepted";
-        } catch (...) {
-            if (review)
-                review->state = "unconfirmed";
-            throw;
-        }
-        return [this, report, output] {
-            if (output) {
-                try {
-                    auto path                = setup_file.parent_path() / "lan-history.json";
-                    auto records             = history_at(path);
-                    g_autoptr(GDateTime) now = g_date_time_new_now_local();
-                    g_autofree char* date    = g_date_time_format(now, "%Y-%m-%d %H:%M");
-                    records.insert(records.begin(), Json{{"date", date},
-                                                         {"printer", report.at("name")},
-                                                         {"job", report.at("job")},
-                                                         {"plate", project().plate().name},
-                                                         {"profile", project().machine}});
-                    if (records.size() > 30)
-                        records.erase(30);
-                    store_text(path, records.dump());
-                } catch (const std::exception&) {
-                    toast(_("Print accepted. Could not save local history."));
+    printers.service->execute(std::move(request), update, [this, review](auto reply) {
+        finish_printer_job([&] {
+            using State = PrintReview::State;
+            if (auto error = std::get_if<Lan::Problem>(&reply)) {
+                if (review) {
+                    switch (error->reason) {
+                    case Lan::Error::Uncertain: review->state = State::Unconfirmed; break;
+                    case Lan::Error::Refused: review->state = State::Refused; break;
+                    case Lan::Error::Cancelled: review->state = State::Cancelled; break;
+                    case Lan::Error::Changed:
+                    case Lan::Error::Filament:
+                    case Lan::Error::Slice: review->state = State::Invalidated; break;
+                    default: review->state = State::Unavailable; break;
+                    }
                 }
+                throw std::runtime_error(message(*error));
             }
-            show_printer(report.dump());
-        };
+            if (review)
+                review->state = State::Accepted;
+            auto& report = std::get<Report>(reply);
+            try {
+                auto path                = setup_file.parent_path() / "lan-history.json";
+                auto records             = history_at(path);
+                g_autoptr(GDateTime) now = g_date_time_new_now_local();
+                g_autofree char* date    = g_date_time_format(now, "%Y-%m-%d %H:%M");
+                records.insert(records.begin(), Json{{"date", date},
+                                                     {"printer", report.name},
+                                                     {"job", report.job},
+                                                     {"plate", project().plate().name},
+                                                     {"profile", project().machine}});
+                if (records.size() > 30)
+                    records.erase(30);
+                store_text(path, records.dump());
+            } catch (const std::exception&) {
+                toast(_("Print accepted. Could not save local history."));
+            }
+            show_printer(report);
+        });
     });
 }
 
@@ -445,77 +534,23 @@ void Window::print_history()
     f.show(window());
 }
 
-namespace {
-// The video dialog shares the monitor's connection. Some firmware accepts
-// only one LAN client. Frames in flight are ignored after the dialog closes.
-struct Camera
+void Window::show_printer(const Report& data)
 {
-    Lan::CameraSwitch toggle;
-    GtkWidget*        view   = nullptr;
-    GtkWidget*        status = nullptr;
-
-    AdwDialog* open(GtkWindow* parent)
-    {
-        auto dialog = adw_dialog_new();
-        adw_dialog_set_title(dialog, _("Printer Camera"));
-        adw_dialog_set_content_width(dialog, 680);
-        adw_dialog_set_content_height(dialog, 440);
-        auto toolbar = ADW_TOOLBAR_VIEW(adw_toolbar_view_new());
-        adw_toolbar_view_add_top_bar(toolbar, adw_header_bar_new());
-        view   = gtk_picture_new();
-        status = gtk_label_new(_("Connecting to camera…"));
-        gtk_label_set_wrap(GTK_LABEL(status), true);
-        adw_toolbar_view_add_bottom_bar(toolbar, status);
-        adw_toolbar_view_set_content(toolbar, view);
-        adw_dialog_set_child(dialog, GTK_WIDGET(toolbar));
-        adw_dialog_present(dialog, GTK_WIDGET(parent));
-        if (!toggle || !toggle(true))
-            unavailable();
-        return dialog;
-    }
-
-    void unavailable()
-    {
-        if (!view)
-            return;
-        gtk_picture_set_paintable(GTK_PICTURE(view), nullptr);
-        gtk_label_set_text(GTK_LABEL(status), _("Camera unavailable. Check the printer and your FFmpeg installation."));
-        gtk_widget_set_visible(status, true);
-    }
-
-    void show(const Json& packet)
-    {
-        if (!view)
-            return;
-        if (!packet.contains("frame"))
-            return unavailable();
-        gsize size              = 0;
-        auto& payload           = packet.at("frame").get_ref<const std::string&>();
-        auto  pixels            = g_base64_decode(payload.c_str(), &size);
-        g_autoptr(GBytes) bytes = g_bytes_new_take(pixels, size);
-        if (size != 640 * 360 * 3)
-            return unavailable();
-        g_autoptr(GdkTexture) image = gdk_memory_texture_new(640, 360, GDK_MEMORY_R8G8B8, bytes, 640 * 3);
-        gtk_picture_set_paintable(GTK_PICTURE(view), GDK_PAINTABLE(image));
-        gtk_widget_set_visible(status, false);
-    }
-};
-} // namespace
-
-void Window::show_printer(const std::string& data, const std::string& requested)
-{
-    auto  report = std::make_shared<Json>(Json::parse(data));
-    auto& r      = *report;
-    Form  f(_("Printer Status"), 630);
-    auto  refresh = gtk_button_new_from_icon_name("view-refresh-symbolic");
+    printers.take_over();
+    auto        report = std::make_shared<Report>(data);
+    const auto& r      = data;
+    Form        f(_("Printer Status"), 630);
+    own_printer_dialog(f.dialog);
+    auto refresh = gtk_button_new_from_icon_name("view-refresh-symbolic");
     gtk_widget_set_tooltip_text(refresh, _("Refresh Reports"));
     adw_header_bar_pack_start(f.header, refresh);
     clicked(refresh, [=] {
-        Lan::stop_monitor(f.dialog);
-        adw_dialog_close(f.dialog);
-        check_printers(false, false);
+        if (printer_dialog != f.dialog || busy)
+            return;
+        leave_printer_dialog();
+        check_printers(false, false, report->device.address);
     });
-    f.group(name_for(r), r.value("model", "") + "  ·  " + r.value("firmware", ""));
+    f.group(name_for(r), r.model + "  ·  " + r.firmware);
     auto state = f.detail("", "");
     auto bar   = gtk_progress_bar_new();
     gtk_widget_set_margin_top(bar, 8);
@@ -532,52 +567,27 @@ void Window::show_printer(const std::string& data, const std::string& requested)
     gtk_box_append(GTK_BOX(actions), pause);
     gtk_box_append(GTK_BOX(actions), stop);
     adw_preferences_group_add(f.section, actions);
-    auto controls = [=](bool stopping) {
-        auto current = *report;
-        bool paused  = current.at("status") == "paused";
-        auto command = command_for(current, stopping ? "stop" : paused ? "resume" : "pause");
-        auto title   = stopping ? _("Stop This Print?") : paused ? _("Resume This Print?") : _("Pause This Print?");
-        auto label   = stopping ? _("Stop Print") : paused ? _("Resume") : _("Pause");
-        confirm(
-            window(), title, name_for(current) + "\n" + current.value("job", ""), label,
-            [=] {
-                if (busy || current.at("task") != report->at("task")) {
-                    info(_("Check Printer"), _("The printer or the active job changed. Check the printer again."));
-                    return;
-                }
-                Lan::stop_monitor(f.dialog);
-                adw_dialog_close(f.dialog);
-                printer_command(command.dump());
-            },
-            stopping);
-    };
-    clicked(pause, [=] { controls(false); });
-    clicked(stop, [=] { controls(true); });
-    auto   video = std::make_shared<Camera>();
-    Action open_camera;
-    if (r.value("camera", false) && r.value("kobra", false)) {
-        auto camera = gtk_button_new_from_icon_name("camera-video-symbolic");
-        gtk_widget_set_tooltip_text(camera, _("Printer Camera"));
-        adw_header_bar_pack_end(f.header, camera);
-        open_camera = [=] {
-            auto dialog = video->open(window());
-            fired(dialog, "closed", [video] {
-                video->view = video->status = nullptr;
-                if (video->toggle)
-                    video->toggle(false);
-            });
-        };
-        clicked(camera, open_camera);
+    GtkWidget *camera = nullptr, *light = nullptr;
+    if (r.kobra) {
+        if (!printers.monitor)
+            printers.monitor = std::make_shared<PrinterMonitor>(*printers.service, window(), r);
+        f.group("");
+        camera = f.detail(_("Printer Camera"), "");
+        adw_action_row_add_prefix(ADW_ACTION_ROW(camera), gtk_image_new_from_icon_name("camera-video-symbolic"));
+        auto indicator = gtk_image_new_from_icon_name("window-new-symbolic");
+        adw_action_row_add_suffix(ADW_ACTION_ROW(camera), indicator);
+        g_object_bind_property(camera, "activatable", indicator, "visible", G_BINDING_SYNC_CREATE);
+        light = f.toggle(_("Camera Light"), false);
+        adw_action_row_add_prefix(ADW_ACTION_ROW(light), gtk_image_new_from_icon_name("display-brightness-symbolic"));
     }
-    auto                                            slots = r.at("slots");
+    auto                                            slots = r.slots;
     std::vector<std::pair<GtkWidget*, std::string>> mappings;
     if (!slots.empty())
         f.group(_("Loaded spools"), _("Apply reported colors to the project. This will require a new slice."));
     for (auto& slot : slots) {
-        auto    color = slot.at("color").get<std::string>();
+        auto    color = slot.color;
         GdkRGBA parsed{};
-        if (!profiles->supports_slots(project()) || slot.at("material") != "PLA" || color.size() != 7 ||
-            !gdk_rgba_parse(&parsed, color.c_str())) {
+        if (!profiles->supports_slots(project()) || slot.material != "PLA" || color.size() != 7 || !gdk_rgba_parse(&parsed, color.c_str())) {
             swatch(f.detail(_("Reported spool"), slot_label(slot)), color);
             continue;
         }
@@ -596,34 +606,32 @@ void Window::show_printer(const std::string& data, const std::string& requested)
             bool edited = false;
             for (auto& choice : mappings)
                 edited |= index_of(choice.first) != 0;
-            gtk_widget_set_sensitive(apply_colors, edited && report->at("slots") == slots);
+            gtk_widget_set_sensitive(apply_colors, edited && report->slots == slots);
         };
         for (auto& choice : mappings)
             changed(choice.first, "selected", enable_apply);
         enable_apply();
     }
-    auto update = [=](const Json& current) {
-        *report      = current;
-        auto& stats  = current.at("metrics");
-        auto  metric = [&](const char* key) { return stats.contains(key) ? decimal(stats.at(key).get<double>()) : "—"; };
-        auto  label  = status_text(current);
-        auto  job    = current.value("job", "");
+    auto update = [=](const Report& current) {
+        *report     = current;
+        auto metric = [](auto value) { return value ? decimal(*value) : std::string("—"); };
+        auto label  = status_text(current);
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), label.c_str());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(state), job.c_str());
-        bool active_job = current.at("status") == "printing" || current.at("status") == "paused";
-        gtk_widget_set_visible(actions, active_job && current.value("kobra", false) && !current.value("task", "").empty());
-        gtk_button_set_label(GTK_BUTTON(pause), current.at("status") == "paused" ? _("Resume…") : _("Pause…"));
-        gtk_widget_set_visible(bar, active_job && stats.contains("progress"));
-        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), std::clamp(stats.value("progress", 0.) / 100, 0., 1.));
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(state), current.job.c_str());
+        bool active_job = current.status == Status::Printing || current.status == Status::Paused;
+        gtk_widget_set_visible(actions, active_job && current.kobra && !current.task.empty());
+        gtk_button_set_label(GTK_BUTTON(pause), current.status == Status::Paused ? _("Resume…") : _("Pause…"));
+        gtk_widget_set_visible(bar, active_job && current.progress.has_value());
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), std::clamp(current.progress.value_or(0) / 100, 0., 1.));
         gtk_widget_set_visible(progress, active_job);
-        auto text = metric("progress") + "%  ·  " + _("Layer") + " " + metric("layer") + " / " + metric("total") + "  ·  " +
-                    metric("minutes") + _(" min left");
+        auto text = metric(current.progress) + "%  ·  " + _("Layer") + " " + metric(current.layer) + " / " + metric(current.total) +
+                    "  ·  " + metric(current.minutes) + _(" min left");
         adw_action_row_set_subtitle(ADW_ACTION_ROW(progress), text.c_str());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(temperature), (metric("nozzle") + " °C  ·  " + metric("bed") + " °C").c_str());
-        gtk_widget_set_visible(last, !current.value("previous", "").empty());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(last),
-                                    (current.value("previous", "") + "  " + current.value("previous_state", "")).c_str());
-        if (current.at("slots") != slots) {
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(temperature),
+                                    (metric(current.nozzle) + " °C  ·  " + metric(current.bed) + " °C").c_str());
+        gtk_widget_set_visible(last, !current.previous.empty());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(last), (current.previous + "  " + current.previous_state).c_str());
+        if (current.slots != slots) {
             if (apply_colors)
                 gtk_widget_set_sensitive(apply_colors, false);
             for (auto& choice : mappings)
@@ -635,7 +643,7 @@ void Window::show_printer(const std::string& data, const std::string& requested)
     if (apply_colors)
         clicked(apply_colors, [=] {
             try {
-                if (report->at("slots") != slots)
+                if (report->slots != slots)
                     throw std::runtime_error(_("Spools changed. Refresh to see the new assignments."));
                 auto               p = project();
                 std::set<unsigned> used;
@@ -656,33 +664,64 @@ void Window::show_printer(const std::string& data, const std::string& requested)
                 info(_("Check Your Choices"), e.what());
             }
         });
-    f.show(window());
-    if (r.value("kobra", false))
-        video->toggle = Lan::monitor(
-            f.dialog, command_for(r, "watch"),
-            [=](const Json& packet) {
-                if (packet.contains("frame") || packet.contains("camera_error"))
-                    video->show(packet);
-                else
-                    update(packet);
-            },
+    auto disconnected = [=] {
+        report->task.clear();
+        report->slots.clear();
+        if (apply_colors)
+            gtk_widget_set_sensitive(apply_colors, false);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), _("Connection Lost"));
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(state), _("Refresh to reconnect."));
+        for (auto w : {actions, progress, temperature, bar})
+            gtk_widget_set_visible(w, false);
+        for (auto& choice : mappings)
+            gtk_widget_set_sensitive(choice.first, false);
+    };
+    auto controls = [=](Lan::Action action, Grant grant) {
+        const auto   status     = report->status;
+        bool         paused     = status == Status::Paused;
+        bool         stopping   = action == Lan::Action::Stop;
+        auto         generation = printers.monitor->job_generation();
+        Lan::Control command{report->device, report->task, action};
+        auto         title = stopping ? _("Stop This Print?") : paused ? _("Resume This Print?") : _("Pause This Print?");
+        auto         label = stopping ? _("Stop Print") : paused ? _("Resume") : _("Pause");
+        confirm(
+            window(), title, name_for(*report) + "\n" + report->job, label,
             [=] {
-                video->toggle = {};
-                video->unavailable();
-                (*report)["task"]  = "";
-                (*report)["slots"] = nullptr;
-                if (apply_colors)
-                    gtk_widget_set_sensitive(apply_colors, false);
-                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), _("Connection Lost"));
-                adw_action_row_set_subtitle(ADW_ACTION_ROW(state), _("Refresh to reconnect."));
-                for (auto w : {actions, progress, temperature, bar})
-                    gtk_widget_set_visible(w, false);
-                for (auto& choice : mappings)
-                    gtk_widget_set_sensitive(choice.first, false);
-            });
-    if (requested == "camera" && open_camera)
-        open_camera();
-    if (requested == "stop" || requested == "pause" || requested == "resume")
-        controls(requested == "stop");
+                if ((grant && !grant->active) || busy || printer_dialog != f.dialog || !printers.matches(command.device) ||
+                    generation != printers.monitor->job_generation() || command.task.empty() || command.task != report->task ||
+                    status != report->status) {
+                    info(_("Check Printer"), _("The printer or the active job changed. Check the printer again."));
+                    return;
+                }
+                // Keep the dialog in place while the worker checks and confirms the command.
+                adw_dialog_set_can_close(f.dialog, false);
+                gtk_widget_set_sensitive(f.page, false);
+                gtk_widget_set_sensitive(refresh, false);
+                printers.monitor->controlling(true);
+                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), _("Waiting for printer…"));
+                printers.service->execute(command, {}, [=](auto reply) {
+                    if (printer_dialog != f.dialog)
+                        return;
+                    adw_dialog_set_can_close(f.dialog, true);
+                    gtk_widget_set_sensitive(f.page, true);
+                    gtk_widget_set_sensitive(refresh, true);
+                    if (auto error = std::get_if<Lan::Problem>(&reply)) {
+                        // A refusal is distinct from losing contact. Discard stale controls.
+                        leave_printer_dialog();
+                        info(_("Check Printer"), message(*error));
+                        return;
+                    }
+                    printers.monitor->controlling(false);
+                    printers.monitor->receive(std::get<Report>(reply));
+                });
+            },
+            stopping);
+    };
+    request_control = controls;
+    clicked(pause, [=] { controls(report->status == Status::Paused ? Lan::Action::Resume : Lan::Action::Pause, {}); });
+    clicked(stop, [=] { controls(Lan::Action::Stop, {}); });
+    f.show(window());
+    if (r.kobra)
+        printers.monitor->attach(camera, light, update, disconnected);
 }
 } // namespace SlicerKlein::Gnome

@@ -96,6 +96,12 @@ def protocol(c):
     assert [t["name"] for t in tools] == sorted(set(t["name"] for t in tools))
     assert all(t["outputSchema"]["required"] == ["data"] for t in tools)
     c.outputs = {t["name"]: t["outputSchema"]["properties"]["data"] for t in tools}
+    printer = next(t for t in tools if t["name"] == "printer_request")
+    actions = printer["inputSchema"]["properties"]["action"]["enum"]
+    assert {"last", "status", "refresh"} <= set(actions)
+    assert not any(word in json.dumps(printer).lower() for word in ("camera", "light"))
+    assert sorted(actions) == sorted(a for v in printer["inputSchema"]["oneOf"]
+                                     for a in v["properties"]["action"]["enum"])
     preview = next(t for t in tools if t["name"] == "edit_preview")
     items = preview["inputSchema"]["properties"]["operations"]["items"]
     assert sorted(branch["properties"]["op"]["enum"][0] for branch in items["oneOf"]) == items["properties"]["op"]["enum"]
@@ -271,7 +277,9 @@ def project(c, root):
     assert external["layers"] == 20
     for item in [sid, external["slice_id"]]:
         c.call("print_request_review", True, slice_id=item, printer_id="mock", **revision(p))
-    c.call("printer_request", True, action="discover")
+    assert c.call("capabilities")["printing"] == {"granted": False}
+    for action in ("discover", "last", "camera", "light", "status", "pause"):
+        c.call("printer_request", True, action=action)
     return p, target, sid
 
 

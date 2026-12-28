@@ -20,9 +20,12 @@ supply the slicing executable, printer presets and matching plate artwork.
 The [tested package](agents/installed-anycubic.md) reports version 2.0.0.7.
 
 Build dependencies include CMake 3.21+, Make, a C++17 compiler with floating
-point `from_chars`, pkg-config, GTK 4.14+, libadwaita 1.8+, GLib tools, epoxy,
-Pango/Cairo, libarchive, libxml2, Gmsh headers and shared library, gettext and
-Python 3 for test fixtures. The build uses the repository's Eigen, NanoSVG and
+point `from_chars`, pkg-config, GTK 4.14+, libadwaita 1.8+, GLib 2.78+ with
+GIO Unix and GLib tools, epoxy, Pango/Cairo, libarchive, libxml2, Gmsh headers
+and shared library, gettext, libsoup 3, libmosquitto 2 and OpenSSL 3.
+Tests use Python 3 and the OpenSSL command-line tool. The camera test also
+uses the [video playback dependencies](#set-up-once).
+The build uses the repository's Eigen, NanoSVG and
 JSON headers and fetches a pinned Manifold 3.3.2 archive. Use the Adwaita icon
 theme and a driver with desktop OpenGL 3.3.
 
@@ -38,13 +41,16 @@ pass `-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold3d-3.3.2` at configure
 time. For an external Gmsh SDK, set `-DCMAKE_PREFIX_PATH=/path/to/sdk` to its
 prefix containing `include/gmsh.h` and `lib/libgmsh.so`. Use
 `-DGNOME_BUNDLE_GMSH=ON` to install a private copy of that library with the
-STEP helper. The tested SDK was Gmsh 4.14.1.
+STEP helper. The tested SDK was Gmsh 4.14.1. The default installation
+expects the system MQTT client library (`libmosquitto1` on Ubuntu). For a
+local SDK with no system copy, use `-DGNOME_BUNDLE_MOSQUITTO=ON` to install
+the library privately alongside Gmsh.
 
 ```sh
 cmake --install build-gnome --prefix "$HOME/.local"
 ```
 
-Keep `slicer-klein-step` and `slicer-klein-lan.py` beside `slicer-klein`. The desktop
+Keep `slicer-klein-step` beside `slicer-klein`. The desktop
 launcher uses the ID `io.github.ckornacker.SlicerKlein` and expects the
 installation’s bin directory on `PATH`. For a different trusted engine
 installation, override both defaults with paths from that installation.
@@ -63,8 +69,10 @@ CMake 3.23+ and adds `build-gnome/bin/slicer-klein-mcp` and the
 
 A local MCP client can build a private project or request access to a
 specific window. It can inspect settings, preview edits, pick surfaces in
-PNG views and inspect actual sliced paths. A person reviews and starts
-each print in Slicer Klein. See the [MCP guide](agents/mcp.md) for
+PNG views and inspect actual sliced paths. With a separate printer grant,
+it can read status and request native print review or job controls.
+A person confirms each action in Slicer Klein. The printer camera and
+light stay local to GTK. See the [MCP guide](agents/mcp.md) for
 Codex setup, file access, the key tag example and simulator tests.
 
 ## From first model to G-code
@@ -304,28 +312,23 @@ setups before sending a job.
 
 ## Local network printing
 
-**Experimental on Kobra 4.** This implementation uses the community
-[anycubic-lan](https://github.com/Nino6689/anycubic-lan) library and
-[documented LAN messages](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
-The GTK flow and file transfer have been exercised with simulated printers.
-This build still needs a supervised test on physical hardware.
+**Experimental on Kobra 4.** Slicer Klein builds its own C++ LAN client from
+the [community protocol documentation](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
+It runs locally without Python, a cloud account or an Anycubic network plugin.
+The GTK workflow and network protocol have been tested with simulated printers.
+Printing, live video and camera light control still need supervised validation on a physical Kobra 4.
 
 ### Set up once
 
-Use Python 3.13 or newer. Install FFmpeg if you want to view a printer camera.
+On Ubuntu, the additional build packages are `libsoup-3.0-dev`,
+`libmosquitto-dev` and `libssl-dev`. The LAN client is linked directly
+into Slicer Klein. If you previously configured a Python environment
+for LAN printing, the application no longer uses it.
 
-```sh
-python3 -m venv build-gnome/device-env
-build-gnome/device-env/bin/python -m pip install --only-binary=:all: anycubic-lan==0.1.3
-export ANYCUBIC_LAN_PYTHON="$PWD/build-gnome/device-env/bin/python"
-cmake --preset gnome -DGNOME_LAN_PYTHON="$ANYCUBIC_LAN_PYTHON"
-cmake --build --preset gnome --parallel 3
-```
-
-The runtime checks `ANYCUBIC_LAN_PYTHON` first, then the executable configured
-with `GNOME_LAN_PYTHON`, then `python3`. CTest uses the configured interpreter.
-An installed desktop launcher needs an interpreter that remains available
-after you close the shell or remove the build directory.
+The camera uses GTK’s built-in media player. It needs GTK with GStreamer
+support and system plugins for FLV and H.264. On Ubuntu, install
+`gstreamer1.0-plugins-good` and `gstreamer1.0-plugins-bad` if these are
+missing. Printing and status updates work independently of video playback.
 
 ### Send a plate
 
@@ -340,7 +343,8 @@ after you close the shell or remove the build directory.
 3. Choose **Find Printers** to send a local discovery request, or enter
    the private IPv4 address and choose **Check**. You can enter up to 16
    addresses separated by spaces. Select the intended printer by name and
-   address. A busy printer opens its status view.
+   address. **Cancel** or **Esc** stops a search. A busy printer opens its
+   status view.
 4. In **Review Print**, match the physical nozzle, plate and material to the
    settings shown. Confirm each color assignment. For one material you can
    choose the external spool. For multiple colors use separate matching PLA
@@ -355,28 +359,59 @@ after you close the shell or remove the build directory.
 
 ### Monitor and troubleshoot
 
-Open **LAN Printers…** from the main menu to check a printer without slicing.
+Choose **LAN Printers…** in the main menu and connect by IP or use **Find
+Printers**. You can do this with an empty plate. After the first connection,
+**Printer Status…** (**Ctrl+Shift+P**) goes straight to the last selected
+printer. The app only connects when you ask. To switch printers, return to
+**LAN Printers…**.
+
+- In **Printer Status**, select **Printer Camera**. The video opens in its
+  own window. Close the status dialog to work on a plate while you watch.
+  Use **F11** to toggle fullscreen and **Esc** to leave it. The viewer keeps
+  the camera’s aspect ratio and follows its frame rate automatically.
+  Playback starts muted. There are no frame-rate settings to adjust.
+- Use **Camera Light** in the status dialog or the sun button in the video
+  window. Both show the state reported by the printer. The controls stay
+  disabled until the Kobra 4 reports a camera light. Closing the viewer
+  leaves the light in its current state.
+- If the printer reports no camera, check the camera connection. For an
+  unavailable stream, close other viewers and select **Try Again**. If
+  no new picture arrives for 15 seconds, **Video Interrupted** replaces
+  the frozen image. If playback keeps failing, check the
+  [video plugins](#set-up-once). If the printer disconnects, refresh or
+  reopen **Printer Status**.
+
 The status dialog updates progress, layer, remaining time and temperatures
-when reported. Pause, resume and stop each ask for confirmation. Closing the
-dialog leaves the print running. The camera button appears if the printer
-reports a stream. **Apply Colors** copies selected PLA colors into the project
-and invalidates the slice. **Print History** lists the last 30 confirmed
-starts from this computer. It does not record completion.
+when reported. Pause, resume and stop each ask for confirmation and recheck
+the active job. The dialog and video share one session. Closing the last
+view disconnects and leaves the print running. Checking a new connection
+closes the old viewer. **Apply Colors** copies selected PLA colors into the
+project and invalidates the slice. **Print History** lists the last 30
+confirmed starts from this computer. It does not record completion.
 
 - If discovery fails, try the IP directly. If LAN Mode is off, enable it at
   the printer. Close other LAN clients or camera viewers if they compete for
   the connection. Use **Refresh** after reconnecting.
+- If the app asks you to check the spools again, verify the loaded material
+  and slot on the printer. Slicer Klein checks the ACE inventory again at
+  the start of a print. If the printer reported an external spool sensor,
+  that sensor must also respond before printing from the external spool.
 - The computer needs access to TCP 18910 and 9883 on the printer, plus
   18088 for video. Discovery uses UDP multicast on port 1900. A print uses
   a single-use HTTP download on a temporary TCP port on the computer. The
   selected printer must be able to connect back. Guest Wi-Fi isolation,
   VPN routing or a firewall can allow status checks while blocking the
   download. Keep the network private and avoid internet port forwarding.
-- The G-code and camera travel over local HTTP. Use a trusted network.
-  The helper accepts slices up to 512 MiB and needs temporary storage for
-  one copy. The printer can retain the downloaded file. The app saves
-  addresses in `printers` and job metadata in `lan-history.json` in the
-  configuration directory. It does not save credentials or video there.
+- Use a trusted private network. Discovery, the initial credential exchange,
+  G-code and video use local unencrypted connections. MQTT uses TLS with a
+  self-signed certificate. The client checks that the printer identity and
+  certificate still match the selection before sending a job or control.
+  The initial selection cannot authenticate the printer against a trusted CA.
+- The client serves up to 512 MiB directly from the reviewed preview in
+  memory. The printer can retain the downloaded file. The app saves
+  addresses in `printers`, the selected IP in `last-printer` and job metadata
+  in `lan-history.json` in the configuration directory. It does not save
+  credentials or video there.
 
 ## Validation
 

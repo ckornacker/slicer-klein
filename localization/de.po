@@ -311,9 +311,6 @@ msgstr "Drucken"
 msgid "Slice Plate"
 msgstr "Slicen"
 
-msgid "Cancel Slice"
-msgstr "Slicen abbrechen"
-
 msgid "Export G-code"
 msgstr "G-Code exportieren"
 
@@ -1373,9 +1370,6 @@ msgstr "Keine Drucker gefunden"
 msgid "Check LAN mode and enter the IP address shown on the printer."
 msgstr "Prüfen Sie den LAN-Modus und geben Sie die am Drucker angezeigte IP-Adresse ein."
 
-msgid "Invalid printer reports."
-msgstr "Ungültige Druckerdaten."
-
 msgid "Choose Printer"
 msgstr "Drucker auswählen"
 
@@ -1481,9 +1475,6 @@ msgstr "Druckerkamera"
 msgid "Connecting to camera…"
 msgstr "Verbindung zur Kamera wird hergestellt…"
 
-msgid "Camera unavailable. Check the printer and your FFmpeg installation."
-msgstr "Kamera nicht verfügbar. Prüfen Sie den Drucker und die FFmpeg-Installation."
-
 msgid "Printer Status"
 msgstr "Druckerstatus"
 
@@ -1583,9 +1574,6 @@ msgstr "Verbindung verloren"
 msgid "Refresh to reconnect."
 msgstr "Aktualisieren Sie den Status, um die Verbindung wiederherzustellen."
 
-msgid "Could not open the LAN helper. Check the Python installation."
-msgstr "Das LAN-Hilfsprogramm konnte nicht gestartet werden. Prüfen Sie die Python-Installation."
-
 msgid "Turn on LAN Mode on the printer, then check its address again."
 msgstr "Aktivieren Sie den LAN-Modus am Drucker und prüfen Sie die Adresse erneut."
 
@@ -1606,9 +1594,6 @@ msgstr "Keine Bestätigung vom Drucker. Prüfen Sie vor einem erneuten Versuch d
 
 msgid "Cannot reach the printer. Check its address and LAN mode, then try again."
 msgstr "Drucker nicht erreichbar. Prüfen Sie die Adresse und den LAN-Modus und versuchen Sie es erneut."
-
-msgid "LAN printing needs Python 3.13 or newer with anycubic-lan 0.1.3. See README.md for setup."
-msgstr "Der LAN-Druck benötigt Python ab Version 3.13 mit anycubic-lan 0.1.3. Hinweise zur Einrichtung finden Sie in README.md."
 
 msgid "4. Print the plate"
 msgstr "4. Platte drucken"
@@ -2068,3 +2053,84 @@ msgstr "Wählen Sie diese Fenster-ID in Ihrem Agenten aus und erlauben Sie dann 
 
 msgid "Agent Sharing…"
 msgstr "Agentenfreigabe …"
+
+msgid "Printer Status…"
+msgstr "Druckerstatus…"
+
+msgid "The printer hasn’t reported a camera light."
+msgstr "Der Drucker hat keine Kamerabeleuchtung gemeldet."
+
+msgid "No camera detected. Check the camera cable."
+msgstr "Keine Kamera erkannt. Prüfen Sie das Kamerakabel."
+
+msgid "The printer hasn’t reported a camera."
+msgstr "Der Drucker hat keine Kamera gemeldet."
+
+msgid "Show the camera window"
+msgstr "Kamerafenster anzeigen"
+
+msgid "Watch live video in a separate window"
+msgstr "Livebild in einem eigenen Fenster ansehen"
+
+msgid "Camera Light"
+msgstr "Kamerabeleuchtung"
+
+msgid "The printer refused the light change."
+msgstr "Der Drucker hat die Änderung der Beleuchtung abgelehnt."
+
+msgid "Light change unconfirmed. Check the printer."
+msgstr "Änderung der Beleuchtung unbestätigt. Prüfen Sie den Drucker."
+
+msgid "Leave Fullscreen (Esc)"
+msgstr "Vollbild verlassen (Esc)"
+
+msgid "Fullscreen (F11)"
+msgstr "Vollbild (F11)"
+
+msgid "Live printer video"
+msgstr "Livebild der Druckerkamera"
+
+msgid "Try Again"
+msgstr "Erneut versuchen"
+
+msgid "Camera Not Detected"
+msgstr "Keine Kamera erkannt"
+
+msgid "Check the camera cable, then refresh Printer Status."
+msgstr "Prüfen Sie das Kamerakabel und aktualisieren Sie dann den Druckerstatus."
+
+msgid "Video Unavailable"
+msgstr "Video nicht verfügbar"
+
+msgid "Close other camera viewers and try again."
+msgstr "Schließen Sie andere Kameraprogramme und versuchen Sie es erneut."
+
+msgid "Cannot Reach Camera"
+msgstr "Kamera nicht erreichbar"
+
+msgid "Refresh or reopen Printer Status to reconnect."
+msgstr "Aktualisieren oder öffnen Sie den Druckerstatus erneut, um die Verbindung wiederherzustellen."
+
+msgid "Check the printer’s network connection and try again."
+msgstr "Prüfen Sie die Netzwerkverbindung des Druckers und versuchen Sie es erneut."
+
+msgid "Video Playback Unavailable"
+msgstr "Videowiedergabe nicht verfügbar"
+
+msgid "Install GStreamer support for GTK and try again."
+msgstr "Installieren Sie die GStreamer-Unterstützung für GTK und versuchen Sie es erneut."
+
+msgid "Cannot Play Video"
+msgstr "Video kann nicht wiedergegeben werden"
+
+msgid "Try again. If the problem continues, check that your system supports the camera’s video format."
+msgstr "Versuchen Sie es erneut. Prüfen Sie bei anhaltenden Problemen, ob Ihr System das Videoformat der Kamera unterstützt."
+
+msgid "Video Interrupted"
+msgstr "Video unterbrochen"
+
+msgid "The camera stopped sending frames. Try again to resume."
+msgstr "Die Kamera sendet keine Bilder mehr. Versuchen Sie es erneut, um die Wiedergabe fortzusetzen."
+
+msgid "Print review expired. Check the plate and printer again."
+msgstr "Die Druckfreigabe ist abgelaufen. Überprüfen Sie die Platte und den Drucker erneut."

@@ -1,4 +1,5 @@
 #include "gnome/Window.hpp"
+#include "MockPrinter.hpp"
 #include "application/Anycubic.hpp"
 #include "application/Design.hpp"
 #ifdef KLEIN_MCP
@@ -115,6 +116,7 @@ GtkWidget* icon_button(GtkWidget* root, const char* icon)
 }
 
 #ifdef KLEIN_MCP
+GtkWindow* camera_window();
 #include "McpWindow.hpp"
 #endif
 void check_menus(Window& w)
@@ -798,7 +800,197 @@ void exercise_design(Window& w)
     std::cout << "CAD checks passed" << std::endl;
 }
 
-void exercise(Window& w)
+GtkWindow* camera_window()
+{
+    auto windows = gtk_window_get_toplevels();
+    for (unsigned i = 0; i < g_list_model_get_n_items(windows); ++i) {
+        g_autoptr(GtkWindow) win = GTK_WINDOW(g_list_model_get_item(windows, i));
+        if (!g_strcmp0(gtk_window_get_title(win), "Printer Camera"))
+            return win;
+    }
+    return nullptr;
+}
+
+void exercise_monitor(Window& w, Test::MockPrinter& lan)
+{
+    using namespace App::Lan;
+    auto map = G_ACTION_GROUP(w.window());
+    auto act = [&](const char* command) {
+        require(g_action_group_get_action_enabled(map, command), command);
+        g_action_group_activate_action(map, command, nullptr);
+        pump(450);
+    };
+    auto dialog = [&] {
+        auto result = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window()));
+        require(result, "No printer dialog");
+        return GTK_WIDGET(result);
+    };
+    require(!g_action_group_get_action_enabled(map, "printer-status") && !lan.checks, "First use tried to open a printer");
+    act("printers");
+    gtk_editable_set_text(GTK_EDITABLE(row(dialog(), "Printer IP addresses")), "192.168.10.42");
+    require(gtk_widget_activate(adw_dialog_get_default_widget(ADW_DIALOG(dialog()))), "Cannot connect");
+    pump(900);
+    auto monitor = dialog();
+    auto open    = row(monitor, "Printer Camera");
+    auto toggle  = row(monitor, "Camera Light");
+    require(ADW_IS_SWITCH_ROW(toggle) && ADW_IS_ACTION_ROW(open) && lan.watching, "Missing camera controls");
+    std::string address;
+    std::ifstream(Gnome::config_directory() / "last-printer") >> address;
+    require(address == "192.168.10.42", "Wrong saved printer");
+    lan.accessory(CameraAvailability::Unknown, {});
+    require(!gtk_list_box_row_get_activatable(GTK_LIST_BOX_ROW(open)), "Unknown camera enabled");
+    lan.accessory(CameraAvailability::Missing, {});
+    require(!gtk_list_box_row_get_activatable(GTK_LIST_BOX_ROW(open)) && !gtk_widget_get_visible(toggle), "Missing camera enabled");
+    capture(w, "lan-no-camera");
+    lan.accessory(CameraAvailability::Present, {});
+    require(!gtk_widget_is_sensitive(toggle), "Unreported light enabled");
+    lan.accessory(CameraAvailability::Present, false);
+    require(gtk_widget_is_sensitive(toggle) && gtk_list_box_row_get_activatable(GTK_LIST_BOX_ROW(open)), "Accessories still disabled");
+    capture(w, "lan-status");
+    adw_action_row_activate(ADW_ACTION_ROW(open));
+    pump(500);
+    auto win = camera_window();
+    require(win && !gtk_window_get_modal(win) && gtk_window_get_resizable(win), "Camera not detachable");
+    auto video = GTK_WIDGET(win);
+    require(!descendant(video, GTK_TYPE_DROP_DOWN), "Unexpected camera playback setting");
+    require(lan.streams == 1, "Opening the camera should start one stream");
+    auto picture  = GTK_PICTURE(descendant(video, GTK_TYPE_PICTURE));
+    auto wait_for = [](auto ready, const char* message, int seconds = 8) {
+        auto deadline = g_get_monotonic_time() + seconds * G_TIME_SPAN_SECOND;
+        while (!ready() && g_get_monotonic_time() < deadline)
+            pump(25);
+        require(ready(), message);
+    };
+    auto playing = [](GtkPicture* view) {
+        auto image = gtk_picture_get_paintable(view);
+        if (!GTK_IS_MEDIA_FILE(image))
+            return false;
+        auto stream = GTK_MEDIA_STREAM(image);
+        return gtk_media_stream_is_prepared(stream) && gtk_media_stream_get_playing(stream) && gtk_media_stream_has_video(stream) &&
+               gtk_media_stream_get_muted(stream) && gdk_paintable_get_intrinsic_width(image) == 1280 &&
+               gdk_paintable_get_intrinsic_height(image) == 720 && gtk_widget_get_mapped(GTK_WIDGET(view)) &&
+               gtk_picture_get_content_fit(view) == GTK_CONTENT_FIT_CONTAIN;
+    };
+    wait_for([&] { return playing(picture); }, "GTK did not play the native camera stream");
+    g_autoptr(GtkMediaStream) original = GTK_MEDIA_STREAM(g_object_ref(gtk_picture_get_paintable(picture)));
+    require(gtk_media_file_get_input_stream(GTK_MEDIA_FILE(original)), "Camera bypassed the checked stream");
+    wait_for([&] { return gtk_media_stream_get_timestamp(original) > 0; }, "Camera video did not advance");
+    auto light = GTK_TOGGLE_BUTTON(icon_button(video, "display-brightness-symbolic"));
+    auto sw    = ADW_SWITCH_ROW(toggle);
+    require(light && !gtk_toggle_button_get_active(light) && !adw_switch_row_get_active(sw), "Initial light mismatch");
+    adw_switch_row_set_active(sw, true);
+    require(!gtk_widget_is_sensitive(toggle) && !gtk_widget_is_sensitive(GTK_WIDGET(light)) && lan.changes == std::vector<bool>{true},
+            "Light change was not serialized");
+    lan.confirm_light(true);
+    require(gtk_toggle_button_get_active(light) && adw_switch_row_get_active(sw), "Light on state missing");
+    capture(w, "lan-camera", 350, video);
+    gtk_toggle_button_set_active(light, false);
+    lan.confirm_light(false);
+    require(gtk_toggle_button_get_active(light) && adw_switch_row_get_active(sw), "Refused light state retained");
+    gtk_toggle_button_set_active(light, false);
+    lan.confirm_light(true);
+    require(!gtk_toggle_button_get_active(light) && !adw_switch_row_get_active(sw), "Light off state missing");
+    lan.accessory(CameraAvailability::Present, true);
+    require(gtk_toggle_button_get_active(light) && adw_switch_row_get_active(sw) && lan.changes == std::vector<bool>{true, false, false},
+            "Remote update echoed a command");
+    // The kiosk compositor forces every toplevel fullscreen. With a normal
+    // desktop compositor exercise the full round trip as well.
+    bool kiosk = gtk_window_is_fullscreen(win);
+    if (!kiosk) {
+        auto fullscreen = icon_button(video, "view-fullscreen-symbolic");
+        require(fullscreen && gtk_widget_activate(fullscreen), "Missing fullscreen");
+        pump(550);
+    }
+    auto restore = icon_button(video, "view-restore-symbolic");
+    require(gtk_window_is_fullscreen(win) && restore && gtk_widget_activate(restore), "Cannot restore camera");
+    pump(550);
+    if (!kiosk)
+        require(!gtk_window_is_fullscreen(win), "Failed to leave fullscreen");
+
+    adw_dialog_close(ADW_DIALOG(monitor));
+    w.present();
+    pump(600);
+    act("sample");
+    require(w.project().plate().parts.size() == 1 && lan.streaming && lan.watching, "Camera blocked Prepare or closed with status");
+    act("printer-status");
+    require(lan.checks == 1 && lan.streams == 1 && camera_window() == win, "Reopened a live session");
+    monitor = dialog();
+    require(adw_switch_row_get_active(ADW_SWITCH_ROW(row(monitor, "Camera Light"))), "Reopened with stale light");
+    adw_action_row_activate(ADW_ACTION_ROW(row(monitor, "Printer Camera")));
+    pump(500);
+    require(lan.streams == 1 && camera_window() == win, "Second camera opened");
+
+    auto status     = ADW_STATUS_PAGE(descendant(video, ADW_TYPE_STATUS_PAGE));
+    auto retry      = button_named(video, "Try Again");
+    auto diagnostic = [&](const char* title, int seconds = 8) {
+        wait_for([&] { return !g_strcmp0(adw_status_page_get_title(status), title); }, title, seconds);
+        require(!gtk_picture_get_paintable(picture) && !lan.streaming && gtk_widget_get_visible(retry), "A failed stream remained active");
+    };
+    auto restart = [&] {
+        auto count = lan.streams;
+        require(gtk_widget_activate(retry), "Cannot retry camera");
+        wait_for([&] { return lan.streams == count + 1; }, "Retry did not start one stream");
+    };
+    lan.end_video();
+    diagnostic("Video Interrupted");
+    require(!gtk_media_file_get_input_stream(GTK_MEDIA_FILE(original)), "Ended player kept the stream");
+    capture(w, "lan-interrupted", 300, video);
+    for (auto [error, title] :
+         std::initializer_list<std::pair<CameraError, const char*>>{{CameraError::Missing, "Camera Not Detected"},
+                                                                    {CameraError::Stream, "Video Unavailable"},
+                                                                    {CameraError::Connection, "Cannot Reach Camera"},
+                                                                    {CameraError::NoDecoder, "Video Playback Unavailable"}}) {
+        lan.camera_error = error;
+        restart();
+        diagnostic(title);
+    }
+    lan.camera_error.reset();
+    lan.invalid_video = true;
+    restart();
+    diagnostic("Cannot Play Video");
+    capture(w, "lan-decoder", 400, video);
+    lan.invalid_video = false;
+    restart();
+    wait_for([&] { return playing(picture); }, "Retry did not resume live playback");
+    g_object_notify(G_OBJECT(original), "ended");
+    require(playing(picture), "Stale notification stopped the new stream");
+    // No EOF this time. A frozen picture must not stay on screen as live video.
+    diagnostic("Video Interrupted", 23);
+    restart();
+    wait_for([&] { return playing(picture); }, "No video after a stall");
+    lan.disconnect();
+    require(!g_strcmp0(adw_status_page_get_title(status), "Connection Lost") && !gtk_widget_get_visible(retry) &&
+                !gtk_widget_is_sensitive(GTK_WIDGET(light)) && row(monitor, "Connection Lost"),
+            "Lost connection left stale controls");
+    adw_dialog_close(ADW_DIALOG(monitor));
+    pump(500);
+    gtk_window_close(win);
+    pump(400);
+    require(!camera_window() && !lan.watching && lan.releases == 1, "Camera leaked its session");
+    act("printer-status");
+    wait(w);
+    require(lan.checks == 2 && lan.watching, "Direct status did not reconnect");
+    adw_action_row_activate(ADW_ACTION_ROW(row(dialog(), "Printer Camera")));
+    pump(450);
+    require(lan.streaming && camera_window(), "Missing camera after reconnect");
+    auto reconnected = GTK_PICTURE(descendant(GTK_WIDGET(camera_window()), GTK_TYPE_PICTURE));
+    wait_for([&] { return playing(reconnected); }, "No video after reconnect");
+    pump(3500); // Leave the writer open after the last encoded frame.
+    require(playing(reconnected), "Writer closed before the stall test");
+    auto before = g_get_monotonic_time();
+    gtk_window_close(camera_window());
+    require(g_get_monotonic_time() - before < 2 * G_TIME_SPAN_SECOND, "Stalled stream blocked close");
+    pump(550);
+    require(!camera_window() && !lan.streaming && lan.watching && lan.releases == 1, "Camera dismissal disconnected status");
+    if (!kiosk)
+        capture(w, "lan-after-camera");
+    adw_action_row_activate(ADW_ACTION_ROW(row(dialog(), "Printer Camera")));
+    pump(450);
+    require(lan.streaming && camera_window(), "Missing camera before shutdown");
+    // Leave both views open to exercise shutdown via the main window.
+}
+
+void exercise(Window& w, Test::MockPrinter& lan)
 {
     auto map = G_ACTION_GROUP(w.window());
     auto act = [&](const char* name) {
@@ -1008,7 +1200,14 @@ void exercise(Window& w)
         require(dialog && !g_strcmp0(adw_dialog_get_title(dialog), title), std::string("Expected dialog ") + title);
         return GTK_WIDGET(dialog);
     };
-    auto sent            = App::fs::path(g_get_user_config_dir()) / "sent.gcode";
+    act("print");
+    auto discovery = row(current_form("Send to Printer"), "Find Printers");
+    require(discovery, "Missing discovery action");
+    adw_action_row_activate(ADW_ACTION_ROW(discovery));
+    require(w.working() && g_action_group_get_action_enabled(map, "cancel"), "Cannot cancel discovery");
+    g_action_group_activate_action(map, "cancel", nullptr);
+    pump(550);
+    require(!w.working() && !visible() && !lan.selected, "Cancelled discovery opened a stale dialog");
     auto connect_printer = [&] {
         activate_at(w.widget("print"), 0.5, "Print action inaccessible");
         auto setup = current_form("Send to Printer");
@@ -1034,7 +1233,7 @@ void exercise(Window& w)
     capture(w, "lan-review");
     adw_dialog_close(ADW_DIALOG(review));
     pump(550);
-    require(!App::fs::exists(sent), "Dismissal printed a plate");
+    require(!lan.sent && !lan.selected && lan.releases == 1, "Dismissal printed a plate or kept the session");
     act("print");
     auto find = row(current_form("Send to Printer"), "Find Printers");
     require(find, "Missing printer discovery");
@@ -1059,32 +1258,29 @@ void exercise(Window& w)
     require(gtk_widget_is_sensitive(start_button) && gtk_widget_activate(start_button), "Cannot send plate");
     pump(490);
     wait(w);
-    auto          monitor = current_form("Printer Status");
-    std::ifstream received(sent, std::ios::binary);
-    require(std::string((std::istreambuf_iterator<char>(received)), {}) == contents, "Network bytes differ from preview");
+    auto monitor = current_form("Printer Status");
+    require(lan.sent && lan.sent.get() == &original->gcode && *lan.sent == contents, "Network did not share the reviewed preview");
     require(row(monitor, "Printing") && row(monitor, "Nozzle and bed"), "Missing active printer status");
     capture(w, "lan-monitor");
-    auto camera = icon_button(monitor, "camera-video-symbolic");
-    require(camera && gtk_widget_activate(camera), "Camera unavailable");
-    pump(500);
-    auto picture = descendant(current_form("Printer Camera"), GTK_TYPE_PICTURE);
-    require(picture && gtk_picture_get_paintable(GTK_PICTURE(picture)), "No simulated camera frame");
-    adw_dialog_close(visible());
-    pump(570);
+    auto camera = row(monitor, "Printer Camera");
+    require(camera && gtk_list_box_row_get_activatable(GTK_LIST_BOX_ROW(camera)) && row(monitor, "Camera Light"),
+            "Missing camera controls while printing");
+    // gnome-monitor exercises the separate toplevel. Kiosk mode stops
+    // drawing the original surface after mapping a second toplevel.
     auto pause = button_named(monitor, "Pause…");
     require(pause && gtk_widget_activate(pause), "Cannot pause");
     pump(700);
     require(ADW_IS_ALERT_DIALOG(visible()), "Pause did not ask for confirmation");
     adw_dialog_close(visible());
     pump(570);
-    require(!App::fs::exists(sent.parent_path() / "control"), "Dismissal sent printer command");
+    require(lan.controls.empty() && lan.watching && !lan.streaming, "Dismissal sent a command or leaked the camera");
     require(gtk_widget_activate(pause), "Cannot reopen pause");
     pump(600);
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(visible()), "apply");
     adw_dialog_close(visible());
     pump(720);
     wait(w);
-    monitor = current_form("Printer Status");
+    require(monitor == current_form("Printer Status") && lan.watching, "Control replaced the monitor");
     require(row(monitor, "Paused") && button_named(monitor, "Resume…"), "Missing paused state");
     auto control = [&](const char* label, const char* state) {
         auto action = button_named(monitor, label);
@@ -1097,7 +1293,7 @@ void exercise(Window& w)
         adw_dialog_close(visible());
         pump(720);
         wait(w);
-        monitor = current_form("Printer Status");
+        require(monitor == current_form("Printer Status") && lan.watching, "Control replaced the monitor");
         require(row(monitor, state), "Printer state did not change");
     };
     control("Resume…", "Printing");
@@ -1105,6 +1301,9 @@ void exercise(Window& w)
     adw_dialog_close(ADW_DIALOG(monitor));
     pump(550);
     require(w.preview() == original, "Printing changed the active slice");
+    using App::Lan::Action;
+    require(lan.controls == std::vector<Action>{Action::Pause, Action::Resume, Action::Stop}, "Unexpected or repeated control");
+    require(!lan.selected && !lan.watching && lan.releases == 2, "Monitor leaked its connection");
     act("printers");
     auto history_link = row(current_form("LAN Printers"), "Print History");
     require(history_link, "Missing LAN history");
@@ -1456,7 +1655,6 @@ int main()
         App::fs::create_directories(folder);
         std::ofstream(folder / "language") << "de";
     }
-    g_setenv("ANYCUBIC_LAN_PYTHON", "python3", true);
     Gnome::setup_language();
     if (!g_getenv("WAYLAND_DISPLAY") || !gtk_init_check()) {
         std::cerr << "No Wayland display. Run scripts/test-gnome-wayland.sh for headless testing.\n";
@@ -1470,7 +1668,15 @@ int main()
     g_object_set(gtk_settings_get_default(), "gtk-icon-theme-name", "Adwaita", "gtk-decoration-layout", ":minimize,maximize,close", nullptr);
     adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_LIGHT);
     try {
-        Window w(GTK_APPLICATION(app));
+        auto  mock = std::make_unique<Test::MockPrinter>();
+        auto& lan  = *mock;
+#ifdef KLEIN_MCP
+        if (g_getenv("SLICER_TEST_MCP")) {
+            App::fs::create_directories(Gnome::config_directory());
+            std::ofstream(Gnome::config_directory() / "last-printer") << lan.address();
+        }
+#endif
+        Window w(GTK_APPLICATION(app), std::move(mock));
         w.present();
         pump(450);
         require(g_str_has_suffix(gtk_window_get_title(w.window()), " — Slicer Klein"), "Incorrect window title");
@@ -1497,17 +1703,36 @@ int main()
             require(dialog && row(GTK_WIDGET(dialog), "Breite (mm)"), "Missing German shape dimensions");
             adw_dialog_close(dialog);
             pump(400);
-        } else if (g_getenv("SLICER_TEST_PLATE"))
+        } else if (g_getenv("SLICER_TEST_MONITOR"))
+            exercise_monitor(w, lan);
+        else if (g_getenv("SLICER_TEST_PLATE"))
             exercise_plate(w);
 #ifdef KLEIN_MCP
         else if (g_getenv("SLICER_TEST_MCP"))
-            exercise_mcp(w);
+            exercise_mcp(w, lan);
 #endif
         else if (g_getenv("SLICER_TEST_DESIGN"))
             exercise_design(w);
         else
-            exercise(w);
+            exercise(w, lan);
         gtk_window_destroy(w.window());
+        require(!camera_window() && !lan.watching, "Main window left a camera running");
+        if (g_getenv("SLICER_TEST_MONITOR")) {
+            // Reload the selection independently of the manually entered list.
+            std::ofstream(Gnome::config_directory() / "printers") << "192.168.10.43 192.168.10.42";
+            auto   mock  = std::make_unique<Test::MockPrinter>();
+            auto&  again = *mock;
+            Window reopened(GTK_APPLICATION(app), std::move(mock));
+            reopened.present();
+            pump(400);
+            auto map = G_ACTION_GROUP(reopened.window());
+            require(again.checks == 0 && g_action_group_get_action_enabled(map, "printer-status"),
+                    "Startup did not remember the selection");
+            g_action_group_activate_action(map, "printer-status", nullptr);
+            wait(reopened);
+            require(again.watching && again.checks == 1, "Did not contact the selected printer");
+            gtk_window_destroy(reopened.window());
+        }
         App::fs::remove_all(config);
     } catch (const std::exception& e) {
         std::cerr << e.what() << std::endl;

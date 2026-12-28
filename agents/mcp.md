@@ -192,29 +192,68 @@ Use the [experimental LAN workflow](../README.md#local-network-printing)
 only with explicit authorization and supervision. The private server has
 no printer transport. A connected client needs the window's printer grant.
 
-- `printer_request` with `action` of `discover` searches the LAN. `check`
-  uses addresses configured in the app. Results include ephemeral
-  `printer_id` handles, capabilities, metrics and spool information.
-  Refresh with `status` and the selected ID. Wait at least a second
-  between queries. A changed device requires a new check.
-- Select the active Kobra 4 plate in Preview. `desktop_view` can do this
-  with edit permission. Call `print_request_review` with the revision,
-  current project `slice_id` and `printer_id`. The user chooses spools,
-  verifies physical readiness and presses **Start Print** in GTK. No
-  MCP call can press this button. Check the first layer and supervise
-  the printer. Fresh printer and spool checks run in the native helper.
-- Read `review_status` with the latest `review_id`. States are
-  `unavailable`, `pending`, `dismissed`, `transferring`, `accepted` and
-  `unconfirmed`. Acceptance confirms the start only. **Never retry a
-  transfer automatically.** If the outcome is uncertain, check the
-  actual device before doing anything else.
-- `monitor`, `colors`, `camera` and `history` request local UI workflows.
-  Camera frames, addresses and credentials stay local. `pause`, `resume`
-  and `stop` request separate human confirmation for the current job.
-  Disconnecting or cancelling a tool or slice does not stop a print.
-- Custom printer and layer code must be reviewed in **Output Settings**.
-  Only the user can approve it or choose a post-processor. Post-processed
-  copies stay separate from the printable result.
+Check `capabilities.printing` first. Without a grant the only field is
+`granted: false`. With a grant, `connected` indicates a live watch and
+`preview_ready` indicates a current Kobra 4 Preview. The remaining flags
+describe which checks are available. Reading capabilities never connects.
+
+### Select and monitor a printer
+
+Call `printer_request` with one of these actions. Use the returned opaque
+`printer_id` only within the current desktop connection.
+
+| Action | Behavior |
+| --- | --- |
+| `last` | Reuse the live printer, otherwise check the single address last selected by the user. |
+| `check` | Probe the addresses configured in LAN Printers. An empty address list is an error. |
+| `discover` | Explicitly search the LAN for printers. |
+| `status` | Supply `printer_id` to select one result and share its live watch. Further reads reuse that watch. |
+| `refresh` | Supply `printer_id` to reconnect and verify device identity. A mismatch requires a new check. |
+| `monitor`, `colors` | Supply `printer_id` to open the native status and spool mapping dialog. The user applies colors. |
+| `history` | Open the local list of accepted starts in GTK. |
+
+Allow at least a second between network checks. A fresh check replaces
+the candidate list and releases an agent-owned watch. The app declines
+checks while a user has printer views open. Closing the last local view
+releases its session. Use `refresh` to reconnect or `last` to select again.
+Agent queries leave saved addresses unchanged.
+
+Read `live` and `age_ms` alongside the status. During review or transfer
+the last sample is marked offline. Metrics can include bed and nozzle
+temperatures in °C, progress in percent, remaining minutes, current layer,
+total layers and a printer error code. Missing metrics are unknown. Spool
+box and slot indices are zero-based. Addresses, device fingerprints, job
+filenames, raw reports and credentials stay local. The printer camera and
+light are available only in the desktop UI. MCP cannot inspect or operate
+them. Project and slice PNG rendering works independently.
+
+### Request a print or control
+
+1. Select the active Kobra 4 plate in Preview. `desktop_view` can do this
+   with edit permission. Check the current printer report's `can_start_review`.
+2. Call `print_request_review` with the revision, current project `slice_id`
+   and `printer_id`. The user chooses spools, verifies physical readiness
+   and presses **Start Print** in GTK. The native service checks the actual
+   reviewed G-code, printer and spools again. Only the user can approve
+   custom commands in **Output Settings**. Post-processed and external
+   copies stay separate from the printable result.
+3. Read `review_status` with the latest `review_id`. A review can be
+   `pending`, `dismissed` or `unavailable`. After approval, `transferring`
+   can lead to `accepted`, `refused`, `invalidated`, `cancelled`,
+   `unavailable` or `unconfirmed`. Acceptance confirms the start only.
+   **Never retry a transfer automatically.** An unconfirmed job may
+   already be running. Check the printer before taking further action
+   and supervise the first layer.
+4. To request `pause`, `resume` or `stop`, read `status` and check its
+   corresponding `can_*` flag. Pass both `printer_id` and the live
+   `job_id` to `printer_request`. This job handle is separate from local
+   slicing jobs. A new task or watch invalidates it. Each control needs
+   human confirmation. The response `requested` means the dialog was
+   opened. Check status again to learn the outcome.
+
+Disconnecting revokes pending approvals, cancels an agent-owned search
+and releases its background watch. User-owned views and searches remain
+open. Disconnecting or cancelling a tool or slice never stops a print.
 
 ## Workflow coverage
 
@@ -293,6 +332,11 @@ They have private, zero-TTL caching hints. The optional prompts are
   [Sharing.cpp](../src/gnome/Sharing.cpp) runs expensive operations on
   snapshots and publishes changes on the GTK main context. Project and
   model handles are session-local and leave native 3MF v3 unchanged.
+- [PrinterTools.cpp](../src/gnome/PrinterTools.cpp) translates typed
+  reports into an allowlisted response. [PrinterCoordinator.cpp](../src/gnome/PrinterCoordinator.cpp)
+  manages the window's native service, selection, watch and cancellation.
+  Only GTK submits approved commands. Printer callbacks run on the window
+  context. The stdio executable has no LAN transport.
 - Requests are capped at 1 MiB and 32 nesting levels with 16 pending
   document calls. The local bridge limits responses to 16 MiB. Drafts
   support up to 256 plates, 4,096 parts and ten million triangles.
@@ -320,8 +364,8 @@ These interoperability checks cover a subset of the protocol.
 
 Run from the repository root with the usual [test dependencies](gnome.md#validation).
 The installed engine is used for slicing. The UI test executable uses
-the non-networking mock helper alongside it. The LAN tests use local
-simulation. Never use a real printer for this suite.
+the injected [in-memory printer](../tests/MockPrinter.cpp). The separate
+transport suite uses loopback only. Never use a real printer for this suite.
 
 ```sh
 ctest --preset gnome -R '^mcp-'
@@ -333,4 +377,6 @@ Check for skipped tests. [McpTests.py](../tests/McpTests.py) exercises
 the protocol, cancellation, all edit operations, the reference tag, file
 boundaries and atomic slice publication. [McpWindow.hpp](../tests/McpWindow.hpp)
 checks the registered action inventory, grants, concurrent desktop edits,
-native review, exact simulated G-code bytes, camera and control dialogs.
+search cancellation, review revocation, exact simulated G-code bytes,
+uncertain transfers and stale jobs. It also checks that status polling
+preserves a user-opened video stream and that peripheral actions are rejected.
