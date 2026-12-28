@@ -48,15 +48,26 @@ a feature, printer or profile from the public tree exists in a package.
 
 ### Build plate rendering
 
+[Viewport.cpp](../src/gnome/Viewport.cpp) uses one camera matrix for the
+plate, models, extrusion paths, picking rays and guide positions. The
+Kobra 4 home view uses 45° yaw and tilt with a 1000 mm eye distance.
+Zoom changes the field of view. Keep the eye distance independent of zoom
+and window size so the plate retains its proportions. Exact axis commands
+temporarily use orthographic projection. Orbit and Fit restore the user's
+projection preference. Model-only CAD previews stay orthographic.
+
 [Profiles.cpp](../src/application/Profiles.cpp) matches each nozzle's
 `printer_model` to an installed `machine_model` record. Read `bed_model` and
 `bed_texture` there. Several models can share files. Never infer an asset
 path from a project or a G-code header.
 [BuildPlate.cpp](../src/gnome/BuildPlate.cpp) centers the STL origin on the
 printable rectangle and maps the SVG or PNG over the full sheet, including
-the asymmetric handle. Keep the 10 mm grid, axis origin and placement limits
-in printer coordinates. The plate has its own GL buffer and texture. Refresh
-them when dimensions or assets change and release both on unrealize.
+the asymmetric handle. The sheet, grid and premultiplied artwork use the
+same triangles in three passes. The grid shader uses printer coordinates
+for 10 mm and 50 mm intervals and framebuffer derivatives for antialiasing.
+Keep the grid within the printable area. Draw only the grid from below.
+Refresh the plate buffer and texture when dimensions or assets change.
+Release them and the plate shader on unrealize.
 The non-interactive guide overlay projects axis labels from the same
 `axis_length` as the GL lines. Skip the plate in model-only previews.
 
@@ -76,8 +87,9 @@ The non-interactive guide overlay projects axis labels from the same
   Z. Keep the native project and undo history independent. Verify with
   `build-gnome/tests/gnome/gnome_tests '[placement]'`, including the installed
   engine test for the upper model's height, X position and filament.
-- Store measurement hits in the viewport in transformed millimetres. Interpolate
-  on the hit triangle to keep coplanar readings accurate. Refresh the guides
+- Store measurement hits in the viewport in transformed millimetres. Intersect
+  the picking ray with the mesh in double precision. Long, narrow triangles
+  on the key tag can otherwise skew an angled measurement. Refresh the guides
   after each pick and use `Window::clear_tools` when switching tools, plates,
   geometry or preview mode. Measurements are read-only, including on locked
   plates. They never belong in the undo stack or slice cache key.
@@ -185,8 +197,8 @@ cmake --install build-gnome --prefix "$PWD/build-gnome/staged"
 | gnome-workspace | [Catch2](../tests/gnome/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
 | gnome-kobra | Same binary with the installed tag. Uses real CLI slices and profiles. Check all four nozzle variants, materials, layer actions and negative geometry. |
 | gnome-ui | [UITests.cpp](../tests/gnome/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
-| gnome-plate | Checks artwork on the Kobra 4 front tab in Prepare and Preview, switches to the Kobra 1 PNG when installed and checks undo. Samples the axis labels in angled, front, side and top views and in dark mode. |
-| gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It samples the guide overlay at both ends and the midpoint of a 24 mm measurement. Run `build-gnome/tests/gnome/gnome_tests '[design]'` for [solid tests](../tests/gnome/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
+| gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
+| gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome/gnome_tests '[design]'` for [solid tests](../tests/gnome/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |
 | gnome-lan | [Offline tests](../tests/gnome/LanTests.py) with community library data classes and mock failures. Configure Python 3.13+ and the pinned dependency as described in [LAN setup](../GNOME.md#local-network-printing). |
 | gnome-lan-print | [Simulated printer](../tests/gnome/LanPrintTests.py) checks transfer, spool mapping, job controls and network boundaries. Requires loopback sockets. The camera test generates FLV if FFmpeg is installed. |

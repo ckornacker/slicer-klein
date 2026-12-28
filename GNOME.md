@@ -66,10 +66,15 @@ export ANYCUBIC_PROFILES=/usr/share/AnycubicSlicerNext/resources/profiles/Anycub
    **Ctrl+R** rotates 90° counterclockwise about Z when viewed from above.
    Check the rotation readout on symmetric parts. The lower-right view menu
    offers axis views, model labels and draggable XYZ handles.
-   Press **Home** to see the whole plate. **X** (red), **Y** (green) and
-   **Z** (blue) mark the positive directions at the printer's origin.
-   Looking directly along an axis hides its letter. The grid shows the
-   printable area. The plate's rim and handle extend beyond it.
+   Press **Home** to see the whole plate from a 45° angle. Free orbit uses
+   perspective by default. Choose **Top**, **Bottom**, **Front**, **Back**,
+   **Left** or **Right** for a straight-on view without perspective. Drag
+   the background to return to your preferred projection. Change the
+   default in **Preferences → 3D view → Perspective projection**.
+   **X** (red), **Y** (green) and **Z** (blue) mark the positive directions
+   at the printer's origin. Looking directly along an axis hides its letter.
+   Grid lines mark 10 mm intervals, with heavier lines every 50 mm. The
+   plate's rim and handle extend beyond the printable area.
 4. **Preview** slices a printable plate. If unavailable, read the banner and
    check placement and printability. The layer slider sets the last visible
    layer. Try **Single layer** with the top view. Open the layer menu to
