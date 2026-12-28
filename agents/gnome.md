@@ -177,8 +177,12 @@ The non-interactive guide overlay projects axis labels from the same
 - [PrinterCoordinator.cpp](../src/gnome/PrinterCoordinator.cpp) owns the
   window's service and shared monitor. [MCP](mcp.md#supervised-printing)
   may own a search or background watch until a local view takes over.
-  Revoke only the caller's work. Keep printer approval in the native UI,
-  and keep camera and light state out of automation responses.
+  Revoke only the caller's work. Keep printer approval in the native UI.
+  [Unattended printing](mcp.md#allow-one-unattended-print) requires a
+  separate advance grant for one start on a locally selected device.
+  Every transfer attempt in the window consumes it, including a manual
+  start or an uncertain result. Keep camera and light state out of
+  automation responses.
 - [PrinterService.hpp](../src/application/lan/PrinterService.hpp) is the
   GTK-independent C++ boundary. The window creates the service on first use.
   Inject a test service through the window constructor. Keep transport JSON,
@@ -281,6 +285,7 @@ appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 | gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks the About dialog, embedded icon, unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome_tests '[design]'` for [solid tests](../tests/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |
 | gnome-lan | [Offline C++ tests](../tests/LanTests.cpp) check network boundaries, state transitions, camera URLs, identity, material selection and G-code validation. |
+| gnome-mcp, gnome-mcp-print | [Desktop bridge tests](../tests/McpWindow.hpp) exercise sharing, permissions, supervised review and one-use unattended starts with the in-memory printer. |
 | gnome-lan-print | [Simulated printer](../tests/LanPrintTests.py) exercises the compiled client on loopback with HTTP, a temporary certificate, MQTT over TLS, file transfer and job controls. Requires free loopback ports 18910, 9883 and 18088. Checks fresh light readings, refusals, camera startup, URL fallback, redirects, fragmented headers, early reader closure and cancellation with a full pipe. |
 
 The GTK suite injects [MockPrinter.cpp](../tests/MockPrinter.cpp) to cover

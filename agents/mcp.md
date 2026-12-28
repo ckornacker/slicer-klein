@@ -82,8 +82,9 @@ Use matching builds of the server and desktop for the local bridge.
 
 ## Work in a desktop window
 
-1. Launch the MCP-enabled `slicer-klein`. Choose **Agent Sharing…** from
-   its main menu. Note the window ID and close the information dialog.
+1. Launch the MCP-enabled `slicer-klein`. Select the two-person button in
+   the header (bottom toolbar in narrow windows) or **Agent Sharing** in
+   the main menu. Note the window ID and close the information dialog.
 2. Ask the agent to call `instances_list` and pass that ID as `instance_id`
    to `instance_attach`. Only explicitly shared windows appear. The request
    waits up to two minutes for a response.
@@ -91,10 +92,12 @@ Use matching builds of the server and desktop for the local bridge.
    to deny access. **Allow Access** grants inspection and rendering by
    default. Choose **Edit and slice projects** to allow changes, local jobs
    and desktop workflows. **Request LAN checks and printer dialogs** is an
-   independent grant. Enter a separate exchange directory if needed.
+   independent grant. It lets the agent request a print for you to review.
+   [Unattended printing](#allow-one-unattended-print) needs a separate
+   permission. Enter a separate exchange directory if needed.
 4. Sharing covers the window, **including projects opened later**. Use
-   the network button in the header or **Agent Sharing…** again to stop
-   sharing. Each new connection needs approval. One client at a time can
+   the pressed button or uncheck **Agent Sharing** to stop sharing.
+   Each new connection needs approval. One client at a time can
    use a window. The desktop project stays open after disconnection.
 
 The window and server need the same Linux user and private runtime
@@ -291,6 +294,37 @@ Disconnecting revokes pending approvals, cancels an agent-owned search
 and releases its background watch. User-owned views and searches remain
 open. Disconnecting or cancelling a tool or slice never stops a print.
 
+### Allow one unattended print
+
+This permission skips the **Review Print** dialog for one explicit start
+attempt. The printer can start heating immediately. Check the bed, nozzle
+and loaded filament before granting access and stay nearby to supervise.
+
+1. In this window choose the intended Kobra 4 profile and filament. Use
+   **LAN Printers…** or **Printer Status…** to connect to the printer,
+   verify its identity and close the status dialog. A saved address alone
+   cannot authorize a start.
+2. On a new connection, enable **Request LAN checks and printer dialogs**,
+   verify the printer and filament profiles shown under **Allow unattended
+   printing**, then enable that switch. Choose **Match ACE colors** for a
+   unique matching material and color per spool in the first ACE, or
+   **External spool** for one material in project slot 1. Select **Allow Access**.
+3. Check `unattended_print` on attach or in workspace `capabilities`.
+   `printing.unattended_source` identifies the approved source. Open the
+   current project slice in Preview. Call `printer_request` with `last`
+   and then `status` for the returned `printer_id`. Check
+   `can_start_unattended`. A changed printer, mismatched profiles or
+   spools, custom commands or slice warnings prevent a direct start.
+4. To start immediately, call `print_start_unattended` with `workspace_id`,
+   `document_id`, `expected_generation`, `slice_id` and `printer_id`.
+   Poll `review_status` with the returned `review_id`. A transfer attempt
+   in this window consumes the permission even if the outcome is uncertain.
+   **Never retry automatically.** Disconnecting revokes unused permission.
+
+`print_request_review` always opens the supervised workflow. Printer
+controls still require individual confirmation. A private workspace cannot
+print.
+
 ## Workflow coverage
 
 The numbers refer to the [57-workflow comparison](../GNOME-FEATURE-GAPS.md).
@@ -315,7 +349,7 @@ Use `project_inspect` to check the outcome before continuing.
 | 39–40 | `slice_start`, `job_status`, `job_cancel`, per-result exports and the desktop export-all dialog. |
 | 41–46 | `slice_inspect`, `render_view`, `layer_action`, `viewer_open` and desktop trace and diagnostics. Estimates depend on available G-code metadata. |
 | 47 | No vendor account login or pairing. |
-| 48–51 | `printer_request`, `print_request_review`, `review_status` and the supervised LAN controls described above. |
+| 48–51 | `printer_request`, `print_request_review`, `print_start_unattended`, `review_status` and the supervised LAN controls described above. |
 | 52–54 | Local history dialog only. Printer file management, vendor collections and farm scheduling are unavailable. |
 | 55–57 | Desktop versions, preferences, shortcuts, help, about and diagnostics. Installation and updates stay with the user. |
 
@@ -418,7 +452,7 @@ transport suite uses loopback only. Never use a real printer for this suite.
 ```sh
 ctest --preset gnome -R '^mcp-'
 SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh build-gnome '^(gnome-|mcp-)'
-WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(design|locale|mcp)$'
+WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(design|locale|mcp|mcp-print)$'
 ```
 
 Check for skipped tests. [McpTests.py](../tests/McpTests.py) exercises
@@ -427,5 +461,6 @@ connections, cancellation, all edit operations, the reference tag, file
 boundaries and atomic slice publication. [McpWindow.hpp](../tests/McpWindow.hpp)
 checks the registered action inventory, grants, concurrent desktop edits,
 search cancellation, review revocation, exact simulated G-code bytes,
-uncertain transfers and stale jobs. It also checks that status polling
-preserves a user-opened video stream and that peripheral actions are rejected.
+one-use start permissions, uncertain transfers and stale jobs. It also checks
+that status polling preserves a user-opened video stream and that peripheral
+actions are rejected.

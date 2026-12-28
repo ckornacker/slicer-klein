@@ -73,7 +73,8 @@ void MockPrinter::execute(Lan::Command command, Lan::Progress progress, Lan::Com
     if (auto print = std::get_if<Lan::PrintRequest>(&command)) {
         g_assert(print->device.fingerprint == report.device.fingerprint);
         g_assert(print->paints.size() == 1 && print->paints.front().material == "PLA");
-        g_assert(print->targets.size() == 1 && print->targets.front() == report.slots.front());
+        g_assert(print->targets.size() == 1);
+        g_assert(expect_external ? !print->targets.front() : print->targets.front() == report.slots.front());
         g_assert(!sent && print->gcode);
         ++print_attempts;
         if (print_error)

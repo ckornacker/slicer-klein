@@ -167,6 +167,7 @@ struct Connection::State
             Json result = {{"workspace_id", id}};
             for (auto key : {"live", "write", "files", "printer_review", "engine_installed", "document_id", "generation"})
                 result[key] = data.at(key);
+            result["unattended_print"] = data.value("unattended_print", false);
             std::lock_guard lock(mutex);
             workspaces.at(id) = std::move(workspace);
             return result;

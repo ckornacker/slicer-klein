@@ -71,27 +71,29 @@ private:
     void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
     void        bind_files();
     void        remember(const App::fs::path& path);
-    std::string printer_addresses, last_printer, filename_pattern;
-    PrinterCoordinator                           printers;
-    AdwDialog*                                   printer_dialog = nullptr;
+    std::string printer_addresses, filename_pattern;
+    App::Lan::Device   last_printer; // Only the address is persisted. A local selection supplies the live identity.
+    PrinterCoordinator printers;
+    AdwDialog*         printer_dialog = nullptr;
     std::function<void(App::Lan::Action, Grant)> request_control;
-    void probe_printers(std::optional<std::string> hosts, App::Lan::Completion<App::Lan::Reports> done, Grant owner = {});
-    void bind_printers();
-    void own_printer_dialog(AdwDialog* dialog);
-    void leave_printer_dialog();
-    void begin_printer_job(const char* status);
-    void finish_printer_job(Action finish);
-    void printer_setup(bool printing);
-    void check_printers(bool printing, bool discover, std::string address = {});
-    void show_printer(const App::Lan::Report& data);
-    void review_print(const App::Lan::Report& data, std::shared_ptr<PrintReview> review = {});
-    void send_print(App::Lan::PrintRequest request, std::shared_ptr<PrintReview> review);
-    void print_history();
+    void                   probe_printers(std::optional<std::string> hosts, App::Lan::Completion<App::Lan::Reports> done, Grant owner = {});
+    void                   bind_printers();
+    void                   own_printer_dialog(AdwDialog* dialog);
+    void                   leave_printer_dialog();
+    void                   begin_printer_job(const char* status);
+    void                   finish_printer_job(Action finish);
+    void                   printer_setup(bool printing);
+    void                   check_printers(bool printing, bool discover, std::string address = {});
+    void                   show_printer(const App::Lan::Report& data);
+    App::Lan::PrintRequest print_request(const App::Lan::Report& data) const;
+    void                   review_print(const App::Lan::Report& data, std::shared_ptr<PrintReview> review = {});
+    void                   send_print(App::Lan::PrintRequest request, std::shared_ptr<PrintReview> review);
+    void                   print_history();
 #ifdef KLEIN_MCP
     friend class PrinterTools;
     struct Sharing;
     std::shared_ptr<Sharing> sharing;
-    void                     bind_sharing();
+    void                     bind_sharing(AdwBreakpoint* small);
 #endif
     void                                  bind_profiles();
     void                                  bind_preview();

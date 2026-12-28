@@ -117,7 +117,8 @@ JsonRpcResponse dispatch(Connection& connection, Call& call, const std::function
                          "Use workspace_create for a private project or instances_list and instance_attach for a shared window. "
                          "Pass workspace_id on each project call and resource. Inspect capabilities and project_inspect. "
                          "Use capabilities(op) before edit_preview and edit_commit. Coordinates in mm. Inspect render_view images "
-                         "and poll job_status. Save before workspace_close or exit. Printing requires human review in GTK."}},
+                         "and poll job_status. Save before workspace_close or exit. Use print_request_review by default. "
+                         "print_start_unattended starts immediately with a separate one-use GTK grant. Never retry automatically."}},
                        true);
     if (method == "ping")
         return success(req, Json::object());

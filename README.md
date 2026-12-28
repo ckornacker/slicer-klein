@@ -110,8 +110,11 @@ See [debian/README.source](debian/README.source) for offline builds,
 ## Connect a coding agent
 
 The standard build installs `slicer-klein-mcp` beside `slicer-klein` and
-adds **Agent Sharing…** to the desktop menu. Sharing starts off. A client
-launches the server over stdio. To omit both the server and sharing UI,
+adds an **Agent Sharing** toggle to the header and the main menu. In narrow
+windows the two-person button moves to the bottom toolbar. Sharing starts
+off. Select the button to share this window, then approve each connection.
+Select it again to disconnect. A client launches the server over stdio.
+To omit both the server and sharing UI,
 configure with `-DKLEIN_MCP=OFF`. This also skips cxxmcp and supports
 CMake 3.21+.
 
@@ -120,8 +123,12 @@ Use `workspace_create` or `instance_attach` and pass the returned
 `workspace_id` with each project call. The agent can inspect settings,
 preview edits, pick surfaces in PNG views and inspect actual sliced paths.
 With a separate printer grant, it can read status and request native print
-review or job controls.
-A person confirms each action in Slicer Klein. The printer camera and
+review or job controls. By default you confirm every print in Slicer Klein.
+The optional [unattended printing permission](agents/mcp.md#allow-one-unattended-print)
+allows one start attempt without another prompt on a locally selected printer.
+The printer can heat up immediately. Check the bed, nozzle and spools before
+granting access and supervise the printer. Pause, resume and stop always
+require confirmation. The printer camera and
 light stay local to GTK. See the [MCP guide](agents/mcp.md) for
 Codex setup, file access, the key tag example and simulator tests.
 

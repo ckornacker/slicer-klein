@@ -166,7 +166,8 @@ Json result_schema(const std::string& name)
                 {"live", flag},
                 {"write", flag},
                 {"files", flag},
-                {"printer_review", flag}});
+                {"printer_review", flag},
+                {"unattended_print", flag}});
     else if (name == "workspace_close")
         result({{"closed", flag}});
     else if (name == "capabilities") {
@@ -179,12 +180,14 @@ Json result_schema(const std::string& name)
                 {"write", flag},
                 {"files", flag},
                 {"printer_review", flag},
+                {"unattended_print", flag},
                 {"printing", object({{"granted", flag},
                                      {"connected", flag},
                                      {"can_query", flag},
                                      {"can_check", flag},
                                      {"can_use_last", flag},
                                      {"preview_ready", flag},
+                                     {"unattended_source", choice({"none", "ace", "external"})},
                                      {"requires_approval", flag}},
                                     {"granted"})}});
         result({{"properties", record}, {"required", list}});
@@ -251,12 +254,13 @@ Json result_schema(const std::string& name)
                                {"can_pause", flag},
                                {"can_resume", flag},
                                {"can_stop", flag},
-                               {"can_start_review", flag}},
+                               {"can_start_review", flag},
+                               {"can_start_unattended", flag}},
                               {"printer_id", "status", "model", "kobra", "live", "age_ms", "metrics", "slots", "can_pause", "can_resume",
-                               "can_stop", "can_start_review"});
+                               "can_stop", "can_start_review", "can_start_unattended"});
         result({{"printers", array(printer, 16)}});
         result({{"action", id}, {"state", choice({"requested"})}});
-    } else if (name == "review_status" || name == "print_request_review")
+    } else if (name == "review_status" || name == "print_request_review" || name == "print_start_unattended")
         result({{"review_id", id},
                 {"state", choice({"unavailable", "pending", "dismissed", "transferring", "accepted", "refused", "invalidated", "cancelled",
                                   "unconfirmed"})}});
@@ -371,8 +375,14 @@ Json tools()
            "Request review for a Kobra 4 slice and printer_id from printer_request. A person checks readiness and starts. "
            "Never retry automatically.",
            {{"slice_id", text()}, {"printer_id", text()}}, {"slice_id", "printer_id"});
-    add("review_status", "Read the outcome of the latest supervised print request. Accepted means started, not finished.",
-        {{"review_id", text()}}, {"review_id"});
+    change(
+        "print_start_unattended",
+        "Start a physical print immediately without a confirmation dialog. Requires explicit one-use permission in GTK. "
+        "Use the current Preview and printer_request status with can_start_unattended=true. Poll review_status. Never retry automatically.",
+        {{"slice_id", text()}, {"printer_id", text()}}, {"slice_id", "printer_id"});
+    all["print_start_unattended"]["annotations"].update(Json{{"openWorldHint", true}, {"destructiveHint", true}, {"idempotentHint", false}});
+    add("review_status", "Read the outcome of the latest print request. Accepted means started, not finished.", {{"review_id", text()}},
+        {"review_id"});
     auto printer_actions = Json::array(
         {object({{"action", choice({"discover", "check", "last", "history"})}}, {"action"}),
          object({{"action", choice({"status", "refresh", "monitor", "colors"})}, {"printer_id", text()}}, {"action", "printer_id"}),
@@ -526,8 +536,8 @@ Json capabilities(const Json& args)
          "Use workspace_create or instance_attach. Pass the returned workspace_id on each project call. Inspect for document_id and "
          "generation. Pass both as document_id and expected_generation to changes. Preview then render draft, "
          "commit with a fresh operation_id. Inspect issues, slice, poll job_status, inspect layers. Save before workspace_close."},
-        {"safety", "Commands need approval in Output Settings. Printer review is a request only. A person checks the physical printer and "
-                   "starts in GTK. Never retry an uncertain transfer."},
+        {"safety", "Commands need approval in Output Settings. Use print_request_review for human approval. Only print_start_unattended "
+                   "can use a separate one-start grant. Never retry an uncertain transfer."},
         {"example",
          Json::parse(
              R"([{"op":"shape","kind":"key_tag","as":"tag"},{"op":"emboss","target":"tag","text":"K4","height_mm":8,"depth_mm":1,"offset_x_mm":5},{"op":"arrange"}])")}};

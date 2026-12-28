@@ -15,6 +15,7 @@ struct Machine
     double                   minimum, maximum;
     std::vector<std::string> processes, filaments;
     BedAssets                assets;
+    bool                     supports_lan_printing() const { return model == "Anycubic Kobra 4"; }
 };
 
 struct Field

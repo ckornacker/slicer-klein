@@ -2030,8 +2030,8 @@ msgstr "Lokalen Agenten zulassen?"
 msgid "Share this window"
 msgstr "Dieses Fenster freigeben"
 
-msgid "A local process wants to read this window, including future projects. Allow only an agent you just started. Stop sharing from the window header."
-msgstr "Ein lokaler Prozess möchte dieses Fenster einschließlich künftiger Projekte lesen. Lassen Sie nur einen gerade gestarteten Agenten zu. Sie können die Freigabe über die Kopfleiste beenden."
+msgid "A local process wants to read this window, including future projects. Allow only an agent you just started. Turn off Agent Sharing to disconnect."
+msgstr "Ein lokaler Prozess möchte dieses Fenster einschließlich künftiger Projekte lesen. Lassen Sie nur einen gerade gestarteten Agenten zu. Schalten Sie die Agentenfreigabe aus, um die Verbindung zu trennen."
 
 msgid "Process ID"
 msgstr "Prozess-ID"
@@ -2042,11 +2042,29 @@ msgstr "Projekte bearbeiten und slicen"
 msgid "Request LAN checks and printer dialogs"
 msgstr "LAN-Prüfungen und Druckerdialoge anfordern"
 
+msgid "Review prints and confirm printer controls here."
+msgstr "Prüfen Sie hier Druckaufträge und bestätigen Sie die Druckersteuerung."
+
+msgid "Allow unattended printing"
+msgstr "Unbeaufsichtigtes Drucken erlauben"
+
+msgid "Match ACE colors"
+msgstr "ACE-Farben abgleichen"
+
+msgid "Allow one start without another prompt. Check the bed, nozzle and spools first. Heating can start immediately."
+msgstr "Einen Druckstart ohne weitere Rückfrage erlauben. Prüfen Sie vorher Druckbett, Düse und Spulen. Der Drucker kann sofort aufheizen."
+
+msgid "This printer profile does not support LAN printing."
+msgstr "Dieses Druckerprofil unterstützt das Drucken im LAN nicht."
+
+msgid "Connect to the printer through LAN Printers in this window first."
+msgstr "Verbinden Sie sich zuerst in diesem Fenster über „LAN-Drucker“ mit dem Drucker."
+
 msgid "Exchange directory (optional)"
 msgstr "Austauschordner (optional)"
 
-msgid "Use a dedicated folder. The agent can import files and save copies there. Printing still requires your approval."
-msgstr "Verwenden Sie einen eigenen Ordner. Der Agent kann dort Dateien importieren und Kopien speichern. Zum Drucken ist weiterhin Ihre Zustimmung erforderlich."
+msgid "Use a dedicated folder. The agent can import files and save copies there."
+msgstr "Verwenden Sie einen eigenen Ordner. Der Agent kann dort Dateien importieren und Kopien speichern."
 
 msgid "Allow Access"
 msgstr "Zugriff zulassen"
@@ -2066,11 +2084,11 @@ msgstr "Freigabe beendet"
 msgid "Share with an Agent"
 msgstr "Für einen Agenten freigeben"
 
-msgid "Select this window ID in your agent, then allow the connection here. Use the network button in the header to stop sharing."
-msgstr "Wählen Sie diese Fenster-ID in Ihrem Agenten aus und erlauben Sie dann hier die Verbindung. Über die Netzwerkschaltfläche in der Kopfleiste beenden Sie die Freigabe."
+msgid "Close this dialog, then ask your agent to connect to this window ID."
+msgstr "Schließen Sie diesen Dialog und bitten Sie Ihren Agenten, sich mit dieser Fenster-ID zu verbinden."
 
-msgid "Agent Sharing…"
-msgstr "Agentenfreigabe …"
+msgid "Agent Sharing"
+msgstr "Agentenfreigabe"
 
 msgid "Printer Status…"
 msgstr "Druckerstatus…"

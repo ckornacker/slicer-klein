@@ -93,6 +93,7 @@ class Workspace:
         opened = client.call("workspace_create", **options)
         self.id = opened["workspace_id"]
         assert opened["write"] and not opened["live"] and not opened["printer_review"]
+        assert not opened["unattended_print"]
 
     def call(self, tool, fail=False, meta=META, **args):
         data = self.client.call(tool, fail, meta, workspace_id=self.id, **args)
@@ -122,6 +123,9 @@ def protocol(c):
     assert all(t["outputSchema"]["required"] == ["data"] for t in tools)
     c.outputs = {t["name"]: t["outputSchema"]["properties"]["data"] for t in tools}
     printer = next(t for t in tools if t["name"] == "printer_request")
+    start = next(t for t in tools if t["name"] == "print_start_unattended")
+    assert start["annotations"] == dict(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=True)
+    assert set(start["inputSchema"]["required"]) == {"workspace_id", "document_id", "expected_generation", "printer_id", "slice_id"}
     actions = printer["inputSchema"]["properties"]["action"]["enum"]
     assert {"last", "status", "refresh"} <= set(actions)
     assert not any(word in json.dumps(printer).lower() for word in ("camera", "light"))
@@ -219,6 +223,7 @@ def ipc(c, root):
         assert message["id"] == request
         data = message["result"]["structuredContent"]["data"]
         assert data["workspace_id"] == workspace and data["live"] and data["write"] == write
+        assert not data["unattended_print"]
 
     with ExitStack() as stack:
         # A second approval and calls must finish while the first is stalled.
@@ -446,6 +451,7 @@ def project(c, root):
     assert external["layers"] == 20
     for item in [sid, external["slice_id"]]:
         c.call("print_request_review", True, slice_id=item, printer_id="mock", **revision(p))
+        c.call("print_start_unattended", True, slice_id=item, printer_id="mock", **revision(p))
     assert c.call("capabilities")["printing"] == {"granted": False}
     for action in ("discover", "last", "camera", "light", "status", "pause"):
         c.call("printer_request", True, action=action)

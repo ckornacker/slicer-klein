@@ -303,11 +303,12 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
     auto&      a    = call.at("arguments");
     auto&      p    = h.project;
     if (name == "capabilities") {
-        auto out              = capabilities(a);
-        out["live"]           = live;
-        out["write"]          = writable;
-        out["files"]          = !root.empty();
-        out["printer_review"] = printers;
+        auto out                = capabilities(a);
+        out["live"]             = live;
+        out["write"]            = writable;
+        out["files"]            = !root.empty();
+        out["printer_review"]   = printers;
+        out["unattended_print"] = false; // Only the desktop can authorize a start.
         if (!a.contains("op"))
             out["printing"] = {{"granted", printers}};
         out["engine_installed"] = access(Anycubic::engine().c_str(), X_OK) == 0;
@@ -319,8 +320,9 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
         require(item.first == a, "Operation ID already used with different arguments.");
         return item.second;
     }
+    bool print = name == "print_request_review" || name == "print_start_unattended";
     if (a.contains("expected_generation")) {
-        require(writable || (printers && name == "print_request_review"), "This session has read-only access.");
+        require(writable || (printers && print), "This session has read-only access.");
         require(a.at("document_id") == h.document_id() && a.at("expected_generation") == h.generation(),
                 "Stale document or generation. Inspect and preview again.");
     }
@@ -550,12 +552,12 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
         return out;
     }
     require(live && desktop, "Attach to a shared desktop window first.");
-    if (name == "print_request_review" || name == "printer_request" || name == "review_status") {
+    if (print || name == "printer_request" || name == "review_status") {
         require(printers, "Printer requests have not been granted in this window.");
-        if (name == "print_request_review") {
+        if (print) {
             auto output = lookup(a.at("slice_id"), results);
             require(output != external && results.count(p.active) && results.at(p.active) == output && output->machine == p.machine &&
-                        profiles->machine(p).model == "Anycubic Kobra 4",
+                        profiles->machine(p).supports_lan_printing(),
                     "Select the active Kobra 4 project slice. External jobs cannot be printed.");
         }
     } else

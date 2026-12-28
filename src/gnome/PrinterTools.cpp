@@ -47,6 +47,52 @@ const char* review_name(PrintReview::State state)
 
 void PrinterTools::revoke() { window.printers.revoke(grant); }
 
+void PrinterTools::allow_start(bool external)
+{
+    const auto& project = window.project();
+    start               = StartPermission{window.last_printer,        project.machine, project.filament, project.materials,
+                            window.printers.attempts(), external};
+}
+
+bool PrinterTools::may_start() const
+{
+    return grant->active && start && start->attempts == window.printers.attempts() && same_device(start->printer, window.last_printer);
+}
+
+Lan::PrintRequest PrinterTools::unattended_request(const Report& report) const
+{
+    require(may_start(), "No unused unattended print permission. Request a supervised review instead.");
+    require(same_device(start->printer, report.device) && window.printers.matches(report.device) &&
+                window.printers.can_select(grant, report) && report.status == Status::Idle && !report.error,
+            "Check the approved printer and select its live idle status first.");
+    const auto& project = window.project();
+    require(preview_ready() && project.machine == start->machine && project.filament == start->filament &&
+                project.materials == start->materials,
+            "Open the current Preview with the approved printer and filament profiles.");
+    require(project.commands.empty() && project.plate().custom.empty() && window.result->warning.empty(),
+            "Custom commands or slice warnings require supervised review.");
+    auto command = window.print_request(report);
+    if (start->external) {
+        require(command.paints.size() == 1 && command.paints.front().index == 0,
+                "The approved external spool requires one material in slot 1.");
+        command.targets.push_back(std::nullopt);
+        return command;
+    }
+    std::set<int> used;
+    for (const auto& paint : command.paints) {
+        const Lan::Spool* match = nullptr;
+        for (const auto& spool : report.slots) {
+            if (spool.box != 0 || spool.material == "TPU" || spool.material != paint.material || spool.color != paint.color)
+                continue;
+            require(!match, "Ambiguous ACE spool. Request supervised review.");
+            match = &spool;
+        }
+        require(match && used.insert(match->index).second, "Each material and color needs a distinct matching spool in the first ACE.");
+        command.targets.push_back(*match);
+    }
+    return command;
+}
+
 bool PrinterTools::available() const
 {
     return !window.busy && !window.closing && !window.printer_dialog &&
@@ -58,7 +104,7 @@ bool PrinterTools::preview_ready() const
     auto it = window.results.find(window.project().active);
     return window.result && it != window.results.end() && it->second == window.result &&
            adw_toggle_group_get_active(ADW_TOGGLE_GROUP(window.get("mode"))) == 1 &&
-           window.profiles->machine(window.project()).model == "Anycubic Kobra 4";
+           window.profiles->machine(window.project()).supports_lan_printing();
 }
 
 bool PrinterTools::can_control(const Report& report, Lan::Action action) const
@@ -81,9 +127,10 @@ Json PrinterTools::capabilities() const
             {"connected", p.live()},
             {"can_query", free},
             {"can_check", free && !window.printer_addresses.empty()},
-            {"can_use_last", p.live() || (free && !window.last_printer.empty())},
+            {"can_use_last", p.live() || (free && !window.last_printer.address.empty())},
             {"preview_ready", preview_ready()},
-            {"requires_approval", true}};
+            {"unattended_source", may_start() ? (start->external ? "external" : "ace") : "none"},
+            {"requires_approval", !may_start()}};
 }
 
 PrinterTools::Entry& PrinterTools::lookup(const std::string& id)
@@ -139,7 +186,16 @@ Json PrinterTools::describe(const std::string& id)
                   {"can_pause", can_control(r, Lan::Action::Pause)},
                   {"can_resume", can_control(r, Lan::Action::Resume)},
                   {"can_stop", can_control(r, Lan::Action::Stop)},
-                  {"can_start_review", p.can_select(grant, r) && available() && !r.error && r.status == Status::Idle && preview_ready()}};
+                  {"can_start_review", p.can_select(grant, r) && available() && !r.error && r.status == Status::Idle && preview_ready()},
+                  {"can_start_unattended", false}};
+    if (live && available() && may_start()) {
+        try {
+            unattended_request(r);
+            row["can_start_unattended"] = true;
+        } catch (const std::runtime_error&) {
+            // A status read remains useful when the current slice needs review.
+        }
+    }
     if (live && !r.task.empty() && (r.status == Status::Printing || r.status == Status::Paused)) {
         if (entry.job.empty())
             entry.job = session_id();
@@ -195,8 +251,8 @@ void PrinterTools::query(const std::string& action, const std::string& id, Reply
         require(!expected.fingerprint.empty(), "Check printers again to identify the device.");
         hosts = expected.address;
     } else if (action == "last") {
-        require(!window.last_printer.empty(), "No previously selected printer.");
-        hosts = window.last_printer;
+        require(!window.last_printer.address.empty(), "No previously selected printer.");
+        hosts = window.last_printer.address;
     } else if (action == "check") {
         require(!window.printer_addresses.empty(), "Configure printer addresses in LAN Printers or use discovery.");
         hosts = window.printer_addresses;
@@ -260,16 +316,23 @@ Json PrinterTools::print(const std::string& name, const Json& a)
     if (name == "review_status")
         require(review && review_id == a.at("review_id"), "Unknown review.");
     else {
-        require(name == "print_request_review" && available(), "Finish the current action first.");
+        bool direct = name == "print_start_unattended";
+        require((direct || name == "print_request_review") && available(), "Finish the current action first.");
         auto  id     = a.at("printer_id").get<std::string>();
         auto& p      = window.printers;
         auto  report = lookup(id).report;
         require(preview_ready(), "Open the current slice in Preview first.");
+        std::optional<Lan::PrintRequest> command;
+        if (direct)
+            command = unattended_request(report);
         require(p.prepare_review(grant, report), "Close printer views or refresh the selected device first.");
         auto next   = std::make_shared<PrintReview>();
         next->grant = grant;
         try {
-            window.review_print(report, next);
+            if (command)
+                window.send_print(std::move(*command), next);
+            else
+                window.review_print(report, next);
         } catch (...) {
             p.release();
             throw;

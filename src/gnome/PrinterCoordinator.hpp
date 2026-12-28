@@ -33,6 +33,7 @@ public:
     bool has_view() const { return monitor && monitor->has_view(); }
     const std::shared_ptr<PrinterMonitor>& watch() const { return monitor; }
     bool                                   owns(const Grant& grant) const { return grant && owner == grant; }
+    size_t                                 attempts() const { return start_attempts; }
     bool                                   checking() const { return pending; }
     bool                                   live() const { return monitor && monitor->connected(); }
     bool                                   matches(const App::Lan::Device& device) const;
@@ -44,7 +45,8 @@ private:
     std::unique_ptr<App::Lan::PrinterService> service;
     std::shared_ptr<PrinterMonitor>           monitor;
 
-    Grant owner;
-    bool  pending = false;
+    Grant  owner;
+    size_t start_attempts = 0;
+    bool   pending        = false;
 };
 } // namespace SlicerKlein::Gnome

@@ -111,13 +111,7 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     bind_profiles();
     bind_preview();
     bind_printers();
-#ifdef KLEIN_MCP
-    bind_sharing();
-#endif
     fired(window(), "unrealize", [this] {
-#ifdef KLEIN_MCP
-        sharing.reset();
-#endif
         request_control = {};
         printer_dialog  = nullptr;
         printers.monitor.reset();
@@ -132,6 +126,9 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     adw_breakpoint_add_setters(small, get("split"), "collapsed", true, get("split"), "show-sidebar", false, get("undo"), "visible", false,
                                get("redo"), "visible", false, get("bed-info"), "visible", false, get("mode"), "homogeneous", false,
                                nullptr);
+#ifdef KLEIN_MCP
+    bind_sharing(small);
+#endif
     adw_application_window_add_breakpoint(ADW_APPLICATION_WINDOW(window()), small);
     tool(widget("tools"), "edit-copy-symbolic", _("Duplicate Model"), "win.duplicate");
     tool(widget("tools"), "object-rotate-left-symbolic", _("Rotate Model 90° Counterclockwise Around Z (Ctrl+R)"), "win.rotate");
@@ -618,10 +615,13 @@ void Window::refresh()
     enable("layer-action", !busy && preview && !plate.locked);
     auto primary = GTK_BUTTON(get("primary"));
     gtk_widget_set_visible(GTK_WIDGET(primary), !busy || cancel != nullptr || printers.checking());
-    bool printable = preview && !busy && machine.model == "Anycubic Kobra 4";
+    bool printable = preview && !busy && machine.supports_lan_printing();
+#ifdef KLEIN_MCP
+    enable("share-agent", !busy || sharing);
+#endif
     enable("print", printable);
     enable("printers", !busy);
-    enable("printer-status", !busy && !last_printer.empty());
+    enable("printer-status", !busy && !last_printer.address.empty());
     gtk_widget_set_visible(widget("print"), printable);
     if (printable) {
         gtk_widget_remove_css_class(widget("primary"), "suggested-action");

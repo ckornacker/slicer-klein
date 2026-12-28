@@ -55,28 +55,92 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     };
     auto call     = [&](std::string name, Json args = Json::object(), bool fail = false) { return collect(invoke(name, args), fail); };
     auto revision = [](const Json& p) { return Json{{"document_id", p.at("document_id")}, {"expected_generation", p.at("generation")}}; };
+    auto button   = icon_button(w.widget("header"), "system-users-symbolic");
+    if (button && !gtk_widget_get_mapped(button))
+        button = icon_button(w.widget("bottom"), "system-users-symbolic");
+    require(GTK_IS_TOGGLE_BUTTON(button) && !g_strcmp0(gtk_actionable_get_action_name(GTK_ACTIONABLE(button)), "win.share-agent"),
+            "Missing agent sharing toggle");
+    auto sharing = [&](bool on) {
+        g_autoptr(GVariant) value = g_action_group_get_action_state(group, "share-agent");
+        require(value && g_variant_get_boolean(value) == on && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(button)) == on &&
+                    !g_strcmp0(gtk_widget_get_tooltip_text(button), on ? "Stop Sharing with Agents" : "Share with an Agent"),
+                "Sharing controls disagree");
+    };
+    auto toggle = [&] {
+        graphene_rect_t bounds;
+        auto            root = GTK_WIDGET(w.window());
+        require(gtk_widget_get_mapped(button) && gtk_widget_compute_bounds(button, root, &bounds), "Sharing toggle hidden");
+        auto hit = gtk_widget_pick(root, bounds.origin.x + bounds.size.width / 2, bounds.origin.y + bounds.size.height / 2,
+                                   GTK_PICK_DEFAULT);
+        require(hit && gtk_widget_get_ancestor(hit, GTK_TYPE_BUTTON) == button && gtk_widget_activate(button), "Sharing toggle blocked");
+        pump(480);
+    };
+    auto shared_id = [&] {
+        sharing(true);
+        require(ADW_IS_ALERT_DIALOG(visible()), "Missing sharing ID");
+        auto body = std::string(adw_alert_dialog_get_body(ADW_ALERT_DIALOG(visible())));
+        adw_dialog_close(visible());
+        pump(500);
+        return body.substr(body.find_last_of('\n') + 1);
+    };
+    sharing(false);
+    capture(w, "agent-off");
+    toggle();
+    auto first = shared_id();
+    capture(w, "agent-on");
     act("share-agent");
-    require(visible() && ADW_IS_ALERT_DIALOG(visible()), "Missing sharing ID");
-    auto id = std::string(adw_alert_dialog_get_body(ADW_ALERT_DIALOG(visible())));
-    id      = id.substr(id.find_last_of('\n') + 1);
-    adw_dialog_close(visible());
-    pump(500);
+    sharing(false);
+    act("share-agent");
+    auto id        = shared_id();
     auto instances = call("instances_list").at("instances");
-    require(std::find(instances.begin(), instances.end(), id) != instances.end(), "Missing shared window");
-    auto pair = [&](bool edit_grant, bool printer_grant) {
+    require(std::find(instances.begin(), instances.end(), id) != instances.end() &&
+                std::find(instances.begin(), instances.end(), first) == instances.end(),
+            "Stale or missing shared window");
+    auto pair = [&](bool edit_grant, bool printer_grant, bool allow_start = false, bool external = false) {
         auto pending = invoke("instance_attach", {{"instance_id", id}});
+        // A failed dialog assertion must cancel the worker before its future joins.
+        struct CancelPending
+        {
+            std::future<Json>& pending;
+            std::atomic_bool&  stop;
+            ~CancelPending()
+            {
+                if (pending.valid())
+                    stop = true;
+            }
+        } cancel{pending, stop};
         pump(650);
         auto dialog = visible();
-        if (!dialog) {
-            stop = true;
-            throw std::runtime_error("Missing pairing request");
-        }
+        require(dialog, "Missing pairing request");
         auto edits   = row(GTK_WIDGET(dialog), "Edit and slice projects");
         auto printer = row(GTK_WIDGET(dialog), "Request LAN checks and printer dialogs");
-        require(edits && printer && !adw_switch_row_get_active(ADW_SWITCH_ROW(edits)) && !adw_switch_row_get_active(ADW_SWITCH_ROW(printer)),
+        auto direct  = row(GTK_WIDGET(dialog), "Allow unattended printing");
+        auto source  = row(GTK_WIDGET(dialog), "Filament source");
+        require(edits && printer && direct && source && !adw_switch_row_get_active(ADW_SWITCH_ROW(edits)) &&
+                    !adw_switch_row_get_active(ADW_SWITCH_ROW(printer)) && !adw_switch_row_get_active(ADW_SWITCH_ROW(direct)) &&
+                    !gtk_widget_get_visible(direct) && !gtk_widget_get_visible(source),
                 "Unsafe grants");
         adw_switch_row_set_active(ADW_SWITCH_ROW(edits), edit_grant);
         adw_switch_row_set_active(ADW_SWITCH_ROW(printer), printer_grant);
+        require(gtk_widget_get_visible(direct) == printer_grant, "Missing permission dependency");
+        auto hint = std::string(adw_action_row_get_subtitle(ADW_ACTION_ROW(direct)));
+        if (!lan.checks)
+            require(!gtk_widget_is_sensitive(direct) && hint.find("LAN Printers") != std::string::npos,
+                    "Missing local printer selection hint");
+        if (allow_start) {
+            require(gtk_widget_is_sensitive(direct) && hint.find(w.project().machine) != std::string::npos &&
+                        hint.find(w.project().filament.substr(0, w.project().filament.find(" @"))) != std::string::npos,
+                    "Unattended print permission missing the selected profiles");
+            adw_switch_row_set_active(ADW_SWITCH_ROW(direct), true);
+            adw_switch_row_set_active(ADW_SWITCH_ROW(printer), false);
+            require(!adw_switch_row_get_active(ADW_SWITCH_ROW(direct)), "Removing printer access retained unattended permission");
+            adw_switch_row_set_active(ADW_SWITCH_ROW(printer), true);
+            adw_switch_row_set_active(ADW_SWITCH_ROW(direct), true);
+            require(gtk_widget_get_visible(source), "No filament selection");
+            adw_combo_row_set_selected(ADW_COMBO_ROW(source), external ? 1 : 0);
+            if (!external)
+                capture(w, "agent-unattended");
+        }
         if (edit_grant) {
             if (printer_grant && !lan.checks)
                 capture(w, "agent-permissions");
@@ -89,10 +153,143 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         auto next        = permissions.at("workspace_id").get<std::string>();
         require(!next.empty() && next != workspace, "Reused a workspace ID");
         workspace = next;
-        require(permissions.at("live") && permissions.at("write") == edit_grant && permissions.at("printer_review") == printer_grant,
+        require(permissions.at("live") && permissions.at("write") == edit_grant && permissions.at("printer_review") == printer_grant &&
+                    permissions.at("unattended_print") == allow_start,
                 "Unexpected grants");
         pump(550);
+        require(call("capabilities", {{"op", "shape"}}).at("unattended_print") == allow_start,
+                "Operation schema lost the start permission");
+        if (printer_grant) {
+            auto printing = call("capabilities").at("printing");
+            require(printing.at("requires_approval") == !allow_start &&
+                        printing.at("unattended_source") == (allow_start ? (external ? "external" : "ace") : "none"),
+                    "Wrong unattended printing capabilities");
+        }
     };
+    auto request = [&](const char* action, bool fail = false) { return call("printer_request", {{"action", action}}, fail); };
+    auto dismiss = [&] {
+        require(visible(), "No dialog to dismiss");
+        adw_dialog_close(visible());
+        pump(550);
+    };
+    auto redacted = [&](const Json& data) {
+        for (auto hidden : {"192.168.", "fingerprint", "mock-device", "mock-task", "camera", "light", "address", "Plate123.gcode"})
+            require(data.dump().find(hidden) == std::string::npos, "Leaked printer details");
+    };
+    Json print;
+    auto selected = [&](std::string action, bool fail = false) {
+        return call("printer_request", {{"action", action}, {"printer_id", print.at("printer_id")}}, fail);
+    };
+    auto status = [&] {
+        auto data = selected("status");
+        redacted(data);
+        return Json(data.at("printers").front());
+    };
+    auto refresh = [&] {
+        auto data = selected("refresh");
+        require(data.at("printers").front().at("printer_id") == print.at("printer_id"), "Printer identity changed");
+    };
+    auto inspect = [&] { print["slice_id"] = call("project_inspect").at("plates").front().at("slice_id"); };
+    Json review;
+    auto state       = [&] { return call("review_status", {{"review_id", review.at("review_id")}}).at("state").get<std::string>(); };
+    auto open_review = [&] {
+        review = call("print_request_review", print);
+        pump(510);
+        require(visible() && state() == "pending" && !lan.sent && !lan.watching, "Review bypassed authorization");
+        auto start = button_named(GTK_WIDGET(visible()), "Start Print");
+        require(start && !gtk_widget_is_sensitive(start), "Start enabled before readiness");
+    };
+    if (g_getenv("SLICER_TEST_UNATTENDED")) {
+        // Only the user's local selection pins a printer for unattended use.
+        act("sample");
+        act("slice");
+        wait(w);
+        require(w.preview(), "Missing project slice");
+        auto detach = [&] {
+            call("workspace_close");
+            pump(420);
+        };
+        act("printer-status");
+        wait(w);
+        dismiss();
+        auto connect_printer = [&] {
+            print = revision(call("project_inspect"));
+            inspect();
+            print["printer_id"] = request("last").at("printers").front().at("printer_id");
+            return status();
+        };
+        pair(false, true, true);
+        lan.change_device();
+        require(!connect_printer().at("can_start_unattended"), "Replaced printer inherited permission");
+        call("print_start_unattended", print, true);
+        require(!lan.print_attempts && !visible(), "Wrong printer received a print");
+        detach();
+        act("printer-status");
+        wait(w);
+        dismiss();
+        pair(false, true, true);
+        auto attempts = lan.print_attempts;
+        lan.load_color("#112233");
+        require(!connect_printer().at("can_start_unattended"), "Mismatched ACE spool accepted");
+        call("print_start_unattended", print, true);
+        require(lan.watching && lan.print_attempts == attempts && !visible(), "Failed preflight disturbed the printer");
+        detach();
+        pair(false, true);
+        require(!connect_printer().at("can_start_unattended"), "New connection inherited a start grant");
+        call("print_start_unattended", print, true);
+        detach();
+
+        // The local user can explicitly authorize a single external spool. An
+        // uncertain transfer consumes that grant, even after a fresh check.
+        pair(false, true, true, true);
+        require(connect_printer().at("can_start_unattended"), "Approved external spool unavailable");
+        auto stale                   = print;
+        stale["expected_generation"] = 0;
+        call("print_start_unattended", stale, true);
+        stale             = print;
+        stale["slice_id"] = "old";
+        call("print_start_unattended", stale, true);
+        require(lan.print_attempts == attempts && !visible(), "Stale request printed");
+        lan.expect_external = true;
+        lan.print_error     = App::Lan::Error::Uncertain;
+        review              = call("print_start_unattended", print);
+        require(state() == "unconfirmed" && lan.print_attempts == attempts + 1 && ADW_IS_ALERT_DIALOG(visible()), "Lost uncertain start");
+        dismiss();
+        pump(550);
+        refresh();
+        require(!status().at("can_start_unattended") && !call("capabilities").at("unattended_print"), "Rearmed an uncertain start");
+        call("print_start_unattended", print, true);
+        require(lan.print_attempts == attempts + 1, "Repeated an uncertain start");
+        detach();
+        lan.expect_external = false;
+        lan.print_error.reset();
+        lan.load_color(App::Lan::slice_paints(w.preview()->gcode).front().color);
+        pair(true, true, true);
+        require(connect_printer().at("can_start_unattended"), "Matching ACE spool unavailable");
+        open_review();
+        dismiss();
+        pump(550);
+        refresh();
+        require(status().at("can_start_unattended"), "Dismissed review used the start grant");
+        lan.defer_print = true;
+        review          = call("print_start_unattended", print);
+        require(!visible() && state() == "transferring" && lan.sent.get() == &w.preview()->gcode && lan.print_attempts == attempts + 2,
+                "Unattended print did not transfer the current preview once");
+        call("print_start_unattended", print, true);
+        lan.finish_print();
+        wait(w);
+        require(state() == "accepted" && !call("capabilities").at("unattended_print") && lan.print_attempts == attempts + 2,
+                "Unattended start was repeated or lost");
+        dismiss();
+
+        toggle();
+        sharing(false);
+        call("project_inspect", Json::object(), true);
+        call("workspace_close", Json::object(), true);
+        instances = call("instances_list").at("instances");
+        require(std::find(instances.begin(), instances.end(), id) == instances.end(), "Shared window still advertised");
+        return;
+    }
     // Cancelling before a grant must release both the dialog and window.
     auto abandoned = invoke("instance_attach", {{"instance_id", id}});
     pump(650);
@@ -172,12 +369,6 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     call("desktop_view", view);
     require(gtk_widget_get_visible(w.widget("layer-bar")) && gtk_range_get_value(GTK_RANGE(w.get("layers"))) == 6,
             "Preview interval not set");
-    auto request = [&](const char* action, bool fail = false) { return call("printer_request", {{"action", action}}, fail); };
-    auto dismiss = [&] {
-        require(visible(), "No dialog to dismiss");
-        adw_dialog_close(visible());
-        pump(550);
-    };
     require(call("capabilities").at("printing").at("can_use_last"), "Missing saved printer");
     request("check", true);
     request("status", true);
@@ -209,26 +400,10 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     pair(false, true);
     call("desktop_view", view, true);
 
-    auto reports  = request("discover");
-    auto redacted = [&](const Json& data) {
-        for (auto hidden : {"192.168.", "fingerprint", "mock-device", "mock-task", "camera", "light", "address", "Plate123.gcode"})
-            require(data.dump().find(hidden) == std::string::npos, "Leaked printer details");
-    };
+    auto reports = request("discover");
     redacted(reports);
-    auto print          = revision(p);
+    print               = revision(p);
     print["printer_id"] = reports.at("printers").front().at("printer_id");
-    auto selected       = [&](std::string action, bool fail = false) {
-        return call("printer_request", {{"action", action}, {"printer_id", print.at("printer_id")}}, fail);
-    };
-    auto status = [&] {
-        auto data = selected("status");
-        redacted(data);
-        return Json(data.at("printers").front());
-    };
-    auto refresh = [&] {
-        auto data = selected("refresh");
-        require(data.at("printers").front().at("printer_id") == print.at("printer_id"), "Printer identity changed");
-    };
     require(reports.at("printers").size() == 2 && reports.at("printers").back().at("status") == "cloud", "Missing cloud state");
     print["slice_id"] = "old";
     call("print_request_review", print, true);
@@ -236,17 +411,10 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     require(request("last").at("printers").front().at("printer_id") == print.at("printer_id"), "Lost active identity");
     auto checks = lan.checks;
     require(status().at("can_start_review") && lan.checks == checks, "Polling reconnected the printer");
-    auto inspect = [&] { print["slice_id"] = call("project_inspect").at("plates").front().at("slice_id"); };
     inspect();
-    Json review;
-    auto state       = [&] { return call("review_status", {{"review_id", review.at("review_id")}}).at("state").get<std::string>(); };
-    auto open_review = [&] {
-        review = call("print_request_review", print);
-        pump(510);
-        require(visible() && state() == "pending" && !lan.sent && !lan.watching, "Review bypassed authorization");
-        auto start = button_named(GTK_WIDGET(visible()), "Start Print");
-        require(start && !gtk_widget_is_sensitive(start), "Start enabled before readiness");
-    };
+    require(!status().at("can_start_unattended") && call("capabilities").at("printing").at("requires_approval"), "Unsafe printer default");
+    call("print_start_unattended", print, true);
+    require(!visible() && !lan.print_attempts && lan.watching, "Review grant authorized direct printing");
     auto approve = [&](bool wait_for_print = true) {
         auto dialog = GTK_WIDGET(visible());
         auto ready  = row(dialog, "Bed clear, nozzle and spools checked");
@@ -389,6 +557,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     lan.change_device();
     selected("refresh", true);
     selected("status", true);
+
     // A copy must remain unsaved without an artificial undo step back to a
     // "saved" revision of the same content.
     auto clean = call("history_move",
@@ -404,6 +573,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
             "Incorrect history for a desktop copy");
     call("project_new", revision(imported), true);
     act("share-agent");
+    sharing(false);
     call("project_inspect", Json::object(), true);
     call("workspace_close", Json::object(), true);
 }

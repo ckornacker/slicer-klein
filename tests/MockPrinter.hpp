@@ -26,13 +26,15 @@ public:
 
     const std::string& address() const { return report.device.address; }
     void               change_device() { report.device.fingerprint += "-replacement"; }
+    void               load_color(const std::string& color) { report.slots.front().color = color; }
     void               change_task()
     {
         report.task = report.task == "mock-task" ? "mock-task-new" : "mock-task";
         notify(report);
     }
     std::optional<Lan::Error> print_error;
-    bool                      defer_print = false;
+    bool                      defer_print     = false;
+    bool                      expect_external = false;
     void                      finish_print()
     {
         auto done = std::move(transfer);

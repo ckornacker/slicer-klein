@@ -148,14 +148,14 @@ void Window::bind_printers()
         try {
             auto addresses = Lan::addresses(line);
             if (addresses.size() == 1 && line == addresses.front())
-                last_printer = line;
+                last_printer.address = line;
         } catch (const Lan::Problem&) {}
     }
     action("printer-status", "<Control><Shift>p", [this] {
         if (printers.live())
             show_printer(printers.monitor->current());
-        else if (!last_printer.empty())
-            check_printers(false, false, last_printer);
+        else if (!last_printer.address.empty())
+            check_printers(false, false, last_printer.address);
     });
     action("printers", nullptr, [this] { printer_setup(false); });
     action("print", "<Control>p", [this] { printer_setup(true); });
@@ -290,10 +290,10 @@ void Window::check_printers(bool printing, bool discover, std::string address)
             printers.service->select(report.device);
             if (discover)
                 printer_addresses = normalized(report.device.address);
-            last_printer = normalized(report.device.address);
+            last_printer = {normalized(report.device.address), report.kobra ? report.device.fingerprint : ""};
             enable("printer-status", true);
             try {
-                store_text(setup_file.parent_path() / "last-printer", last_printer);
+                store_text(setup_file.parent_path() / "last-printer", last_printer.address);
                 store_text(setup_file.parent_path() / "printers", printer_addresses);
             } catch (const std::exception& e) {
                 toast(e.what());
@@ -334,24 +334,11 @@ void Window::check_printers(bool printing, bool discover, std::string address)
     });
 }
 
-void Window::review_print(const Report& report, std::shared_ptr<PrintReview> review)
+Lan::PrintRequest Window::print_request(const Report& report) const
 {
-    auto output     = result;
-    auto generation = history.generation();
-    auto document   = history.document_id();
-    auto plate      = project().plate().id;
-    if (!output || output->machine != project().machine || profiles->machine(project()).model != "Anycubic Kobra 4")
+    auto output = result;
+    if (!output || output->machine != project().machine || !profiles->machine(project()).supports_lan_printing())
         throw std::runtime_error(_("Slice again before sending."));
-    if (!report.kobra) {
-        printers.release();
-        info(_("Printer Mismatch"), name_for(report) + "\n" + _("This plate requires an Anycubic Kobra 4."));
-        return;
-    }
-    if (report.status != Status::Idle || report.error) {
-        show_printer(report);
-        toast(_("The printer must be idle before you can send this plate."));
-        return;
-    }
     Lan::PrintRequest command;
     command.device  = report.device;
     command.machine = output->machine;
@@ -373,7 +360,28 @@ void Window::review_print(const Report& report, std::shared_ptr<PrintReview> rev
         if (compatible < paints.size())
             throw std::runtime_error(_("Load one PLA spool for each color in the first ACE, then check the printer again."));
     }
-    Form f(_("Review Print"), paints.size() == 1 ? 580 : 690);
+    return command;
+}
+
+void Window::review_print(const Report& report, std::shared_ptr<PrintReview> review)
+{
+    auto output     = result;
+    auto generation = history.generation();
+    auto document   = history.document_id();
+    auto plate      = project().plate().id;
+    if (!report.kobra) {
+        printers.release();
+        info(_("Printer Mismatch"), name_for(report) + "\n" + _("This plate requires an Anycubic Kobra 4."));
+        return;
+    }
+    if (report.status != Status::Idle || report.error) {
+        show_printer(report);
+        toast(_("The printer must be idle before you can send this plate."));
+        return;
+    }
+    auto        command = print_request(report);
+    const auto& paints  = command.paints;
+    Form        f(_("Review Print"), paints.size() == 1 ? 580 : 690);
     own_printer_dialog(f.dialog);
     f.group(name_for(report), _("Idle  ·  Kobra 4  ·  Local network"));
     f.detail(project().plate().name,
@@ -463,8 +471,6 @@ void Window::review_print(const Report& report, std::shared_ptr<PrintReview> rev
         for (auto& choice : choices)
             command.targets.push_back(choice.slots.at(index_of(choice.row)));
         leave_printer_dialog();
-        if (review)
-            review->state = State::Transferring;
         send_print(std::move(command), review);
     });
     f.show(window());
@@ -472,6 +478,10 @@ void Window::review_print(const Report& report, std::shared_ptr<PrintReview> rev
 
 void Window::send_print(Lan::PrintRequest request, std::shared_ptr<PrintReview> review)
 {
+    // Any attempt uses up the bed clearance, even if the outcome is uncertain.
+    ++printers.start_attempts;
+    if (review)
+        review->state = PrintReview::State::Transferring;
     begin_printer_job(_("Checking printer and sending plate…"));
     auto update = [this](int percent) {
         std::string text = percent == 100 ? _("Waiting for the printer to start…") : _("Sending plate… ") + std::to_string(percent) + "%";

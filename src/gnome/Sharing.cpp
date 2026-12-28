@@ -123,7 +123,7 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
             auto& w = share->window;
             if (name == "desktop_view")
                 return set_view(w, a);
-            if (name == "review_status" || name == "print_request_review") {
+            if (name == "review_status" || name == "print_request_review" || name == "print_start_unattended") {
                 require(bool(printers), "Printer requests have not been granted.");
                 return printers->print(name, a);
             }
@@ -154,15 +154,40 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
         {
             auto  share = owner.lock();
             auto& w     = share->window;
-            Form  f(_("Allow Local Agent?"), 550);
+            Form  f(_("Allow Local Agent?"), 620);
             f.group(_("Share this window"), _("A local process wants to read this window, including future projects. Allow only an agent "
-                                              "you just started. Stop sharing from the window header."));
+                                              "you just started. Turn off Agent Sharing to disconnect."));
             f.detail(_("Process ID"), std::to_string(pid));
             auto edits   = f.toggle(_("Edit and slice projects"), false);
             auto printer = f.toggle(_("Request LAN checks and printer dialogs"), false);
-            auto files   = f.text(_("Exchange directory (optional)"), "");
-            f.group("",
-                    _("Use a dedicated folder. The agent can import files and save copies there. Printing still requires your approval."));
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(printer), _("Review prints and confirm printer controls here."));
+            auto        unattended = f.toggle(_("Allow unattended printing"), false);
+            auto        source     = f.choice(_("Filament source"), {_("Match ACE colors"), _("External spool")}, 0);
+            const auto& project    = w.project();
+            bool        supported  = w.profiles->machine(project).supports_lan_printing();
+            bool        selected   = supported && !w.last_printer.fingerprint.empty();
+            std::string note;
+            if (!supported)
+                note = _("This printer profile does not support LAN printing.");
+            else if (!selected)
+                note = _("Connect to the printer through LAN Printers in this window first.");
+            else {
+                note = w.last_printer.address + "  ·  " + project.machine + "\n" + project.filament.substr(0, project.filament.find(" @")) +
+                       "\n";
+                for (const auto& [slot, profile] : project.materials)
+                    note += _("Slot ") + std::to_string(slot) + "  ·  " + profile.substr(0, profile.find(" @")) + "\n";
+                note += _("Allow one start without another prompt. Check the bed, nozzle and spools first. Heating can start immediately.");
+            }
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(unattended), note.c_str());
+            gtk_widget_set_sensitive(unattended, selected);
+            g_object_bind_property(printer, "active", unattended, "visible", G_BINDING_SYNC_CREATE);
+            g_object_bind_property(unattended, "active", source, "visible", G_BINDING_SYNC_CREATE);
+            changed(printer, "active", [printer, unattended] {
+                if (!active(printer))
+                    adw_switch_row_set_active(ADW_SWITCH_ROW(unattended), false);
+            });
+            auto files = f.text(_("Exchange directory (optional)"), "");
+            f.group("", _("Use a dedicated folder. The agent can import files and save copies there."));
             auto self = shared_from_this();
             watch_disconnect();
             authorization = f.dialog;
@@ -171,7 +196,7 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                 if (!self->granted)
                     self->close();
             });
-            f.show(w.window(), _("Allow Access"), [self, files, edits, printer] {
+            f.show(w.window(), _("Allow Access"), [self, files, edits, printer, unattended, source, selected] {
                 auto share = self->owner.lock();
                 if (!share || self->stop)
                     return;
@@ -185,6 +210,8 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                 if (active(printer)) {
                     self->session.printers = true;
                     self->printers         = std::make_shared<PrinterTools>(share->window);
+                    if (selected && active(unattended))
+                        self->printers->allow_start(index_of(source) == 1);
                 }
                 self->granted = true;
                 self->read();
@@ -322,8 +349,11 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                 }
                 auto generation = w.history.generation();
                 auto result     = session.execute(call, w.history, w.results, stop);
-                if (printers && name == "capabilities" && !a.contains("op"))
-                    result["printing"] = printers->capabilities();
+                if (printers && name == "capabilities") {
+                    result["unattended_print"] = printers->may_start();
+                    if (!a.contains("op"))
+                        result["printing"] = printers->capabilities();
+                }
                 if (w.history.generation() != generation) {
                     if (name == "project_new")
                         w.file.clear();
@@ -382,31 +412,63 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
     }
 };
 
-void Window::bind_sharing()
+void Window::bind_sharing(AdwBreakpoint* small)
 {
-    auto stop = gtk_button_new_from_icon_name("network-transmit-receive-symbolic");
-    gtk_widget_set_tooltip_text(stop, _("Stop Sharing with Agents"));
-    gtk_widget_set_visible(stop, false);
-    adw_header_bar_pack_start(ADW_HEADER_BAR(get("header")), stop);
-    auto disable = [this, stop] {
+    g_autoptr(GSimpleAction) toggle = g_simple_action_new_stateful("share-agent", nullptr, g_variant_new_boolean(false));
+    g_signal_connect(toggle, "change-state", G_CALLBACK(+[](GSimpleAction* action, GVariant* state, Window* self) {
+                         bool start = g_variant_get_boolean(state);
+                         if (start == bool(self->sharing))
+                             return;
+                         if (start) {
+                             if (self->busy || self->closing ||
+                                 adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(self->window())))
+                                 return;
+                             try {
+                                 auto next = std::make_shared<Sharing>(*self);
+                                 next->start();
+                                 self->sharing = std::move(next);
+                             } catch (const std::exception& e) {
+                                 self->info(_("Action Failed"), e.what());
+                                 return;
+                             }
+                         } else
+                             self->sharing.reset();
+                         g_simple_action_set_state(action, state);
+                         if (start)
+                             self->info(_("Share with an Agent"),
+                                        std::string(_("Close this dialog, then ask your agent to connect to this window ID.")) + "\n\n" +
+                                            self->sharing->id);
+                         else
+                             self->toast(_("Sharing stopped"));
+                     }),
+                     this);
+    g_action_map_add_action(G_ACTION_MAP(window()), G_ACTION(toggle));
+    fired(window(), "unrealize", [this, action = toggle] {
         sharing.reset();
-        gtk_widget_set_visible(stop, false);
-        toast(_("Sharing stopped"));
-    };
-    clicked(stop, disable);
-    action("share-agent", nullptr, [this, stop, disable] {
-        if (sharing) {
-            disable();
-            return;
-        }
-        auto next = std::make_shared<Sharing>(*this);
-        next->start();
-        sharing = next;
-        gtk_widget_set_visible(stop, true);
-        info(_("Share with an Agent"), std::string(_("Select this window ID in your agent, then allow the connection here. Use the network "
-                                                     "button in the header to stop sharing.")) +
-                                           "\n\n" + next->id);
+        g_simple_action_set_state(action, g_variant_new_boolean(false));
     });
-    g_menu_append(G_MENU(get("menu")), _("Agent Sharing…"), "win.share-agent");
+    auto make_button = [] {
+        auto button = gtk_toggle_button_new();
+        gtk_button_set_icon_name(GTK_BUTTON(button), "system-users-symbolic");
+        gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Agent Sharing"), -1);
+        gtk_widget_set_tooltip_text(button, _("Share with an Agent"));
+        changed(button, "active", [button] {
+            bool on = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(button));
+            gtk_widget_set_tooltip_text(button, on ? _("Stop Sharing with Agents") : _("Share with an Agent"));
+            if (on)
+                gtk_widget_add_css_class(button, "accent");
+            else
+                gtk_widget_remove_css_class(button, "accent");
+        });
+        gtk_actionable_set_action_name(GTK_ACTIONABLE(button), "win.share-agent");
+        return button;
+    };
+    auto header = make_button();
+    auto bottom = make_button();
+    adw_header_bar_pack_start(ADW_HEADER_BAR(get("header")), header);
+    gtk_widget_set_visible(bottom, false);
+    gtk_box_append(GTK_BOX(get("bottom")), bottom);
+    adw_breakpoint_add_setters(small, G_OBJECT(header), "visible", false, bottom, "visible", true, nullptr);
+    g_menu_append(G_MENU(get("menu")), _("Agent Sharing"), "win.share-agent");
 }
 } // namespace SlicerKlein::Gnome

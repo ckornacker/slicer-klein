@@ -26,18 +26,30 @@ class PrinterTools : public std::enable_shared_from_this<PrinterTools>
     Clock::time_point            last_query{};
     std::shared_ptr<PrintReview> review;
     std::string                  review_id, reviewed_printer;
+    struct StartPermission
+    {
+        App::Lan::Device                printer;
+        std::string                     machine, filament;
+        std::map<unsigned, std::string> materials;
+        size_t                          attempts;
+        bool                            external;
+    };
+    std::optional<StartPermission> start;
 
-    Entry& lookup(const std::string& id);
-    Json   describe(const std::string& id);
-    Json   reports(const App::Lan::Reports& reports, const std::string& id);
-    Json   current(const std::string& id);
-    void   query(const std::string& action, const std::string& id, Reply reply);
-    bool   available() const;
-    bool   preview_ready() const;
-    bool   can_control(const App::Lan::Report& report, App::Lan::Action action) const;
+    Entry&                 lookup(const std::string& id);
+    Json                   describe(const std::string& id);
+    Json                   reports(const App::Lan::Reports& reports, const std::string& id);
+    Json                   current(const std::string& id);
+    void                   query(const std::string& action, const std::string& id, Reply reply);
+    bool                   available() const;
+    bool                   preview_ready() const;
+    App::Lan::PrintRequest unattended_request(const App::Lan::Report& report) const;
+    bool                   can_control(const App::Lan::Report& report, App::Lan::Action action) const;
 
 public:
     explicit PrinterTools(Window& w) : window(w) {}
+    void allow_start(bool external);
+    bool may_start() const;
     void revoke();
     void request(const Json& args, Reply reply);
     Json print(const std::string& name, const Json& args);
