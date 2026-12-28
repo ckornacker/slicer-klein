@@ -682,7 +682,7 @@ void exercise_design(Window& w)
     act("about");
     require(ADW_IS_ABOUT_DIALOG(visible()), "Missing About dialog");
     auto about = ADW_ABOUT_DIALOG(visible());
-    require(g_str_equal(adw_about_dialog_get_application_name(about), "Slicer Klein") &&
+    require(g_str_equal(adw_about_dialog_get_application_name(about), "Slicer Klein") && *adw_about_dialog_get_version(about) &&
                 g_str_equal(adw_about_dialog_get_application_icon(about), "io.github.ckornacker.SlicerKlein") &&
                 g_str_equal(adw_about_dialog_get_comments(about), "A native GNOME slicer for Anycubic 3D printers") &&
                 adw_about_dialog_get_license_type(about) == GTK_LICENSE_GPL_3_0,

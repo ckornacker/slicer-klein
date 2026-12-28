@@ -45,7 +45,8 @@ build-gnome/bin/slicer-klein
 ```
 
 Append file paths to the launch command to open them. To omit tests,
-configure with `-DBUILD_TESTING=OFF`.
+configure with `-DBUILD_TESTING=OFF`. To build without Gmsh and STEP import,
+pass `-DKLEIN_STEP=OFF`. The `debug` preset builds in `build-debug`.
 
 For distribution libraries, pass `-DKLEIN_USE_SYSTEM_DEPS=ON`. This requires
 Eigen, NanoSVG and nlohmann JSON 3.11+ with their CMake packages. MCP

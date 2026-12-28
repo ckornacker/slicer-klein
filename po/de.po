@@ -2227,3 +2227,15 @@ msgstr "Die Slicing-Engine wurde unerwartet beendet. Versuche es erneut oder pr�
 
 msgid "Cannot create the configuration folder."
 msgstr "Der Konfigurationsordner kann nicht angelegt werden."
+
+msgid "3D Printing Slicer"
+msgstr "3D-Druck-Slicer"
+
+msgid "3D;Printing;Anycubic;Kobra;STL;3MF;G-code;"
+msgstr "3D;Drucken;Drucker;Anycubic;Kobra;STL;3MF;G-Code;"
+
+msgid "Prepare models, add shapes and lettering, and inspect each layer before printing. Slicer Klein uses the locally installed Anycubic Slicer Next engine and printer profiles."
+msgstr "Bereite Modelle vor, f체ge Formen und Beschriftungen hinzu und pr체fe jede Schicht vor dem Druck. Slicer Klein verwendet die lokal installierte Engine und die Druckerprofile von Anycubic Slicer Next."
+
+msgid "Export G-code or a sliced 3MF for USB printing. Experimental local network printing is available on compatible Anycubic printers in LAN Mode."
+msgstr "Exportiere G-Code oder eine geslicte 3MF-Datei f체r den Druck 체ber USB. Das Drucken im lokalen Netzwerk ist experimentell und auf kompatiblen Anycubic-Druckern im LAN-Modus verf체gbar."

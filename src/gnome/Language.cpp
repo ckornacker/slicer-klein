@@ -1,4 +1,5 @@
 #include "Window.hpp"
+#include "config.h"
 #include <clocale>
 #include <fstream>
 #include <glib/gi18n.h>
@@ -28,12 +29,12 @@ void setup_language()
     // Resolve the installed prefix at launch, including staged installs and the build tree.
     std::error_code ec;
     auto            bin    = App::fs::read_symlink("/proc/self/exe", ec).parent_path();
-    App::fs::path   locale = GNOME_LOCALEDIR;
+    App::fs::path   locale = LOCALEDIR;
     auto            path   = bin.parent_path() / "share/locale";
-    if (App::fs::exists(path / "de/LC_MESSAGES/slicer-klein.mo", ec))
+    if (App::fs::exists(path / "de/LC_MESSAGES/" GETTEXT_PACKAGE ".mo", ec))
         locale = path;
-    bindtextdomain("slicer-klein", locale.c_str());
-    bind_textdomain_codeset("slicer-klein", "UTF-8");
-    textdomain("slicer-klein");
+    bindtextdomain(GETTEXT_PACKAGE, locale.c_str());
+    bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
+    textdomain(GETTEXT_PACKAGE);
 }
 } // namespace SlicerKlein::Gnome

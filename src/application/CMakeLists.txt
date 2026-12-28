@@ -21,20 +21,22 @@ FetchContent_MakeAvailable(manifold)
 # Build the linked library without installing the upstream SDK into the user prefix.
 set_property(DIRECTORY "${manifold_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 
-find_path(GMSH_INCLUDE_DIR gmsh.h REQUIRED)
-find_library(GMSH_LIBRARY gmsh REQUIRED)
-add_executable(slicer-klein-step Step.cpp)
-target_include_directories(slicer-klein-step PRIVATE ${GMSH_INCLUDE_DIR})
-target_link_libraries(slicer-klein-step PRIVATE ${GMSH_LIBRARY})
-set_target_properties(slicer-klein-step PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
-option(GNOME_BUNDLE_GMSH "Install a private copy of the selected Gmsh shared library" OFF)
-if(GNOME_BUNDLE_GMSH)
-    get_filename_component(GMSH_REAL_LIBRARY "${GMSH_LIBRARY}" REALPATH)
-    install(FILES "${GMSH_REAL_LIBRARY}" DESTINATION ${CMAKE_INSTALL_LIBDIR}/slicer-klein)
-    set_target_properties(slicer-klein-step PROPERTIES INSTALL_RPATH_USE_LINK_PATH FALSE
-        INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/slicer-klein")
+if(KLEIN_STEP)
+    find_path(GMSH_INCLUDE_DIR gmsh.h REQUIRED)
+    find_library(GMSH_LIBRARY gmsh REQUIRED)
+    add_executable(slicer-klein-step Step.cpp)
+    target_include_directories(slicer-klein-step PRIVATE ${GMSH_INCLUDE_DIR})
+    target_link_libraries(slicer-klein-step PRIVATE ${GMSH_LIBRARY})
+    set_target_properties(slicer-klein-step PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
+    option(GNOME_BUNDLE_GMSH "Install a private copy of the selected Gmsh shared library" OFF)
+    if(GNOME_BUNDLE_GMSH)
+        get_filename_component(GMSH_REAL_LIBRARY "${GMSH_LIBRARY}" REALPATH)
+        install(FILES "${GMSH_REAL_LIBRARY}" DESTINATION ${CMAKE_INSTALL_LIBDIR}/slicer-klein)
+        set_target_properties(slicer-klein-step PROPERTIES INSTALL_RPATH_USE_LINK_PATH FALSE
+            INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/slicer-klein")
+    endif()
+    install(TARGETS slicer-klein-step RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
-install(TARGETS slicer-klein-step RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 add_library(slicer_application
     AtomicFile.cpp AtomicFile.hpp
@@ -53,6 +55,6 @@ target_link_libraries(slicer_application PUBLIC Eigen3::Eigen
             NanoSVG::nanosvg nlohmann_json::nlohmann_json manifold)
 target_compile_options(slicer_application PRIVATE -Wall -Wextra)
 # Follow one component with G_MESSAGES_DEBUG=slicer-klein.
-target_compile_definitions(slicer_application PRIVATE G_LOG_DOMAIN="slicer-klein")
+target_compile_definitions(slicer_application PRIVATE G_LOG_DOMAIN="${GETTEXT_PACKAGE}")
 
 add_subdirectory(lan)

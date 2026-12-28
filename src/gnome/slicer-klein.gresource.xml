@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/ckornacker/SlicerKlein">
+    <file preprocess="xml-stripblanks">Window.ui</file>
+    <file alias="icons/scalable/apps/io.github.ckornacker.SlicerKlein.svg">icons/hicolor/scalable/apps/io.github.ckornacker.SlicerKlein.svg</file>
+  </gresource>
+</gresources>

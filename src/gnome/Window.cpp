@@ -1,5 +1,6 @@
 #include "application/Controller.hpp"
 #include "Window.hpp"
+#include "config.h"
 #include "application/Anycubic.hpp"
 #include "application/Geometry.hpp"
 #include <algorithm>
@@ -92,7 +93,7 @@ void changed(gpointer object, const char* property, Action fn)
 
 Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService> service)
     : app(application)
-    , builder(gtk_builder_new_from_resource("/io/github/ckornacker/SlicerKlein/Window.ui"), g_object_unref)
+    , builder(gtk_builder_new_from_resource(APP_RESOURCES "/Window.ui"), g_object_unref)
     , view(GTK_GL_AREA(get("canvas")))
     , profiles(std::make_shared<Profiles>(Anycubic::profiles()))
     , engine(Anycubic::engine())
@@ -473,7 +474,10 @@ void Window::bind_actions()
     action("about", nullptr, [this] {
         auto dialog = ADW_ABOUT_DIALOG(adw_about_dialog_new());
         adw_about_dialog_set_application_name(dialog, "Slicer Klein");
-        adw_about_dialog_set_application_icon(dialog, "io.github.ckornacker.SlicerKlein");
+        adw_about_dialog_set_application_icon(dialog, APP_ID);
+        adw_about_dialog_set_version(dialog, APP_VERSION);
+        // TRANSLATORS: Replace this with your own name and optional address, one per line.
+        adw_about_dialog_set_translator_credits(dialog, _("translator-credits"));
         adw_about_dialog_set_comments(dialog, _("A native GNOME slicer for Anycubic 3D printers"));
         adw_about_dialog_add_link(dialog, _("Anycubic Slicer Next source code"), "https://github.com/ANYCUBIC-3D/AnycubicSlicerNext");
         adw_about_dialog_set_license_type(dialog, GTK_LICENSE_GPL_3_0);

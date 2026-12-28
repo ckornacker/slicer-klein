@@ -230,8 +230,8 @@ Buttons without an action are connected by their builder ID.
 | An agent request | `Client::dispatch`, `Automation::Session::run` |
 
 ```sh
-cmake --preset gnome -B build-debug -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-debug --parallel 3
+cmake --preset debug
+cmake --build --preset debug --parallel 3
 G_MESSAGES_DEBUG=slicer-klein build-debug/bin/slicer-klein
 ```
 
@@ -253,7 +253,7 @@ Suppose you add *Mirror*, which flips one model and can be undone.
    `action("mirror", nullptr, …)` and pass the function to `mesh_job`. It
    works on a copy, asks before dropping paint and calls `Window::edit` once.
    Set its availability in `Window::sync_editor`. Add one menu entry in
-   Window.ui and the German text in [de.po](../localization/de.po).
+   Window.ui and the German text in [de.po](../po/de.po).
 3. For MCP, add the schema to `commands()` in
    [Catalog.cpp](../src/mcp/Catalog.cpp) and a branch in `Draft::apply` in
    [Commands.cpp](../src/mcp/Commands.cpp). Keep the part's ID. Drafts end in
@@ -404,8 +404,7 @@ SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh
 WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(ui|open|monitor|monitor-ui|design|locale)$'
 cmake --build --preset gnome --target gnome-pot
 cmake --install build-gnome --prefix "$PWD/build-gnome/staged"
-desktop-file-validate build-gnome/staged/share/applications/*.desktop
-appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
+ctest --preset gnome -R '^data-'
 ```
 
 | Suite | Coverage and dependencies |
@@ -468,10 +467,14 @@ Inspect a
 staged install with `ldd` on the frontend and STEP helper and convert a STEP
 fixture before distributing it.
 
-The `slicer-klein` translation domain covers the C++ sources and Window.ui.
-[CMake](../src/gnome/CMakeLists.txt) reads the application targets to
-collect translatable files. Extract strings via
-`gnome-pot` and check [German translations](../localization/de.po)
+The `slicer-klein` translation domain covers the C++ sources, Window.ui, the
+desktop entry and the AppStream metadata, as listed in
+[POTFILES.in](../po/POTFILES.in). Configuration stops if a source with
+messages is missing there. To add a language, add its code to
+[LINGUAS](../po/LINGUAS) and create the `.po` file. The `update-po` target
+merges new messages. It reorders a catalog on first use, so commit that alone.
+Extract strings via
+`gnome-pot` and check [German translations](../po/de.po)
 with `msgfmt --check`. [Language.cpp](../src/gnome/Language.cpp) resolves
 build and installed catalogs. Keep serialized numbers locale-independent.
 
@@ -490,8 +493,8 @@ Known costs and gaps from the release review of December 2026:
   64 edits grew memory by about 500 MiB. Unpainted, the same edit took
   0.2 ms. If this affects real projects, share the marks as an immutable
   pointer, like the mesh.
-- The release has no version number of its own. The About dialog and the
-  AppStream metadata do not identify a build. Decide on a scheme before the
-  first public release.
+- `project(VERSION)` is a placeholder until the first public release. Then
+  add a `<releases>` entry and screenshots to the
+  [AppStream metadata](../data/io.github.ckornacker.SlicerKlein.metainfo.xml.in).
 - German covers 58% of the extracted messages. Descriptions in Advanced
   Settings are the largest gap.
