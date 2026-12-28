@@ -36,6 +36,7 @@ public:
     Project                               defaults(const std::string& name = "Anycubic Kobra 4 0.4 nozzle") const;
     std::vector<Field>                    fields(const Project& project) const;
     std::string                           value(const Project& project, const std::string& key) const;
+    static bool                           plate_field(const std::string& key);
     static bool                           object_field(const std::string& key);
     static bool                           material_field(const std::string& key);
     void                                  save_setup(const Project& project, const fs::path& path) const;

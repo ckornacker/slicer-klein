@@ -39,8 +39,11 @@ struct Volume
     unsigned    slot = 0; // 0 inherits the object's material
     Properties  overrides{};
 };
+// Ephemeral IDs travel with copies in history. They are never part of a 3MF.
+std::string session_id();
 struct Part
 {
+    std::string                 id = session_id();
     std::string                 name;
     std::shared_ptr<const Mesh> mesh;
     Vec                         position  = Vec::Zero(); // XY centre and bottom Z
@@ -92,6 +95,7 @@ struct Plate
     std::map<unsigned, unsigned>     purge{};
     float                            tower_x = 15, tower_y = 220;
     std::string                      bed_type = "Textured PEI Plate";
+    std::string                      id       = session_id();
     void                             choose(int index, bool extend = false);
     bool                             includes(int index) const { return selected == index || additional.count(index); }
     std::vector<Part>                chosen() const;
@@ -123,17 +127,22 @@ struct Project
 class History
 {
 public:
-    Project project;
-    void    commit(Project next);
-    void    open(Project next);
-    void    undo();
-    void    redo();
-    bool    can_undo() const { return !past.empty(); }
-    bool    can_redo() const { return !future.empty(); }
-    bool    dirty() const { return saved != revision; }
-    void    mark_saved() { saved = revision; }
+    Project            project;
+    size_t             generation() const { return changes; }
+    const std::string& document_id() const { return document; }
+    History            snapshot() const; // Current revision only, for worker inputs.
+    void               commit(Project next);
+    void               open(Project next);
+    void               undo();
+    void               redo();
+    bool               can_undo() const { return !past.empty(); }
+    bool               can_redo() const { return !future.empty(); }
+    bool               dirty() const { return saved != revision; }
+    void               mark_saved() { saved = revision; }
 
 private:
+    size_t      changes  = 0;
+    std::string document = session_id();
     struct Version
     {
         Project project;

@@ -1,3 +1,4 @@
+#include "application/Controller.hpp"
 #include "Forms.hpp"
 #include "application/Anycubic.hpp"
 #include "application/Geometry.hpp"
@@ -514,65 +515,10 @@ void Window::bind_profiles()
                     throw std::runtime_error(_("Keep all test values in range ") + decimal(field.minimum) + " – " + decimal(field.maximum));
                 values.push_back(v);
             }
-            auto name        = names.at(index_of(setting));
-            auto key         = field.key;
-            auto calibration = profiles->resources() / "calib";
-            job(_("Preparing calibration plates…"), [this, p = std::move(p), values, name, key, calibration]() mutable {
-                auto model   = primitive(Shape::Box, 25, 10);
-                auto fixture = [&](auto path) {
-                    auto part = load_mesh(calibration / path);
-                    part.source.clear();
-                    return part;
-                };
-                if (key == "filament_retraction_length")
-                    model = cut(fixture("retraction/retraction_tower.stl"), 2, 15.4f)[0];
-                if (key == "outer_wall_speed")
-                    model = cut(fixture("vfa/VFA.stl"), 2, 10.01f)[0];
-                if (key == "outer_wall_acceleration" || key == "outer_wall_jerk")
-                    model = fixture("input_shaping/fast_tower_test.stl");
-                if (key == "pressure_advance")
-                    model = cut(fixture("pressure_advance/tower_with_seam.stl"), 2, 12)[0];
-                if (key == "filament_flow_ratio")
-                    model = primitive(Shape::Box, 30, 2);
-                double speed = 0;
-                if (key == "filament_max_volumetric_speed") {
-                    model         = resize_model(model, {6, 1, 1});
-                    double height = std::stod(profiles->value(p, "layer_height"));
-                    double width  = std::stod(profiles->value(p, "outer_wall_line_width"));
-                    // The slicer models a deposited line as a rectangle with round ends.
-                    auto area    = height * (width - height * (1 - M_PI / 4));
-                    speed        = std::ceil(std::stod(values.back()) / area);
-                    double limit = std::min(
-                        {600., std::stod(profiles->value(p, "machine_max_speed_x")), std::stod(profiles->value(p, "machine_max_speed_y"))});
-                    if (!(speed >= 1 && speed <= limit))
-                        throw std::runtime_error(_("Use a thicker layer or a lower flow to stay within the printer’s speed limit."));
-                }
-                p.active = p.plates.size();
-                for (auto& v : values) {
-                    if (key.rfind("nozzle_temperature", 0) == 0) {
-                        auto temp = std::stoi(v);
-                        if (temp % 5 != 0)
-                            throw std::runtime_error(_("Choose temperatures in steps of 5 °C to match the engraved labels."));
-                        auto  tower = fixture("temperature_tower/temperature_tower.stl");
-                        float low   = (350 - temp) * 2 + .001f;
-                        model       = cut(cut(tower, 2, low + 10)[0], 2, low)[1];
-                    }
-                    model.name = name + " " + v;
-                    Plate plate{model.name, {model}, 0};
-                    plate.overrides[key] = v;
-                    if (key == "pressure_advance")
-                        plate.overrides["enable_pressure_advance"] = "1";
-                    if (speed > 0)
-                        plate.overrides["outer_wall_speed"] = decimal(speed);
-                    if (speed > 0 || key == "outer_wall_speed" || key == "filament_retraction_length" || key == "pressure_advance") {
-                        plate.overrides["top_shell_layers"]      = "0";
-                        plate.overrides["sparse_infill_density"] = "0";
-                        plate.overrides["wall_loops"]            = key == "filament_retraction_length" ? "2" : "1";
-                    }
-                    plate.arrange(profiles->machine(p).bed);
-                    p.plates.push_back(std::move(plate));
-                }
-                profiles->validate(p);
+            auto name = names.at(index_of(setting));
+            auto key  = field.key;
+            job(_("Preparing calibration plates…"), [this, p = std::move(p), values, name, key]() mutable {
+                calibration_plates(p, *profiles, key, name, values);
                 return [this, p = std::move(p)]() mutable {
                     edit(std::move(p));
                     view.fit(true);

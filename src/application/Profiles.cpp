@@ -676,6 +676,32 @@ std::set<std::string> Profiles::adapt_settings(Project& p, const Project& previo
     return removed;
 }
 
+bool Profiles::plate_field(const std::string& key)
+{
+    static const std::set<std::string> allowed = {"sparse_infill_density",
+                                                  "wall_loops",
+                                                  "layer_height",
+                                                  "outer_wall_speed",
+                                                  "inner_wall_speed",
+                                                  "top_shell_layers",
+                                                  "bottom_shell_layers",
+                                                  "enable_support",
+                                                  "fuzzy_skin",
+                                                  "flush_into_objects",
+                                                  "print_sequence",
+                                                  "spiral_mode",
+                                                  "filament_flow_ratio",
+                                                  "filament_retraction_length",
+                                                  "pressure_advance",
+                                                  "enable_pressure_advance",
+                                                  "filament_max_volumetric_speed",
+                                                  "outer_wall_jerk",
+                                                  "outer_wall_acceleration",
+                                                  "nozzle_temperature_BRASS",
+                                                  "nozzle_temperature_HS"};
+    return allowed.count(key);
+}
+
 void Profiles::validate(const Project& p) const
 {
     auto& m = machine(p);
@@ -691,30 +717,9 @@ void Profiles::validate(const Project& p) const
     auto options = fields(p);
     enum class Scope { Global, Plate, Object };
     auto check = [&](const Properties& settings, Scope scope) {
-        static const std::set<std::string> allowed = {"sparse_infill_density",
-                                                      "wall_loops",
-                                                      "layer_height",
-                                                      "outer_wall_speed",
-                                                      "inner_wall_speed",
-                                                      "top_shell_layers",
-                                                      "bottom_shell_layers",
-                                                      "enable_support",
-                                                      "fuzzy_skin",
-                                                      "flush_into_objects",
-                                                      "print_sequence",
-                                                      "spiral_mode",
-                                                      "filament_flow_ratio",
-                                                      "filament_retraction_length",
-                                                      "pressure_advance",
-                                                      "enable_pressure_advance",
-                                                      "filament_max_volumetric_speed",
-                                                      "outer_wall_jerk",
-                                                      "outer_wall_acceleration",
-                                                      "nozzle_temperature_BRASS",
-                                                      "nozzle_temperature_HS"};
         for (auto& [key, v] : settings) {
             auto it = std::find_if(options.begin(), options.end(), [&](auto& f) { return f.key == key; });
-            if ((scope == Scope::Plate && !allowed.count(key)) || (scope == Scope::Object && !object_field(key)) || it == options.end() ||
+            if ((scope == Scope::Plate && !plate_field(key)) || (scope == Scope::Object && !object_field(key)) || it == options.end() ||
                 !it->accepts(v))
                 throw std::runtime_error("Unsupported setting or value: " + key);
         }

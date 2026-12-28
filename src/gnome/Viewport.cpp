@@ -1,3 +1,4 @@
+#include "application/Controller.hpp"
 #include "Viewport.hpp"
 #include <epoxy/gl.h>
 #include <algorithm>
@@ -456,57 +457,7 @@ void Viewport::drag(double dx, double dy)
 int Viewport::pick(double x, double y, int* face, Vec* point) const
 {
     auto [start, dir] = pointer_ray(x, y);
-    double nearest    = 1;
-    int    hit        = -1;
-    for (size_t i = 0; i < plate.parts.size(); ++i) {
-        Bounds box  = plate.parts[i].bounds();
-        double near = 0, far = nearest;
-        for (int k = 0; k < 3; ++k) {
-            if (std::abs(dir[k]) < 1e-6f) {
-                if (start[k] < box.min()[k] || start[k] > box.max()[k])
-                    far = -1;
-                continue;
-            }
-            double a = (box.min()[k] - start[k]) / dir[k], b = (box.max()[k] - start[k]) / dir[k];
-            near = std::max(near, std::min(a, b));
-            far  = std::min(far, std::max(a, b));
-        }
-        if (near > far || near >= nearest)
-            continue;
-        // A distant ray can hit a long, very narrow triangle. Keep the cross
-        // products and barycentric weights in double precision until the final hit.
-        const auto&           part      = plate.parts[i];
-        const Eigen::Affine3d world     = part.transform().cast<double>();
-        const auto            transform = world.inverse();
-        const Eigen::Vector3d ray = transform.linear() * dir, origin = transform * start;
-        const auto&           mesh = *part.mesh;
-        for (size_t j = 0; j < mesh.size(); j += 3) {
-            const Eigen::Vector3d vertex = mesh[j].cast<double>();
-            const Eigen::Vector3d u = mesh[j + 1].cast<double>() - vertex, v = mesh[j + 2].cast<double>() - vertex;
-            const Eigen::Vector3d p   = ray.cross(v);
-            double                det = u.dot(p);
-            if (std::abs(det) < 1e-8)
-                continue;
-            const Eigen::Vector3d t = origin - vertex;
-            double                a = t.dot(p) / det;
-            if (a < 0 || a > 1)
-                continue;
-            const Eigen::Vector3d q = t.cross(u);
-            double                b = ray.dot(q) / det;
-            if (b < 0 || a + b > 1)
-                continue;
-            double depth = v.dot(q) / det;
-            if (depth > 0 && depth < nearest) {
-                nearest = depth;
-                hit     = i;
-                if (face)
-                    *face = int(j / 3);
-                if (point)
-                    *point = (world * (vertex + a * u + b * v)).cast<float>();
-            }
-        }
-    }
-    return hit;
+    return intersect_plate(plate, start, dir, face, point);
 }
 
 void Viewport::upload()

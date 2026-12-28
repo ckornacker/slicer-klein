@@ -1,3 +1,4 @@
+#include "application/Controller.hpp"
 #include "Window.hpp"
 #include "application/Anycubic.hpp"
 #include "application/Geometry.hpp"
@@ -429,32 +430,15 @@ void Window::edit(Project next)
 {
     if (busy)
         return;
-    for (auto& pl : next.plates) {
-        auto count = pl.slots();
-        for (auto key : {"support_filament", "support_interface_filament"})
-            if (next.overrides.count(key))
-                count = std::max(count, unsigned(std::stoul(next.overrides.at(key))));
-        if ((!pl.first_order.empty() && pl.first_order.size() != count) ||
-            std::any_of(pl.layer_orders.begin(), pl.layer_orders.end(), [count](auto& range) { return range.slots.size() != count; })) {
-            pl.first_order.clear();
-            pl.layer_orders.clear();
-            toast(_("Filament order reset for the new slot count"));
-        }
-    }
     try {
-        profiles->validate(next);
+        if (prepare_edit(*profiles, next))
+            toast(_("Filament order reset for the new slot count"));
     } catch (const std::exception& e) {
         refresh();
         info(_("Check Print Settings"), e.what());
         return;
     }
-    for (auto it = results.begin(); it != results.end();) {
-        if (!next.same_slice(project(), it->first))
-            it = results.erase(it);
-        else
-            ++it;
-    }
-    history.commit(std::move(next));
+    commit_edit(history, results, std::move(next));
     clear_tools();
     auto it      = results.find(project().active);
     auto current = it == results.end() ? nullptr : it->second;

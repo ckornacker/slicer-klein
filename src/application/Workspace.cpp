@@ -323,8 +323,43 @@ std::string slot_color(const Project& p, unsigned slot)
     return p.colors.count(slot) ? p.colors.at(slot) : colors.at(slot - 1);
 }
 
+std::string session_id()
+{
+    g_autofree char* id = g_uuid_string_random();
+    return id;
+}
+
+static void unique_ids(Project& next)
+{
+    std::set<std::string> seen;
+    auto                  ensure = [&](std::string& id) {
+        if (!seen.insert(id).second)
+            id = session_id();
+    };
+    for (auto& plate : next.plates) {
+        ensure(plate.id);
+        for (auto& part : plate.parts)
+            ensure(part.id);
+    }
+}
+
+History History::snapshot() const
+{
+    History copy;
+    copy.project  = project;
+    copy.changes  = changes;
+    copy.document = document;
+    copy.saved    = saved;
+    copy.revision = revision;
+    copy.serial   = serial;
+    return copy;
+}
+
 void History::open(Project next)
 {
+    unique_ids(next);
+    document = session_id();
+    ++changes;
     past.clear();
     future.clear();
     project = std::move(next);
@@ -333,6 +368,8 @@ void History::open(Project next)
 
 void History::commit(Project next)
 {
+    unique_ids(next);
+    ++changes;
     past.push_back({std::move(project), revision});
     if (past.size() > 64)
         past.erase(past.begin());
@@ -345,6 +382,7 @@ void History::undo()
 {
     if (!can_undo())
         return;
+    ++changes;
     future.push_back({std::move(project), revision});
     project  = std::move(past.back().project);
     revision = past.back().id;
@@ -355,6 +393,7 @@ void History::redo()
 {
     if (!can_redo())
         return;
+    ++changes;
     past.push_back({std::move(project), revision});
     project  = std::move(future.back().project);
     revision = future.back().id;
