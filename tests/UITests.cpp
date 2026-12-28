@@ -38,6 +38,15 @@ void wait(Window& w)
     pump(350);
 }
 
+// Prefer this to a longer fixed delay. Button activation and dialog transitions
+// take much longer on a busy machine. The caller still checks the result.
+template<class Condition> bool wait_until(Condition ready)
+{
+    for (int i = 0; i < 500 && !ready(); ++i)
+        pump(20);
+    return ready();
+}
+
 GdkTexture* snapshot_widget(GtkWidget* widget, const std::string& name)
 {
     g_autoptr(GdkPaintable) paintable = gtk_widget_paintable_new(widget);
@@ -304,8 +313,12 @@ void exercise_printers(Window& w, Test::MockPrinter& lan)
         } else
             g_signal_emit_by_name(w.widget("printer-find"), "clicked");
         wait(w);
-        auto studio = row(selector, "Studio");
-        require(studio && gtk_widget_get_mapped(studio), "Missing simulated device");
+        auto listed = [&] {
+            auto studio = row(selector, "Studio");
+            return studio && gtk_widget_get_mapped(studio) && !w.working() ? studio : nullptr;
+        };
+        require(wait_until(listed), "Missing simulated device");
+        auto studio = listed();
         return studio;
     };
     act("print");
@@ -592,8 +605,9 @@ void exercise_design(Window& w)
         pump(150);
     };
     auto field = [&](const char* name) {
-        auto widget = row(GTK_WIDGET(visible()), name);
-        require(widget, std::string("Missing field ") + name);
+        auto find = [&] { return visible() ? row(GTK_WIDGET(visible()), name) : nullptr; };
+        require(wait_until(find), std::string("Missing field ") + name);
+        auto widget = find();
         return widget;
     };
     auto choose = [&](const char* key, unsigned i) {
@@ -1189,7 +1203,8 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     pump(900);
     auto popup = w.widget("printer-popover");
     auto open  = w.widget("monitor-camera");
-    require(gtk_widget_get_mapped(open) && lan.watching && !gtk_widget_get_mapped(popup), "Missing camera shortcut");
+    require(wait_until([&] { return gtk_widget_get_mapped(open) && lan.watching && !gtk_widget_get_mapped(popup); }),
+            "Missing camera shortcut");
     auto open_camera = [&] {
         require(gtk_widget_get_mapped(open) && gtk_widget_is_sensitive(open), "Camera unavailable");
         g_signal_emit_by_name(open, "clicked");
@@ -1405,7 +1420,8 @@ void exercise_lifecycle(Window& w, Test::MockPrinter& lan)
     auto dismiss = [&] {
         require(dialog(), "No dialog to dismiss");
         adw_dialog_close(dialog());
-        pump(500);
+        require(wait_until([&] { return !dialog(); }), "Dialog did not close");
+        pump(300);
     };
     check_text_shortcuts(w);
 
@@ -1446,15 +1462,14 @@ void exercise_lifecycle(Window& w, Test::MockPrinter& lan)
     lan.load_color(App::Lan::slice_paints(w.preview()->gcode).front().color);
     lan.publish(lan.sample());
     act("print");
+    require(wait_until([&] { return dialog() != nullptr; }), "Missing print review");
     auto review = GTK_WIDGET(dialog());
-    require(review, "Missing print review");
     adw_switch_row_set_active(ADW_SWITCH_ROW(row(review, "Bed clear, nozzle and spools checked")), true);
     adw_combo_row_set_selected(ADW_COMBO_ROW(descendant(review, ADW_TYPE_COMBO_ROW)), 1);
     lan.defer_print = true;
     lan.print_error = App::Lan::Error::Uncertain;
     require(gtk_widget_activate(button_named(review, "Start Print")), "Cannot start the simulated print");
-    pump(500);
-    require(w.working() && lan.print_attempts == 1, "Transfer not in flight");
+    require(wait_until([&] { return w.working() && lan.print_attempts == 1; }), "Transfer not in flight");
     gtk_window_close(w.window());
     pump(300);
     require(gtk_window_get_application(w.window()) && w.working(), "Closing abandoned a transfer");

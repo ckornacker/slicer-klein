@@ -31,7 +31,7 @@ function(add_ui_test name timeout)
     set_tests_properties(${name} PROPERTIES TIMEOUT ${timeout} SKIP_RETURN_CODE 77 RESOURCE_LOCK wayland_display
         ENVIRONMENT "GSETTINGS_BACKEND=memory;GDK_BACKEND=wayland;LC_ALL=C.UTF-8;LANGUAGE=en;${ARGN}")
 endfunction()
-add_ui_test(gnome-ui 150)
+add_ui_test(gnome-ui 300)
 add_ui_test(gnome-open 45 SLICER_TEST_OPEN=1)
 add_ui_test(gnome-lifecycle 45 SLICER_TEST_LIFECYCLE=1)
 add_ui_test(gnome-monitor 65 SLICER_TEST_MONITOR=1)
