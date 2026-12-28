@@ -22,6 +22,7 @@ constexpr auto version = "2026-07-28", version_key = "io.modelcontextprotocol/pr
 constexpr std::string_view workspaces = "klein://workspaces/";
 const Json                 docs       = {{"klein://docs/capabilities", "Modeling and slicing guide"}};
 const Json                 templates  = {{"klein://docs/operations/{op}", "Edit schema"},
+                                         {"klein://docs/guides/{topic}", "Workflow guide"},
                                          {"klein://workspaces/{workspace_id}/project/summary", "Current project"},
                                          {"klein://workspaces/{workspace_id}/profiles/installed", "Installed printer profiles"},
                                          {"klein://workspaces/{workspace_id}/slices/{id}/layers/{layer}", "Slice layer"}};
@@ -74,7 +75,7 @@ void       send(JsonRpcMessage message)
 JsonRpcResponse success(const JsonRpcRequest& req, Json data, bool cache = false)
 {
     data["resultType"]                                  = "complete";
-    data["_meta"]["io.modelcontextprotocol/serverInfo"] = {{"name", "slicer-klein"}, {"version", "1.0.0"}};
+    data["_meta"]["io.modelcontextprotocol/serverInfo"] = {{"name", "slicer-klein"}, {"version", catalog_version()}};
     if (cache) {
         data["ttlMs"]      = 0;
         data["cacheScope"] = "private";
@@ -110,16 +111,17 @@ JsonRpcResponse dispatch(Connection& connection, Call& call, const std::function
     if (meta->contains("progressToken") && !meta->at("progressToken").is_string() && !meta->at("progressToken").is_number_integer())
         return fail(req, -32602, "Invalid progress token");
     if (method == "server/discover")
-        return success(req,
-                       {{"supportedVersions", {version}},
-                        {"capabilities", {{"tools", Json::object()}, {"resources", Json::object()}, {"prompts", Json::object()}}},
-                        {"instructions",
-                         "Use workspace_create for a private project or instances_list and instance_attach for a shared window. "
-                         "Pass workspace_id on each project call and resource. Inspect capabilities and project_inspect. "
-                         "Use capabilities(op) before edit_preview and edit_commit. Coordinates in mm. Inspect render_view images "
-                         "and poll job_status. Save before workspace_close or exit. Use print_request_review by default. "
-                         "print_start_unattended starts immediately with a separate one-use GTK grant. Never retry automatically."}},
-                       true);
+        return success(
+            req,
+            {{"supportedVersions", {version}},
+             {"capabilities", {{"tools", Json::object()}, {"resources", Json::object()}, {"prompts", Json::object()}}},
+             {"instructions",
+              "Use Klein to 3D print a part, design printable models, slice STL/3MF for Anycubic Kobra printers or inspect G-code. "
+              "Start with capabilities. Use workspace_create or instances_list and instance_attach. "
+              "Pass workspace_id to project calls. Use project_inspect, capabilities(topic) for guides and capabilities(op) "
+              "before edit_preview. Render drafts before edit_commit. Poll job_status. Save before closing. "
+              "Prefer print_request_review. print_start_unattended starts immediately with a one-use GTK grant. Never auto-retry."}},
+            true);
     if (method == "ping")
         return success(req, Json::object());
     if (p.contains("cursor") && p.at("cursor") != "")
@@ -163,11 +165,15 @@ JsonRpcResponse dispatch(Connection& connection, Call& call, const std::function
     if (method == "resources/read") {
         uri                          = p.at("uri").get<std::string>();
         const std::string operations = "klein://docs/operations/";
+        const std::string guides     = "klein://docs/guides/";
         if (uri == "klein://docs/capabilities")
             name = "capabilities";
         else if (uri.rfind(operations, 0) == 0) {
             name       = "capabilities";
             args["op"] = uri.substr(operations.size());
+        } else if (uri.rfind(guides, 0) == 0) {
+            name          = "capabilities";
+            args["topic"] = uri.substr(guides.size());
         } else if (!call.key.empty()) {
             args["workspace_id"] = call.key;
             auto path            = uri.substr(workspaces.size() + call.key.size() + 1);

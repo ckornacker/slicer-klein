@@ -32,6 +32,7 @@ struct Field
 class Profiles
 {
 public:
+    static const std::set<std::string> command_keys;
     explicit Profiles(const fs::path& directory);
     fs::path                              resources() const { return resource_root; }
     const std::map<std::string, Machine>& machines() const { return printers; }

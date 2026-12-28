@@ -34,8 +34,8 @@ File::File(const fs::path& root, const std::string& name, bool reading)
             ~Close() { close(fd); }
         } close_file{fd};
         struct stat st{};
-        require(!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 && st.st_size <= 512 * 1024 * 1024,
-                "Expected a regular file up to 512 MiB without links.");
+        require(!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 && st.st_size <= max_input_mib * 1024 * 1024,
+                "Expected a regular file up to " + std::to_string(max_input_mib) + " MiB without links.");
         std::ofstream output(path, std::ios::binary);
         char          bytes[65536];
         off_t         left = st.st_size;
@@ -83,7 +83,7 @@ size_t find_part(const Plate& plate, const std::string& id)
     for (size_t i = 0; i < plate.parts.size(); ++i)
         if (plate.parts[i].id == id)
             return i;
-    throw Error("Model not found on this plate: " + id);
+    throw Error("Model not found on this plate: " + id + ". Use models[].id or resolve a draft alias via aliases.");
 }
 
 namespace {
@@ -163,7 +163,7 @@ void Draft::apply(const Json& operations, const Profiles& profiles, const fs::pa
         auto  bind  = [&](const std::string& id) {
             if (a.contains("as")) {
                 auto name = a.at("as").get<std::string>();
-                require(name.size() < 36 && aliases.emplace(name, id).second, "Use a unique alias shorter than 36 bytes.");
+                require(aliases.emplace(name, id).second, "Use a unique alias within each batch.");
             }
         };
         auto target = [&](const std::string& key) { return find_part(pl, resolve(a.at(key))); };

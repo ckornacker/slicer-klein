@@ -153,6 +153,8 @@ def protocol(c):
                 "klein://workspaces//project/summary", "klein://workspaces/bad/slices/1/layers/-1"]:
         c.rpc("resources/read", uri=uri, error=-32602)
     assert "workspace_id" in discovery["instructions"]
+    assert "3d print" in discovery["instructions"][:100].lower()
+    assert "3d print" in next(t for t in tools if t["name"] == "capabilities")["description"].lower()
     assert {t["name"] for t in tools if "workspace_id" not in t["inputSchema"]["required"]} == {
         "workspace_create", "instances_list", "instance_attach", "capabilities"}
     for variant in printer["inputSchema"]["oneOf"]:
@@ -165,6 +167,19 @@ def protocol(c):
         c.call("project_inspect", True, workspace_id=invalid)
     docs = c.call("capabilities")
     assert "operations" in docs and "document_id" not in docs and "live" not in docs
+    assert docs["catalog_version"] == discovery["_meta"][PREFIX + "serverInfo"]["version"]
+    fields = next(t for t in tools if t["name"] == "capabilities")["inputSchema"]["properties"]
+    assert docs["topics"] == fields["topic"]["enum"]
+    for topic in docs["topics"]:
+        guide = c.call("capabilities", topic=topic)
+        assert guide["topic"] == topic and guide["guide"]
+        resource = c.rpc("resources/read", uri=f"klein://docs/guides/{topic}")
+        assert json.loads(resource["contents"][0]["text"]) == guide
+    c.call("capabilities", True, topic="geometry", op="shape")
+    c.rpc("resources/read", uri="klein://docs/guides/unknown", error=-32602)
+    for branch in items["oneOf"]:
+        op = branch["properties"]["op"]["enum"][0]
+        assert c.call("capabilities", op=op) == dict(branch, description=docs["operations"][op])
     for entry in c.rpc("resources/list")["resources"]:
         assert entry["uri"].startswith("klein://docs/")
         result = c.rpc("resources/read", uri=entry["uri"])
@@ -178,7 +193,7 @@ def protocol(c):
     assert c.read()["error"]["code"] == -32600
     c.rpc("ping")
     templates = {t["uriTemplate"] for t in c.rpc("resources/templates/list")["resourceTemplates"]}
-    assert templates == {"klein://docs/operations/{op}", "klein://workspaces/{workspace_id}/project/summary",
+    assert templates == {"klein://docs/operations/{op}", "klein://docs/guides/{topic}", "klein://workspaces/{workspace_id}/project/summary",
                          "klein://workspaces/{workspace_id}/profiles/installed",
                          "klein://workspaces/{workspace_id}/slices/{id}/layers/{layer}"}
     for entry in c.rpc("prompts/list")["prompts"]:
@@ -374,15 +389,24 @@ def collect(c, job):
 def project(c, root):
     caps = c.call("capabilities")
     assert len(caps["operations"]) >= 40
-    for op in caps["operations"]:
-        assert c.call("capabilities", op=op)["properties"]["op"]["enum"] == [op]
     p = c.call("project_inspect")
     assert not p["models"] and "Kobra 4" in p["machine"]
+    for topic in caps["topics"]:
+        guide = c.call("capabilities", topic=topic)
+        if "example" in guide:
+            example = c.call("edit_preview", **revision(p), operations=guide["example"])
+            assert not example["issue"] and not example["warnings"], topic
+    old = c.call("edit_preview", **revision(p), operations=caps["example"])
+    missing = c.call("export_file", True, **revision(p), format="gcode", path="test.gcode")
+    assert missing["error_code"] == "slice_required" and "slice_id" in missing["error"]
     assert c.call("profiles_list", machine=p["machine"])["filaments"]
     assert c.call("settings_list", search="layer_height")["fields"]
     c.call("edit_preview", True, **revision(p), operations=[{"op": "shape", "kind": "box", "width_mm": -2}])
     c.call("edit_preview", True, **revision(p), operations=[{"op": "shape", "kind": "box", "junk": 1}])
     draft = c.call("edit_preview", **revision(p), operations=caps["example"], meta={**META, "progressToken": 1})
+    expired = c.call("edit_commit", True, **revision(p), operation_id="old", draft_id=old["draft_id"])
+    assert expired["error_code"] == "expired_draft"
+    assert c.call("model_inspect", draft_id=draft["draft_id"], target=draft["aliases"]["tag"])["flat_base"]
     assert draft["models"][0]["bounds"]["size_mm"] == [60, 18, 4], draft
     assert not c.call("project_inspect")["models"]
     frame = c.call("render_view", draft_id=draft["draft_id"], view="top", width_px=600, height_px=300)
@@ -396,7 +420,8 @@ def project(c, root):
     saved = c.call("edit_commit", **commit)
     assert c.call("edit_commit", **commit) == saved
     c.call("pick_surface", True, frame_id=frame["frame_id"], x_px=200, y_px=150)
-    c.call("edit_preview", True, **revision(p), operations=caps["example"])
+    stale = c.call("edit_preview", True, **revision(p), operations=caps["example"])
+    assert stale["error_code"] == "stale_revision"
     obsolete = c.call("slice_start", **revision(saved))
     undo = c.call("history_move", **revision(saved), direction="undo")
     assert not c.call("project_inspect")["models"]
@@ -434,6 +459,9 @@ def project(c, root):
     sid = sliced["slices"][0]["slice_id"]
     report = c.call("slice_inspect", slice_id=sid)
     assert report["layers"] == 20 and abs(report["items"][-1]["z_mm"] - 4) < .001
+    for detail in ("layers", "events"):
+        assert "moves" in c.call("slice_inspect", True, slice_id=sid, detail=detail, slot=2)["error"]
+    assert not c.call("slice_inspect", slice_id=sid, detail="moves", slot=2)["items"]
     check_hole(c, sid)
     assert c.call("slice_inspect", slice_id=sid, detail="events")["items"]
     c.resource(f"slices/{sid}/layers/20")
@@ -481,8 +509,25 @@ def edit_coverage(c, p, original, sid):
     def plate(**extra):
         return dict(op="add_plate", **extra)
 
-    for kind in c.call("capabilities", op="shape")["properties"]["kind"]["enum"]:
-        preview(plate(), shape(kind), {"op": "arrange", "rotate": True, "distribute": True})
+    fields = c.call("capabilities", op="shape")["properties"]
+    defaults = c.call("capabilities", topic="geometry")["defaults_mm"]
+    assert set(defaults) == set(fields["kind"]["enum"])
+    for kind, dims in defaults.items():
+        plain = preview(plate(), shape(kind), {"op": "arrange", "rotate": True, "distribute": True})
+        explicit = preview(plate(), shape(kind, **dims), {"op": "arrange", "rotate": True, "distribute": True})
+        assert plain["models"][0]["bounds"] == explicit["models"][0]["bounds"]
+    assert fields["as"]["maxLength"] == 35
+    preview(plate(), shape(alias="a" * 35))
+    preview(plate(), shape(alias="a" * 36), fail=True)
+    for invalid in [shape("cylinder", radius_mm=3), shape("sphere", height_mm=5), shape("box", wall_mm=2),
+                    shape("tube", length_mm=3), shape("tray", hole_mm=3)]:
+        assert "width_mm" in preview(plate(), invalid, fail=True)["error"]
+    for op in ("hole", "join", "pocket"):
+        assert "radius_mm" in preview(plate(), shape(), edit(op, kind="cylinder", radius_mm=3), fail=True)["error"]
+    scripts = c.call("capabilities", op="commands")["properties"]["values"]
+    assert scripts["additionalProperties"] is False and len(scripts["properties"]) == 6
+    preview({"op": "commands", "values": dict.fromkeys(scripts["properties"], "; test")})
+    assert "start_gcode" in preview({"op": "commands", "values": {"start_gcode": "; test"}}, fail=True)["error"]
     for op in ["union", "subtract", "intersect"]:
         preview(plate(), shape(), shape("cylinder", "tool", position_mm=[138, 130, 0]), edit(op, others=["tool"]))
     preview(plate(), shape(), shape("cylinder", "other", position_mm=[160, 130, 0]),

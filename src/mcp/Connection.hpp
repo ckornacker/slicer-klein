@@ -8,6 +8,7 @@ constexpr int    bridge_version    = 2;
 constexpr size_t workspace_id_size = 36;
 constexpr size_t request_limit = 1024 * 1024, response_limit = 16 * 1024 * 1024;
 std::string      definitions();
+std::string      catalog_version();
 std::string      runtime();
 int              peer_pid(int socket);
 class Connection

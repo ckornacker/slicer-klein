@@ -13,6 +13,14 @@
 
 namespace SlicerKlein::App::Automation {
 std::string definitions() { return catalog().dump(); }
+std::string catalog_version()
+{
+    static const std::string version = [] {
+        g_autofree char* digest = g_compute_checksum_for_string(G_CHECKSUM_SHA256, definitions().c_str(), -1);
+        return "1.1.0+" + std::string(digest, 12);
+    }();
+    return version;
+}
 std::string runtime()
 {
     auto path = g_getenv("XDG_RUNTIME_DIR");

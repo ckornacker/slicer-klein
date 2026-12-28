@@ -183,6 +183,7 @@ Json inspect_slice(const Result& r, const Json& a)
     auto last  = a.value("end_layer", a.contains("layer") ? size_t(first) : r.layers.size());
     require(first <= last && last <= r.layers.size(), "Invalid layer interval.");
     auto detail = a.value("detail", "layers");
+    require(detail == "moves" || (!a.contains("feature") && !a.contains("slot")), "Set detail to moves to filter by feature or slot.");
     if (detail == "layers") {
         page(out, a, "items", last - first + 1, [&](size_t i) {
             size_t n     = first + i - 1;
@@ -323,8 +324,8 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
     bool print = name == "print_request_review" || name == "print_start_unattended";
     if (a.contains("expected_generation")) {
         require(writable || (printers && print), "This session has read-only access.");
-        require(a.at("document_id") == h.document_id() && a.at("expected_generation") == h.generation(),
-                "Stale document or generation. Inspect and preview again.");
+        if (a.at("document_id") != h.document_id() || a.at("expected_generation") != h.generation())
+            return {{"error_code", "stale_revision"}, {"error", "Stale document or generation. Inspect and preview again."}};
     }
     if (draft && (draft->generation != h.generation() || Clock::now() - draft->created > std::chrono::minutes(10)))
         draft.reset();
@@ -416,7 +417,8 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
         return out;
     }
     if (name == "edit_commit") {
-        require(draft && a.at("draft_id") == draft->id, "Draft expired or replaced.");
+        if (!draft || a.at("draft_id") != draft->id)
+            return {{"error_code", "expired_draft"}, {"error", "Draft expired or replaced. Preview the full batch again."}};
         require(draft->warnings.empty() || a.value("accept_warnings", false), "Review and accept draft warnings first.");
         require(!stop, "Cancelled");
         commit_edit(h, results, std::move(draft->project));
@@ -461,12 +463,8 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
     if (name == "project_save" || name == "export_file") {
         File output(root, a.at("path"), false);
         auto format = a.value("format", "native");
-        auto ext    = format == "stl"   ? ".stl" :
-                      format == "gcode" ? ".gcode" :
-                      format == "paths" ? ".obj" :
-                      format == "setup" ? ".json" :
-                                          ".3mf";
-        require(extension(output.path) == ext, std::string("Expected extension ") + ext);
+        auto ext    = format == "native" ? ".3mf" : export_extensions.at(format).get<std::string>();
+        require(extension(output.path) == ext, "Expected extension " + ext);
         if (format == "native" || format == "generic" || format == "vendor")
             save_project(output.path, p, format == "generic", format == "vendor" ? profiles.get() : nullptr);
         else if (format == "setup")
@@ -478,6 +476,8 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
                     "Select geometry without modifiers.");
             write_stl(output.path, merged_mesh(parts), &stop);
         } else {
+            if (!a.contains("slice_id"))
+                return {{"error_code", "slice_required"}, {"error", "Supply a current slice_id from job_status or project_inspect."}};
             auto r = lookup(a.at("slice_id"), results);
             if (format == "gcode")
                 export_gcode(output.path, *r);

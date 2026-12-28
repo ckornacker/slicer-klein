@@ -4,6 +4,13 @@
 namespace SlicerKlein::App::Automation {
 namespace {
 using Names = std::vector<std::string>;
+Names keys(const Json& values)
+{
+    Names names;
+    for (auto& it : values.items())
+        names.push_back(it.key());
+    return names;
+}
 Json text(size_t max = 128, size_t min = 1) { return {{"type", "string"}, {"maxLength", max}, {"minLength", min}}; }
 Json number(double min = -1000, double max = 1000) { return {{"type", "number"}, {"minimum", min}, {"maximum", max}}; }
 Json integer(int min = 0, int max = 1000000000) { return {{"type", "integer"}, {"minimum", min}, {"maximum", max}}; }
@@ -19,20 +26,107 @@ Json object(Json properties, Names required = {})
     return {{"type", "object"}, {"properties", properties}, {"required", required}, {"additionalProperties", false}};
 }
 const Json flag = {{"type", "boolean"}}, vec = array(number(), 3, 3), slot = integer(1, 8), dim = number(.001),
-           fields    = {{"type", "object"}, {"additionalProperties", text(1024, 0)}};
-const Json geometry  = {{"kind", choice(shapes)}, {"width_mm", dim},  {"length_mm", dim}, {"height_mm", dim},
-                        {"wall_mm", dim},         {"radius_mm", dim}, {"hole_mm", dim}};
-const Json lettering = {{"text", text(256)}, {"height_mm", dim}, {"depth_mm", dim}, {"style", choice(styles)}};
-const Json placement =
-    {{"side", choice(sides)},          {"facet", integer()}, {"point_mm", vec}, {"offset_x_mm", number()}, {"offset_y_mm", number()},
-     {"angle_deg", number(-360, 360)}, {"fit", flag}};
-const Json page  = {{"offset", integer()}, {"limit", integer(1, 200)}};
+           fields = {{"type", "object"}, {"additionalProperties", text(1024, 0)}};
+Json describe(Json field, const char* description)
+{
+    field["description"] = description;
+    return field;
+}
+Json preset(Json field, Json value)
+{
+    field["default"] = std::move(value);
+    return field;
+}
+const Json alias     = describe(text(35), "Unique batch alias, up to 35 UTF-8 bytes.");
+const Json filename  = describe(text(), "Single non-hidden filename in the granted exchange directory.");
+const Json geometry  = {{"kind", choice(shapes)},
+                        {"width_mm", describe(dim, "X size, outer diameter for round shapes, across flats for hexagons.")},
+                        {"length_mm", describe(dim, "Y size for box, round_box, tray, slot and key_tag.")},
+                        {"height_mm", describe(dim, "Z size except sphere. A hole always cuts through.")},
+                        {"wall_mm", describe(dim, "Tube wall or tray wall and floor.")},
+                        {"radius_mm", describe(dim, "Corner radius of round_box only.")},
+                        {"hole_mm", describe(dim, "Key tag hole diameter.")}};
+const Json lettering = {{"text", text(256)},
+                        {"height_mm", preset(dim, 8)},
+                        {"depth_mm", preset(dim, 1)},
+                        {"style", preset(choice(styles), "bold")}};
+const Json placement = {{"side", preset(choice(sides), "top")},
+                        {"facet", integer()},
+                        {"point_mm", describe(vec, "World XYZ on facet from pick_surface.")},
+                        {"offset_x_mm", number()},
+                        {"offset_y_mm", number()},
+                        {"angle_deg", number(-360, 360)},
+                        {"fit", describe(preset(flag, false), "Shrink in the face plane, preserving depth.")}};
+const Json page      = {{"offset", integer()}, {"limit", integer(1, 200)}};
 const Json paths = {{"slice_id", text()}, {"layer", integer(1)}, {"end_layer", integer(1)}, {"feature", choice(features)}, {"slot", slot}};
 Json       plus(Json a, const Json& b)
 {
     a.update(b);
     return a;
 }
+// The same table drives the geometry guide and rejects dimensions the solid would ignore.
+const Json& dimensions()
+{
+    static const Dimensions d;
+    static const Json       round = {{"width_mm", d.width}, {"height_mm", d.height}};
+    static const Json       box   = plus(round, {{"length_mm", d.length}});
+    static const Json       sizes =
+        {{"box", box},
+         {"round_box", plus(box, {{"radius_mm", d.radius}})},
+         {"cylinder", round},
+         {"hexagon", round},
+         {"slot", box},
+         {"cone", round},
+         {"tube", plus(round, {{"wall_mm", d.wall}})},
+         {"tray", plus(box, {{"wall_mm", d.wall}})},
+         {"key_tag", {{"width_mm", KEY_TAG.width}, {"length_mm", KEY_TAG.length}, {"height_mm", KEY_TAG.height}, {"hole_mm", KEY_TAG.hole}}},
+         {"sphere", {{"width_mm", d.width}}}};
+    return sizes;
+}
+
+const Json& guides()
+{
+    static const Json topics =
+        {{"editing",
+          {{"guide", "Each edit_preview starts from the committed project. Resend the full batch to revise it. "
+                     "Use aliases inside the batch, then draft_id and aliases[name] as target for inspection. "
+                     "Review issue, warnings and invalidated before commit. After a conflict inspect and preview again."},
+           {"example",
+            Json::parse(R"([{"op":"shape","kind":"box","as":"base"},{"op":"hole","target":"base","kind":"cylinder","width_mm":6}])")}}},
+         {"geometry",
+          {{"guide", "defaults_mm lists accepted dimensions per kind for shape, join, hole and pocket. "
+                     "Offsets follow the face's right and up axes. Pick a side or use facet and point_mm. "
+                     "For a modifier, assemble solids then change the volume role."},
+           {"defaults_mm", dimensions()},
+           {"example", Json::parse(R"([{"op":"shape","kind":"box","as":"base"},
+                                       {"op":"shape","kind":"cylinder","width_mm":8,"as":"core"},
+                                       {"op":"assemble","target":"base","others":["core"]},
+                                       {"op":"volume","target":"base","index":1,"role":"modifier","settings":{"wall_loops":"4"}}])")}}},
+         {"materials",
+          {{"guide", "Check compatible_slots in profiles_list. Extra slots require automatic changes and compatible PLA. "
+                     "Assign a slot to a model, volume or painted face. Verify loaded spools in person."},
+           {"example", Json::parse(R"([{"op":"shape","kind":"box"},{"op":"shape","kind":"cylinder","slot":2},
+                                       {"op":"material","slot":2,"color":"#2080FF"},{"op":"arrange"}])")}}},
+         {"files",
+          {{"guide", "Check the files grant before import or export. Private workspaces use --root. GTK grants a separate folder. "
+                     "Use single non-hidden filenames without links. Exports need new names. project_save writes native .3mf. "
+                     "In GTK it saves a copy and leaves the window's unsaved state unchanged."},
+           {"max_input_mib", max_input_mib},
+           {"export_extensions", export_extensions}}},
+         {"slicing",
+          {{"guide", "Check issue and commands_require_review. Use slice_start with plate_id or all=true. "
+                     "Poll job_status until complete, failed or cancelled. Read message on failure. "
+                     "Use current slices[].slice_id with slice_inspect and render_view. Check warning, first and last layers. "
+                     "Page using next_offset even for filtered moves."},
+           {"example", Json::parse(R"([{"op":"shape","kind":"box"},{"op":"duplicate_plate","name":"Second"}])")}}},
+         {"printing",
+          {{"guide",
+            "Shared GTK window only. Check printing.granted and preview_ready. Use printer_request last then status. "
+            "Check can_start_review before print_request_review. Poll review_status. Accepted means started. "
+            "Unconfirmed may already be running. Never retry automatically. An immediate start needs a separate one-use grant."}}}};
+    return topics;
+}
+
 Json operations()
 {
     Json all = Json::object();
@@ -47,19 +141,20 @@ Json operations()
         required.push_back("target");
         add(op, description, props, required);
     };
-    Json create = {{"as", text()}, {"name", text()}, {"position_mm", vec}, {"slot", slot}};
-    add("shape", "Create a solid at bed center. Width is diameter for round shapes. Key tag defaults to 60 × 18 × 3 with a 5 mm hole.",
+    Json create = {{"as", alias}, {"name", text()}, {"position_mm", vec}, {"slot", slot}};
+    add("shape", "Create a solid at bed center. See geometry for defaults. Key tags are 60 × 18 × 3 with a 5 mm hole.",
         plus(geometry, create), {"kind"});
     add("text", "Freestanding lettering. Height is glyph height, depth is extrusion.", plus(lettering, create), {"text"});
     add("import", "Import STL, OBJ, AMF, SVG or ZIP and arrange. STEP/STP requires slicer-klein-step. Alias names first part.",
-        {{"path", text()}, {"as", text()}, {"depth_mm", dim}}, {"path"});
-    part("replace", "Reload geometry from a named file and preserve transform.", {{"path", text()}}, {"path"});
+        {{"path", filename}, {"as", alias}, {"depth_mm", describe(dim, "SVG extrusion only.")}}, {"path"});
+    part("replace", "Reload geometry from a named file and preserve transform.", {{"path", filename}}, {"path"});
     for (auto key : {"emboss", "engrave"})
         part(key, "Place lettering on a side (default top) or at facet and point_mm from pick_surface.", plus(lettering, placement),
              {"text"});
-    for (auto key : {"join", "pocket", "hole"})
-        part(key, "Apply a shape on a side or picked face. height_mm controls depth. Hole passes through.", plus(geometry, placement),
-             {"kind"});
+    auto tool = plus(geometry, placement);
+    part("join", "Raise a solid on a side or picked face.", tool, {"kind"});
+    part("pocket", "Cut a recess on a side or picked face. height_mm controls depth.", tool, {"kind"});
+    part("hole", "Cut through the model from a side or picked face. Use pocket for a fixed depth.", tool, {"kind"});
     part("transform", "Absolute center XY/bottom Z, XYZ degrees, uniform scale, name, printability and material.",
          {{"position_mm", vec},
           {"rotation_deg", array(number(-360, 360), 3, 3)},
@@ -71,7 +166,7 @@ Json operations()
     part("orient", "Put a facet or automatically ranked face down.", {{"facet", integer()}});
     part("stack", "Place target on base and check contact.", {{"base", text()}, {"offset_mm", array(number(), 2, 2)}}, {"base"});
     part("duplicate", "Copy onto this or another plate. Arrange after copying.",
-         {{"as", text()}, {"count", integer(1, 500)}, {"destination", text()}, {"fill", flag}});
+         {{"as", alias}, {"count", integer(1, 500)}, {"destination", text()}, {"fill", flag}});
     part("delete", "Remove a model.");
     part("reorder", "Move to zero-based print index.", {{"index", integer()}}, {"index"});
     part("clean", "Remove duplicate and degenerate facets.");
@@ -79,12 +174,12 @@ Json operations()
     part("simplify", "Simplify by tolerance.", {{"tolerance_mm", number(.001, 10)}}, {"tolerance_mm"});
     part("split", "Split disconnected shells and arrange.");
     part("separate", "Separate assembly volumes and arrange.");
-    part("cut", "Cut from minimum along axis or divide into equal sections. Optional horizontal pin diameter.",
-         {{"axis", choice({"x", "y", "z"})},
+    part("cut", "Cut from axis minimum, default midpoint. For equal sections use count alone with axis. Pins require Z.",
+         {{"axis", preset(choice({"x", "y", "z"}), "z")},
           {"offset_mm", dim},
           {"pin_mm", number(0, 100)},
           {"count", integer(2, 12)},
-          {"keep", choice({"both", "low", "high"})}});
+          {"keep", preset(choice({"both", "low", "high"}), "both")}});
     for (auto op : {"assemble", "group", "union", "subtract", "intersect"})
         part(op, "Use target as primary and consume listed other models at current transforms.", {{"others", array(text(), 64, 1)}},
              {"others"});
@@ -103,10 +198,10 @@ Json operations()
          {{"ranges", array(object({{"low_mm", number(0)}, {"high_mm", dim}, {"settings", fields}}, {"low_mm", "high_mm", "settings"}))}},
          {"ranges"});
     add("arrange", "Arrange active plate. Distribute overflow to new plates if requested.",
-        {{"gap_mm", number(0, 100)}, {"rotate", flag}, {"distribute", flag}});
-    add("add_plate", "Append and activate a plate.", {{"name", text()}, {"as", text()}});
+        {{"gap_mm", preset(number(0, 100), 6)}, {"rotate", preset(flag, false)}, {"distribute", preset(flag, false)}});
+    add("add_plate", "Append and activate a plate.", {{"name", text()}, {"as", alias}});
     add("select_plate", "Set active plate for subsequent operations.", {{"plate_id", text()}}, {"plate_id"});
-    add("duplicate_plate", "Clone active plate and activate copy.", {{"name", text()}, {"as", text()}});
+    add("duplicate_plate", "Clone active plate and activate copy.", {{"name", text()}, {"as", alias}});
     add("remove_plate", "Delete active plate.");
     add("plate", "Rename, lock, change surface or move to zero-based index. Unlock separately.",
         {{"name", text()},
@@ -115,7 +210,7 @@ Json operations()
          {"index", integer(0, 255)}});
     add("profile", "Change printer, process or filament. Machine changes select compatible defaults.",
         {{"machine", text(512)}, {"process", text(512)}, {"filament", text(512)}});
-    add("setup", "Load a saved JSON print setup.", {{"path", text()}}, {"path"});
+    add("setup", "Load a saved JSON print setup.", {{"path", filename}}, {"path"});
     add("settings", "String values from settings_list. Empty string clears an override. Object scope requires target.",
         {{"scope", choice({"global", "plate", "object"})}, {"target", text()}, {"values", fields}}, {"scope", "values"});
     add("material", "Map a slot to #RRGGBB and/or an additional compatible PLA filament (slots 2–8).",
@@ -128,8 +223,11 @@ Json operations()
          {"matrix", array(object({{"from", slot}, {"to", slot}, {"mm3", integer(0, 1000)}}, {"from", "to", "mm3"}), 56)}});
     add("layer_action", "At Z, slot zero pauses, 1–8 changes tool, code drafts a command requiring native approval. Omit both to clear.",
         {{"z_mm", dim}, {"slot", integer(0, 8)}, {"code", text(4096)}}, {"z_mm"});
-    add("commands", "Draft printer code for human review in Output Settings. Empty value clears.",
-        {{"values", {{"type", "object"}, {"additionalProperties", text(65536, 0)}}}}, {"values"});
+    Json scripts = Json::object();
+    for (auto& key : Profiles::command_keys)
+        scripts[key] = text(65536, 0);
+    add("commands", "Draft printer code for human review in Output Settings. Empty value clears.", {{"values", object(scripts)}},
+        {"values"});
     add("calibration", "Three labeled plates around a central value.",
         {{"key", choice(calibration)}, {"middle", number(0, 30000)}, {"step", number(.001, 5000)}}, {"key", "middle", "step"});
     return all;
@@ -140,16 +238,14 @@ Json result_schema(const std::string& name)
 {
     const Json id = {{"type", "string"}}, count = {{"type", "integer"}, {"minimum", 0}};
     const Json list = {{"type", "array"}}, record = {{"type", "object"}};
+    auto       rows     = [](Json fields) { return Json{{"type", "array"}, {"items", {{"type", "object"}, {"properties", fields}}}}; };
     Json       props    = {{"error", id}};
     Json       variants = Json::array({Json{{"required", {"error"}}}});
     auto       result   = [&](Json fields) {
-        Names keys;
         if (name != "instances_list" && name != "capabilities")
             fields["workspace_id"] = id;
-        for (auto& it : fields.items())
-            keys.push_back(it.key());
         props.update(fields);
-        variants.push_back({{"required", keys}});
+        variants.push_back({{"required", keys(fields)}});
     };
     if (name != "instances_list")
         props["workspace_id"] = id;
@@ -157,6 +253,8 @@ Json result_schema(const std::string& name)
         props["document_id"] = id;
         props["generation"]  = count;
     }
+    if (name == "project_inspect" || name == "model_inspect" || name == "settings_list" || name == "slice_inspect")
+        props["next_offset"] = count;
     if (name == "instances_list")
         result({{"instances", list}});
     else if (name == "instance_attach" || name == "workspace_create")
@@ -171,7 +269,11 @@ Json result_schema(const std::string& name)
     else if (name == "workspace_close")
         result({{"closed", flag}});
     else if (name == "capabilities") {
-        result({{"operations", record}, {"example", list}, {"workflow", id}});
+        result({{"operations", record}, {"example", list}, {"workflow", id}, {"topics", list}, {"catalog_version", id}});
+        result({{"topic", id}, {"guide", id}});
+        props["defaults_mm"]       = record;
+        props["export_extensions"] = record;
+        props["max_input_mib"]     = count;
         result({{"operations", record},
                 {"example", list},
                 {"workspace_id", id},
@@ -192,7 +294,14 @@ Json result_schema(const std::string& name)
                                     {"granted"})}});
         result({{"properties", record}, {"required", list}});
     } else if (name == "project_inspect" || name == "edit_preview") {
-        Json fields = {{"plates", list}, {"models", list}, {"plate_id", id}, {"machine", id}, {"bed_mm", list}, {"issue", id}};
+        Json fields = {{"plates", rows({{"id", id}, {"name", id}, {"models", count}, {"slice_id", id}})},
+                       {"models", rows({{"id", id}, {"name", id}, {"slot", count}, {"bounds", record}})},
+                       {"active_plate", id},
+                       {"plate_id", id},
+                       {"machine", id},
+                       {"bed_mm", list},
+                       {"issue", id},
+                       {"commands_require_review", flag}};
         if (name == "edit_preview")
             fields.update(Json{{"draft_id", id}, {"aliases", record}, {"warnings", list}, {"invalidated", list}});
         result(fields);
@@ -222,9 +331,13 @@ Json result_schema(const std::string& name)
     else if (name == "slice_start")
         result({{"job_id", id}, {"state", choice({"running"})}});
     else if (name == "job_cancel" || name == "job_status")
-        result({{"job_id", id}, {"state", choice({"running", "failed", "cancelled", "complete"})}, {"percent", count}, {"slices", list}});
+        result({{"job_id", id},
+                {"state", choice({"running", "failed", "cancelled", "complete"})},
+                {"percent", count},
+                {"message", id},
+                {"slices", rows({{"index", count}, {"slice_id", id}, {"current", flag}})}});
     else if (name == "slice_inspect")
-        result({{"slice_id", id}, {"layers", count}, {"paths", count}, {"items", list}});
+        result({{"slice_id", id}, {"layers", count}, {"paths", count}, {"warning", id}, {"items", list}});
     else if (name == "viewer_open") {
         result({{"package_plates", list}});
         result({{"external", flag}, {"slice_id", id}, {"layers", count}});
@@ -289,15 +402,16 @@ Json tools()
         props["expected_generation"] = integer();
         required.insert(required.end(), {"document_id", "expected_generation"});
         add(name, hint, props, required, true);
+        all[name]["outputSchema"]["properties"]["data"]["properties"]["error_code"] = {{"type", "string"}};
     };
-    auto names = Names{};
-    for (auto& it : commands().items())
-        names.push_back(it.key());
+    auto names = keys(commands());
     add("capabilities",
-        "Units, editing examples and command list. Pass op for its schema. Include workspace_id for permissions and runtime status.",
-        {{"op", choice(names)}});
+        "Start here to 3D print, model or slice for Anycubic Kobra printers. Pass op for a schema or topic for a guide. "
+        "Include workspace_id for permissions.",
+        {{"op", choice(names)}, {"topic", choice(keys(guides()))}});
+    all["capabilities"]["inputSchema"]["not"] = {{"required", {"op", "topic"}}};
     add("instances_list", "List explicitly shared windows. No window is selected automatically.");
-    add("workspace_create", "Create a blank private project. Keep the returned workspace_id for every project call. Save before closing.",
+    add("workspace_create", "Create a private 3D printing project. Keep workspace_id for every project call. Save before closing.",
         {{"machine", text(512)}}, {}, true);
     add("instance_attach", "Request permission in a shared window. Keep the returned workspace_id for each call to that window.",
         {{"instance_id", text(36, 36)}}, {"instance_id"}, true);
@@ -311,15 +425,11 @@ Json tools()
     change("project_new", "Replace a clean project with a blank project. Unsaved headless work requires discard=true.",
            {{"machine", text(512)}, {"discard", flag}});
     change("project_open", "Open a native or foreign 3MF from the granted directory. Foreign imports remain copies.",
-           {{"path", text()}, {"discard", flag}}, {"path"});
-    change("project_save", "Save an editable .3mf under a new name. Explicit overwrite allowed for native projects.",
-           {{"path", text()}, {"overwrite", flag}}, {"path"});
+           {{"path", filename}, {"discard", flag}}, {"path"});
+    change("project_save", "Save editable .3mf. GTK saves a copy and stays dirty if edited. Explicit overwrite for native projects only.",
+           {{"path", filename}, {"overwrite", flag}}, {"path"});
     change("export_file", "Export geometry, setup or an exact cached slice. Specify slice_id for gcode, package or paths.",
-           {{"format", choice({"stl", "generic", "vendor", "setup", "gcode", "package", "paths"})},
-            {"path", text()},
-            {"plate_id", text()},
-            {"target", text()},
-            {"slice_id", text()}},
+           {{"format", choice(keys(export_extensions))}, {"path", filename}, {"plate_id", text()}, {"target", text()}, {"slice_id", text()}},
            {"format", "path"});
     change("history_move", "Undo or redo one committed edit. Clears slice caches.", {{"direction", choice({"undo", "redo"})}},
            {"direction"});
@@ -335,8 +445,8 @@ Json tools()
         plus(page, {{"target", text()}, {"plate_id", text()}, {"draft_id", text()}, {"facets", flag}, {"contact_with", text()}}),
         {"target"});
     change("edit_preview",
-           "Validate an atomic batch on a copy. Use capabilities(op) for fields. Use as to name outputs, target for an object ID or alias. "
-           "Replaces prior draft and expires after ten minutes.",
+           "Preview a full batch from the committed project. See capabilities(op). Use as for a batch alias and target for an ID or alias. "
+           "Success replaces the draft. Inspect within ten minutes using draft_id and resolved IDs from aliases.",
            {{"plate_id", text()},
             {"operations", array(Json{{"type", "object"}, {"properties", {{"op", choice(names)}}}, {"required", {"op"}}}, 64, 1)}},
            {"operations"});
@@ -366,11 +476,10 @@ Json tools()
            {{"plate_id", text()}, {"all", flag}});
     add("job_status", "Check latest slice progress and publish matching outputs. Returns slice IDs.", {{"job_id", text()}}, {"job_id"});
     add("job_cancel", "Cancel the named local slice. Does not stop any physical print.", {{"job_id", text()}}, {"job_id"}, true);
-    add("slice_inspect",
-        "Estimates, warnings and paged layers, extrusion moves or markers. Layer numbers start at 1. Offsets and path IDs start at 0.",
-        plus(plus(paths, page), {{"detail", choice({"layers", "moves", "events"})}}), {"slice_id"});
+    add("slice_inspect", "Layers start at 1, offsets at 0. Use detail=moves for feature or slot filters. Page with next_offset.",
+        plus(plus(paths, page), {{"detail", preset(choice({"layers", "moves", "events"}), "layers")}}), {"slice_id"});
     add("viewer_open", "Inspect external .gcode or sliced .3mf. Use package_plate to select an embedded job. Never eligible for printing.",
-        {{"path", text()}, {"package_plate", integer(1)}}, {"path"});
+        {{"path", filename}, {"package_plate", integer(1)}}, {"path"});
     change("print_request_review",
            "Request review for the active slice and a matching LAN printer_id from printer_request. A person checks readiness and starts. "
            "Never retry automatically.",
@@ -427,11 +536,12 @@ Json tools()
                   "bottom-view",    "perspective",    "sidebar", "about",       "organize", "layer-action", "packing",      "plate-options",
                   "object-options", "compare-models", "slots",   "purge",       "order"})}},
         {"action"}, true);
-    // Keep operation definitions in one place. The op enum dispatches to
-    // disjoint branches, so validating the selected schema is sufficient.
+    // Keep all constraints and field hints inline. capabilities already lists each operation's description.
     auto& variants = all["edit_preview"]["inputSchema"]["properties"]["operations"]["items"]["oneOf"];
-    for (auto& spec : commands())
-        variants.push_back(spec);
+    for (auto spec : commands()) {
+        spec.erase("description");
+        variants.push_back(std::move(spec));
+    }
     return all;
 }
 } // namespace
@@ -499,6 +609,8 @@ Json request(const std::string& message)
     require(catalog().contains(name), "Unknown tool");
     auto& args = call.at("arguments");
     validate(catalog().at(name).at("inputSchema"), args, name);
+    if (name == "capabilities")
+        require(!args.contains("op") || !args.contains("topic"), "Choose either op or topic.");
     if (name == "printer_request") {
         for (const auto& variant : catalog().at(name).at("inputSchema").at("oneOf")) {
             const auto& actions = variant.at("properties").at("action").at("enum");
@@ -512,6 +624,14 @@ Json request(const std::string& message)
         for (auto& op : args.at("operations")) {
             auto key = op.at("op").get<std::string>();
             validate(commands().at(key), op, key);
+            if (op.contains("kind")) {
+                const auto& kind    = op.at("kind").get_ref<const std::string&>();
+                const auto& allowed = dimensions().at(kind);
+                for (auto& field : geometry.items())
+                    if (field.key() != "kind" && op.contains(field.key()) && !allowed.contains(field.key()))
+                        throw Error(key + ": " + kind + " does not use " + field.key() +
+                                    ". Supported dimensions and defaults in mm: " + allowed.dump());
+            }
         }
     return call;
 }
@@ -519,10 +639,17 @@ Json capabilities(const Json& args)
 {
     if (args.contains("op"))
         return commands().at(args.at("op").get<std::string>());
+    if (args.contains("topic")) {
+        auto out     = guides().at(args.at("topic").get<std::string>());
+        out["topic"] = args.at("topic");
+        return out;
+    }
     Json list = Json::object();
     for (auto& entry : commands().items())
         list[entry.key()] = entry.value().at("description");
     return {
+        {"catalog_version", catalog_version()},
+        {"topics", keys(guides())},
         {"operations", list},
         {"coordinates", "Millimetres, degrees, XY center and bottom Z. Facets, volumes and moves zero based. Layers and filament slots one "
                         "based. Slot 0 inherits in volumes."},

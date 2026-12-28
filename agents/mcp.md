@@ -133,8 +133,11 @@ meshes, so save your operation recipe separately for later redesign.
 ### Inspect, design and commit
 
 Call `capabilities` with `workspace_id` to check permissions and engine
-availability. Without an ID it provides general documentation, units,
-limitations and the operation inventory. `capabilities({"op":"emboss"})`
+availability. Without an ID it provides units, limitations, the operation
+inventory and guide topics. Use `capabilities({"topic":"geometry"})` for
+accepted dimensions and defaults by shape. The other topics cover editing,
+materials, files, slicing and printing. Where present, pass `example` as
+the `operations` array on an empty plate. `capabilities({"op":"emboss"})`
 returns the exact schema for an individual operation. Use `project_inspect` to get
 `document_id`, `generation`, `active_plate`, models, settings and cached
 slice IDs. Supply that document ID and the returned generation as
@@ -386,8 +389,10 @@ Cancellation is best effort. A cancelled desktop call can disconnect the
 bridge. Check the window before repeating a change. A returned job ID
 has a separate lifetime and cancellation method.
 
-Use `klein://docs/capabilities` and `klein://docs/operations/{op}` for
-general JSON documentation. Project resources follow the protocol's
+Use `klein://docs/capabilities`, `klein://docs/guides/{topic}` and
+`klein://docs/operations/{op}` for JSON documentation. Compare
+`catalog_version` with the server version to identify different tool catalogs.
+Project resources follow the protocol's
 [explicit state rules](https://modelcontextprotocol.io/specification/2026-07-28/basic#statelessness).
 Substitute the workspace ID in these templates.
 

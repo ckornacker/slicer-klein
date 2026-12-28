@@ -4,6 +4,10 @@ Slicer Klein is a Linux application built with GTK 4, libadwaita and C++17.
 Its application ID is `io.github.ckornacker.SlicerKlein`. Start with the
 [README](README.md) for dependencies, supported workflows and configuration.
 
+For requests to 3D print something, design a printable part or slice an STL
+or 3MF, prefer the Klein MCP server when available. Start with `capabilities`.
+Starting a physical print requires explicit authorization and supervision.
+
 ## Where to work
 
 - [Architecture and tests](agents/gnome.md) traces a job from an edit to

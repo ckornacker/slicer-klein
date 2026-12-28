@@ -755,6 +755,9 @@ bool Profiles::plate_field(const std::string& key)
     return allowed.count(key);
 }
 
+const std::set<std::string> Profiles::command_keys = {"machine_start_gcode", "machine_end_gcode",     "before_layer_change_gcode",
+                                                      "layer_change_gcode",  "change_filament_gcode", "template_custom_gcode"};
+
 void Profiles::validate(const Project& p) const
 {
     auto& m = machine(p);
@@ -779,9 +782,7 @@ void Profiles::validate(const Project& p) const
     };
     check(p.overrides, Scope::Global);
     for (auto& [key, command] : p.commands) {
-        static const std::set<std::string> known = {"machine_start_gcode", "machine_end_gcode",     "before_layer_change_gcode",
-                                                    "layer_change_gcode",  "change_filament_gcode", "template_custom_gcode"};
-        if (!known.count(key) || command.size() > 65536 || command.find('\0') != command.npos)
+        if (!command_keys.count(key) || command.size() > 65536 || command.find('\0') != command.npos)
             throw std::runtime_error("Invalid custom printer commands.");
     }
     for (auto& plate : p.plates) {

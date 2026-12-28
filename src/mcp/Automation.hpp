@@ -6,10 +6,13 @@
 #include <nlohmann/json.hpp>
 
 namespace SlicerKlein::App::Automation {
-using Json  = nlohmann::json;
-using Clock = std::chrono::steady_clock;
-using Error = std::runtime_error;
-inline void require(bool ok, const std::string& message)
+using Json                             = nlohmann::json;
+using Clock                            = std::chrono::steady_clock;
+using Error                            = std::runtime_error;
+inline constexpr int max_input_mib     = 512;
+inline const Json    export_extensions = {{"stl", ".stl"},     {"generic", ".3mf"}, {"vendor", ".3mf"}, {"setup", ".json"},
+                                          {"gcode", ".gcode"}, {"package", ".3mf"}, {"paths", ".obj"}};
+inline void          require(bool ok, const std::string& message)
 {
     if (!ok)
         throw Error(message);
