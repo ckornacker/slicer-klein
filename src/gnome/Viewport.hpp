@@ -52,10 +52,11 @@ private:
     App::BedAssets         assets;
     static constexpr float axis_length = 35.f;
     bool                   bed_dirty   = true;
-    unsigned               bed_vbo = 0, bed_texture = 0;
+    unsigned               bed_vbo = 0, bed_texture = 0, bed_shader = 0;
+    static unsigned        program(const char* vertex, const char* fragment);
     void                   bind_vertices(unsigned buffer);
     void                   upload_bed();
-    void                   draw_bed();
+    void                   draw_bed(const Eigen::Matrix4f& matrix);
     void                   draw_axis_labels(cairo_t*, int width, int height) const;
 
     GtkGLArea*                                               area;
@@ -83,7 +84,7 @@ private:
     std::vector<std::pair<size_t, size_t>>                   marker_ranges;
     unsigned                                                 framebuffer = 0, color_buffer = 0, depth_buffer = 0;
     int                                                      width = 0, height = 0;
-    int                                                      bed_vertices = 0, grid_vertices = 0;
+    int                                                      bed_vertices = 0;
     bool                                                     aligned      = false;
     Ray                                                      pointer_ray(double x, double y) const;
     Eigen::Matrix4f                                          camera() const;

@@ -36,9 +36,7 @@ unsigned compile(GLenum type, const char* code)
     }
     return shader;
 }
-unsigned program(bool paths = false)
-{
-    auto vert   = compile(GL_VERTEX_SHADER, paths ? R"(#version 330 core
+const char* path_vertex    = R"(#version 330 core
 layout(location = 0) in vec3 a;
 layout(location = 1) in vec3 b;
 layout(location = 2) in vec3 tint;
@@ -60,21 +58,18 @@ void main() {
     color = tint*(0.84 + dot(n,vec3(-.25,-.36,0))*side - 0.24*bottom);
     gl_Position = camera*vec4(pos,1.0);
 }
-)" :
-                                                    R"(#version 330 core
+)";
+const char* mesh_vertex    = R"(#version 330 core
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 color_or_normal;
 uniform mat4 camera;
 uniform mat4 model;
 uniform vec3 filament;
 uniform bool lit;
-uniform vec4 bed_mapping;
 out vec3 color;
-out vec2 uv;
 void main() {
     vec4 point = vec4(position, 1.0);
     color = color_or_normal;
-    uv = (position.xy - bed_mapping.xy) * bed_mapping.zw;
     if (lit) {
         point = model * point;
         // Keep the light fixed as the part turns.
@@ -84,26 +79,18 @@ void main() {
     }
     gl_Position = camera * point;
 }
-)");
-    auto frag   = compile(GL_FRAGMENT_SHADER, paths ? R"(#version 330 core
+)";
+const char* solid_fragment = R"(#version 330 core
 in vec3 color;
 out vec4 pixel;
 void main() { pixel = vec4(color,1.0); }
-)" :
-                                                      R"(#version 330 core
-in vec3 color;
-in vec2 uv;
-uniform bool textured;
-uniform sampler2D artwork;
-out vec4 pixel;
-void main() {
-    pixel = vec4(color, 1.0);
-    if (textured) {
-        vec4 ink = texture(artwork, uv);
-        pixel.rgb = ink.rgb + (1.0 - ink.a) * color;
-    }
-}
-)");
+)";
+} // namespace
+
+unsigned Viewport::program(const char* vertex, const char* fragment)
+{
+    auto vert   = compile(GL_VERTEX_SHADER, vertex);
+    auto frag   = compile(GL_FRAGMENT_SHADER, fragment);
     auto output = glCreateProgram();
     glAttachShader(output, vert);
     glAttachShader(output, frag);
@@ -118,7 +105,6 @@ void main() {
     }
     return output;
 }
-} // namespace
 
 Viewport::Viewport(GtkGLArea* widget) : area(widget)
 {
@@ -126,6 +112,7 @@ Viewport::Viewport(GtkGLArea* widget) : area(widget)
                                                     nullptr);
     turn.reset(adw_timed_animation_new(GTK_WIDGET(area), -M_PI_2, 0, 320, target));
     adw_timed_animation_set_easing(ADW_TIMED_ANIMATION(turn.get()), ADW_EASE_IN_OUT_SINE);
+    g_signal_connect_object(adw_style_manager_get_default(), "notify::dark", G_CALLBACK(gtk_gl_area_queue_render), area, G_CONNECT_SWAPPED);
     gtk_gl_area_set_auto_render(area, false);
     gtk_gl_area_set_allowed_apis(area, GDK_GL_API_GL);
     gtk_gl_area_set_required_version(area, 3, 3);
@@ -272,6 +259,7 @@ void Viewport::release()
 {
     gtk_gl_area_make_current(area);
     if (!gtk_gl_area_get_error(area)) {
+        glDeleteProgram(bed_shader);
         glDeleteTextures(1, &bed_texture);
         glDeleteBuffers(1, &bed_vbo);
         glDeleteBuffers(1, &vbo);
@@ -287,7 +275,7 @@ void Viewport::release()
     }
     vbo = vao = shader = path_vbo = path_vao = path_shader = 0;
     framebuffer = color_buffer = depth_buffer = width = height = 0;
-    bed_vbo = bed_texture = 0;
+    bed_shader = bed_vbo = bed_texture = 0;
     bed_dirty = dirty = true;
 }
 void Viewport::show(const Plate& next, Vec next_bed, std::shared_ptr<const Result> preview, const BedAssets& next_assets)
@@ -712,10 +700,10 @@ void Viewport::bind_vertices(unsigned buffer)
 void Viewport::render()
 {
     if (!shader) {
-        shader = program();
+        shader = program(mesh_vertex, solid_fragment);
         glGenVertexArrays(1, &vao);
         glGenBuffers(1, &vbo);
-        path_shader = program(true);
+        path_shader = program(path_vertex, solid_fragment);
         glGenVertexArrays(1, &path_vao);
         glGenBuffers(1, &marker_vbo);
         glGenBuffers(1, &path_vbo);
@@ -732,17 +720,17 @@ void Viewport::render()
     glBindVertexArray(vao);
     bool dark = adw_style_manager_get_dark(adw_style_manager_get_default());
     if (dark)
-        glClearColor(.113, .12, .135, 1);
+        glClearColor(.33, .33, .355, 1);
     else
-        glClearColor(.964, .968, .977, 1);
+        glClearColor(.92, .93, .95, 1);
     glEnable(GL_DEPTH_TEST);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glUseProgram(shader);
     auto matrix = camera();
+    glUseProgram(shader);
     glUniformMatrix4fv(glGetUniformLocation(shader, "camera"), 1, GL_FALSE, matrix.data());
     glUniform1i(glGetUniformLocation(shader, "lit"), GL_FALSE);
     if (!model_only)
-        draw_bed();
+        draw_bed(matrix);
     bind_vertices(vbo);
     if (dirty)
         upload();

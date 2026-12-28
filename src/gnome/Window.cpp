@@ -145,9 +145,7 @@ Window::Window(GtkApplication* application)
         next.plate().move_selection(position - next.plate().parts.at(index).position);
         edit(std::move(next));
     };
-    view.failure  = [this](auto message) { info(_("3D View Unavailable"), message); };
-    theme_handler = g_signal_connect(adw_style_manager_get_default(), "notify::dark",
-                                     G_CALLBACK(+[](GObject*, GParamSpec*, Window* self) { self->view.redraw(); }), this);
+    view.failure = [this](auto message) { info(_("3D View Unavailable"), message); };
     changed(get("plates"), "selected", [this] {
         if (syncing || busy)
             return;
@@ -201,7 +199,6 @@ Window::~Window()
         g_source_remove(backup_timer);
     std::error_code ec;
     fs::remove(recovery, ec);
-    g_signal_handler_disconnect(adw_style_manager_get_default(), theme_handler);
     builder.reset();
 }
 

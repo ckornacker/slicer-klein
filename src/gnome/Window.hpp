@@ -42,7 +42,6 @@ private:
     std::map<std::string, GtkWidget*> rows;
     std::map<std::string, std::vector<std::string>> values;
     GtkWidget *                                     volume = nullptr, *help = nullptr, *model_size = nullptr, *model_tools = nullptr;
-    unsigned long                                   theme_handler = 0;
     void                                            action(const char* name, const char* shortcut, Action fn);
     void                                            enable(const char* name, bool on);
     void                                            bind_actions();

@@ -261,10 +261,23 @@ void exercise_plate(Window& w)
         int                 width = gdk_texture_get_width(image), height = gdk_texture_get_height(image);
         std::vector<guchar> pixels(width * height * 4);
         gdk_texture_download(image, pixels.data(), width * 4);
+        float unit = .8f * std::min(width / 1.53f, height / 1.28f) / size;
+        if (size == 260) {
+            // Sum a narrow strip through each vertical grid line, halfway between horizontal lines.
+            auto strength = [&](int mm) {
+                int  row   = int(height * .5f - 35 * unit);
+                int  col   = int(width * .5f + (mm - size / 2) * unit);
+                auto green = [&](int x) { return int(pixels.at(4 * (row * width + x) + 1)); };
+                int  sum   = 0;
+                for (int i = -2; i <= 2; ++i)
+                    sum += green(col + i) - green(col + 4);
+                return sum;
+            };
+            require(strength(140) > 5 && strength(150) > 1.5 * strength(140), "Grid lost its 10 mm or 50 mm divisions");
+        }
         // Inspect the front-right logo strip in a top view. Count neutral ink,
         // excluding both the darker grid and the light background outside the STL.
-        float unit = .8f * std::min(width / 1.53f, height / 1.28f) / size;
-        int   ink  = 0;
+        int ink = 0;
         for (int j = -2; j <= 2; ++j)
             for (int i = int(.28f * size * unit); i < .44f * size * unit; ++i) {
                 int  row = int(height * .5f + (size / 2 - y) * unit) + j;

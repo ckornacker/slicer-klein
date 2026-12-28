@@ -25,6 +25,7 @@ std::string Measurement::distance() const
 void Viewport::attach_guides(GtkDrawingArea* overlay)
 {
     guides = overlay;
+    g_signal_connect_object(adw_style_manager_get_default(), "notify::dark", G_CALLBACK(gtk_widget_queue_draw), overlay, G_CONNECT_SWAPPED);
     gtk_drawing_area_set_draw_func(
         overlay, [](GtkDrawingArea*, cairo_t* cr, int w, int h, gpointer data) { static_cast<Viewport*>(data)->draw_guides(cr, w, h); },
         this, nullptr);
