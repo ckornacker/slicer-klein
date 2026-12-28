@@ -48,6 +48,7 @@ private:
     App::Lan::Report          report;
     Clock::time_point         received;
     size_t                    generation = 0;
+    unsigned                  serial     = 0;
     App::Lan::Update          update;
     std::function<void()>     disconnected, refresh;
     bool                      watching = false, lost = false, syncing = false, pending = false, control = false;

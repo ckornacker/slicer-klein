@@ -52,5 +52,7 @@ target_link_libraries(slicer_application PUBLIC Eigen3::Eigen
     PRIVATE LibXml2::LibXml2 PkgConfig::ARCHIVE PkgConfig::GIO PkgConfig::CAIRO
             NanoSVG::nanosvg nlohmann_json::nlohmann_json manifold)
 target_compile_options(slicer_application PRIVATE -Wall -Wextra)
+# Follow one component with G_MESSAGES_DEBUG=slicer-klein.
+target_compile_definitions(slicer_application PRIVATE G_LOG_DOMAIN="slicer-klein")
 
 add_subdirectory(lan)
