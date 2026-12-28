@@ -11,6 +11,8 @@
   <description>
     <p>Prepare models, add shapes and lettering, and inspect each layer before printing.
     Slicer Klein uses the locally installed Anycubic Slicer Next engine and printer profiles.</p>
+    <p>Describe a part in plain text and let an AI assistant create or change the model through
+    the included MCP server. You approve each connection and what it may do.</p>
     <p>Export G-code or a sliced 3MF for USB printing. Experimental local network printing
     is available on compatible Anycubic printers in LAN Mode.</p>
   </description>

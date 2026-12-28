@@ -8,7 +8,7 @@ from February 2, 2026.
 
 The public `develop` and `feat/plugin` trees also contain
 `src/slic3r/Anycubic/plugins/`, including update, downloader and home dialog
-code. This helps locate the host side of plugin interactions. Neither tree
+code. That code helps locate the host side of plugin interactions. Neither tree
 inspection nor exported Workbench entry points establish a complete API for
 authenticated printer operations. Recheck upstream branches when investigating
 a newer package.
@@ -44,15 +44,15 @@ so 56 entries do not imply 56 distinct materials.
 | How does the desktop frontend work? | The upstream application uses C++ wxWidgets. The installed ELF links GTK 3, WebKitGTK and JavaScriptCore. Inspect installed `web/`, shaders, images, localizations and calibration assets. | UI strings, web assets and libraries indicate possible workflows. They do not prove a feature is enabled on a particular model. |
 | Can we implement Workbench from the package? | The package includes Workbench, MQTT, discovery and cloud libraries. [Anycubic's LAN guide](https://wiki.anycubic.com/en/fdm-3d-printer/kobra-4-combo/lan-connection-guide) describes the user workflow. | We have no verified public contract for pairing, transfers, camera or firmware. The installed executable is stripped. Library names alone cannot specify protocol semantics or server behavior. |
 
-The [GTK LAN workflow](../README.md#local-network-printing) uses a
+The [GTK LAN workflow](../docs/lan-printing.md) uses a
 [native C++ service](../src/application/lan/PrinterService.hpp) based on community
 [LAN protocol observations](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
 The GTK app uses the installed engine to generate the reviewed G-code and
 the linked LAN library to transfer it. Simulation tests exercise this path. The
 vendor Workbench and cloud APIs remain unverified.
 
-One actionable discrepancy is the Kobra 4 **0.8 mm** default process referencing
-a Kobra X. [Profiles.cpp](../src/application/Profiles.cpp) checks for an exact
+The default process of the Kobra 4 0.8 mm nozzle profile references a Kobra X.
+[Profiles.cpp](../src/application/Profiles.cpp) checks for an exact
 compatible Kobra 4 equivalent. The 0.25 mm profile uses brass temperature
 fields. The other three use hardened-steel fields. Each profile was sliced
 against the installed binary with assertions on the resulting G-code.

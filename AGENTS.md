@@ -2,7 +2,8 @@
 
 Slicer Klein is a Linux application built with GTK 4, libadwaita and C++17.
 Its application ID is `io.github.ckornacker.SlicerKlein`. Start with the
-[README](README.md) for dependencies, supported workflows and configuration.
+[README](README.md) for an overview and [docs](docs) for dependencies,
+supported workflows and configuration.
 
 For requests to 3D print something, design a printable part or slice an STL
 or 3MF, prefer the Klein MCP server when available. Start with `capabilities`.
@@ -19,9 +20,13 @@ Starting a physical print requires explicit authorization and supervision.
 - [src/gnome](src/gnome) owns the UI, GL viewport, actions and worker
   completion handlers. Use native Adwaita controls. Keep one clear route per
   action and check both wide and compact layouts with stock Adwaita.
+- [src/mcp](src/mcp) owns the MCP server, tool catalog and operations. Read
+  the [MCP guide](agents/mcp.md) before changing tools or permissions.
 - [data](data) holds the desktop entry, AppStream metadata and icon.
   [po](po) holds the translations. The top-level [CMakeLists.txt](CMakeLists.txt)
   defines the version and application ID for all of them.
+- [debian](debian) holds the packaging. [README.source](debian/README.source)
+  covers builds, versions and package tests.
 - [Installed engine notes](agents/installed-anycubic.md) explain the external
   CLI, profiles and printer assets. The Anycubic source tree is not a build
   dependency. Keep overrides in the environment or local build configuration.

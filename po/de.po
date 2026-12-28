@@ -2262,3 +2262,6 @@ msgstr "Bereite Modelle vor, füge Formen und Beschriftungen hinzu und prüfe je
 
 msgid "Export G-code or a sliced 3MF for USB printing. Experimental local network printing is available on compatible Anycubic printers in LAN Mode."
 msgstr "Exportiere G-Code oder eine geslicte 3MF-Datei für den Druck über USB. Das Drucken im lokalen Netzwerk ist experimentell und auf kompatiblen Anycubic-Druckern im LAN-Modus verfügbar."
+
+msgid "Describe a part in plain text and let an AI assistant create or change the model through the included MCP server. You approve each connection and what it may do."
+msgstr "Beschreibe ein Teil in eigenen Worten und lass einen KI-Assistenten das Modell über den enthaltenen MCP-Server erstellen oder ändern. Du bestätigst jede Verbindung und ihre Berechtigungen."

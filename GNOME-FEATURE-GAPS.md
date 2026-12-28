@@ -1,7 +1,8 @@
 # Slicer Klein workflows compared with Anycubic Slicer Next
 
-This tracks the original 57 workflow groups for the [Slicer Klein](README.md).
-Use the last column to find a control or identify the remaining gap. The
+This inventory tracks the original 57 workflow groups for [Slicer Klein](README.md).
+In the tables, GTK means Slicer Klein. Use the last column to find a control
+or identify the remaining gap. The
 comparison uses [the original wxWidgets application](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/tree/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI),
 [Anycubic's release notes][releases] and the Linux 2.0.0.7 package inspected
 on December 26, 2026. See [the installation report](agents/installed-anycubic.md)
@@ -73,7 +74,7 @@ and [viewport](src/gnome/Viewport.cpp) with the [object list](https://github.com
 | 23 | Paint supports and seams | Partial | Paint support, seam or fuzzy-skin marks and add support volumes. Refine Painting Mesh increases detail. The brush still works on whole faces. |
 | 24 | Prevent local warping | Partial | Automatic brim ears and manually placed adhesion discs are available. An ear is a movable assembly part. Adding multiple ears directly to an existing assembly is limited. |
 
-See the [key tag walkthrough](README.md#design-a-key-tag) and [design dialogs](src/gnome/Design.cpp).
+See the [key tag walkthrough](docs/user-guide.md#design-a-key-tag) and [design dialogs](src/gnome/Design.cpp).
 Compare the [GTK project model](src/application/Workspace.hpp) with the
 [upstream tools](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/Gizmos/GLGizmosManager.cpp),
 [object commands](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/GUI_Factories.cpp) and [parameter table](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103ed8b511609658d00d0538cc7f0609cdb57da/src/slic3r/GUI/GUI_ObjectTable.cpp).
@@ -134,15 +135,15 @@ and [layer actions](https://github.com/ANYCUBIC-3D/AnycubicSlicerNext/blob/6103e
 ## Connected printers and Anycubic services
 
 Selecting a printer profile configures the local engine. The native
-[LAN printing integration](README.md#local-network-printing) is separate. Service
+[LAN printing integration](docs/lan-printing.md) is separate. Service
 availability in the original application varies by firmware and account.
 
 | # | Workflow | GTK status | Current behavior and limits |
 | ---: | --- | --- | --- |
 | 47 | Sign in and pair | Missing | No account registration, login, network plugin setup or printer pairing. [Quick start][quick-start] and [Kobra 4 manual][manual]. |
-| 48 | Connect over LAN | Experimental | Find Printers uses local SSDP discovery. Check queries up to 16 private IPv4 addresses. The header selector lists each printer's name, address, model, state and temperatures when available. The selected printer updates live. Other results show their check time. LAN mode disconnects cloud services. [Kobra 4 LAN guide][lan]. |
-| 49 | Send and monitor a job | Experimental | Preview → Print reviews the selected printer and sends the current slice to a matching [LAN model](README.md#local-network-printing) after review. Confirmation requires a complete transfer and matching active job. The header shows availability. Click progress in the bottom-right toolbar for job details and controls. The separate camera window supports native-resolution playback and fullscreen. GTK handles playback using the system’s GStreamer plugins for FLV and H.264. [Software 2.0][software]. |
-| 50 | Match loaded filament | Experimental | Import PLA colors, review and recheck matching material and color on the first ACE, or select one external spool. Physical checks still required. No second ACE dispatch. [Software 2.0][software]. |
+| 48 | Connect over LAN | Experimental | Find Printers uses local SSDP discovery. Connect by IP… checks up to 16 private IPv4 addresses. The header selector lists each printer's name, address, model, state and temperatures when available. The selected printer updates live. Other results show their check time. LAN mode disconnects cloud services. [Kobra 4 LAN guide][lan]. |
+| 49 | Send and monitor a job | Experimental | Preview → Print reviews the selected printer and sends the current slice to a matching [LAN model](docs/lan-printing.md) after review. Confirmation requires a complete transfer and matching active job. The header shows availability. Click progress in the bottom-right toolbar for job details and controls. The separate camera window supports native-resolution playback and fullscreen. GTK handles playback using the system’s GStreamer plugins for FLV and H.264. [Software 2.0][software]. |
+| 50 | Match loaded filament | Experimental | Import PLA colors, review and recheck matching material and color on the first ACE, or select one external spool. Physical checks are still required. Printing from a second ACE is not supported. [Software 2.0][software]. |
 | 51 | Manage hardware | Experimental | Use the bottom-right toolbar to open the camera, toggle the light or open Print Controls. Ctrl+Shift+P also opens Print Controls during a job. Pause, resume and stop require confirmation. No manual motion, heating, printer-side calibration or firmware updates. [Release notes][releases]. |
 | 52 | Reuse files and jobs | Missing | Print History lists local starts only. Cloud and printer file management, reprinting from history and cross-device filament sync are absent. [Software 2.0][software]. |
 | 53 | Browse an account | Missing | No embedded MakerOnline account, collections, likes or messages. [Kobra 4 manual][manual]. |
@@ -157,7 +158,7 @@ in GTK. Support for a generic print host does not establish Kobra 4 compatibilit
 
 | # | Workflow | GTK status | Current behavior and limits |
 | ---: | --- | --- | --- |
-| 55 | Install and update | Partial | CMake installs the GTK executable, STEP helper, desktop entry, icon and translations. Installation and Updates compares the Anycubic engine versions in APT. System tools handle downloads. No plugin or independent profile updater. |
+| 55 | Install and update | Partial | CMake installs the GTK executable, MCP server, STEP helper, desktop entry, AppStream metadata, icon and translations. Installation and Updates compares the Anycubic engine versions in APT. System tools handle downloads. No plugin or independent profile updater. |
 | 56 | Customize the interface | Partial | System styling, shortcuts, zoom, mouse buttons, perspective and language preferences. English plus partial German coverage. Other upstream translations need porting. |
 | 57 | Get help and diagnose issues | Available | Help and Diagnostics lists a daily tip, first-print instructions, network availability and installed resources. Calibration gives per-test guidance. Preferences opens the configuration folder. LAN queries are explicit. |
 

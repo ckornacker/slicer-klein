@@ -62,3 +62,10 @@ if(KLEIN_MCP)
     add_ui_test(gnome-mcp 100 SLICER_TEST_MCP=1)
     add_ui_test(gnome-mcp-print 65 SLICER_TEST_MCP=1 SLICER_TEST_UNATTENDED=1)
 endif()
+
+if(KLEIN_MCP)
+    # Not a test. scripts/update-screenshots.sh builds and runs it.
+    add_executable(screenshots EXCLUDE_FROM_ALL Screenshots.cpp MockPrinter.cpp)
+    target_link_libraries(screenshots PRIVATE gnome_ui)
+    target_compile_definitions(screenshots PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+endif()

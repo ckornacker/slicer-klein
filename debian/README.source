@@ -9,7 +9,7 @@ Universe component for Gmsh and Mosquitto.
 One source build produces two binary packages. The desktop and MCP server
 are in slicer-klein. It only Suggests slicer-klein-step, so a normal APT
 installation leaves out the converter and its Gmsh dependencies. Install
-the helper separately for STEP/STP import. Building the packages always
+slicer-klein-step separately for STEP/STP import. Building the packages always
 requires Gmsh.
 
 The helper takes the version from debian/changelog. It archives the working
@@ -18,7 +18,7 @@ tree. Add new upstream files to Git before packaging. Use a clean checkout
 for releases and bump the upstream version for each new source snapshot.
 Use a new Debian revision for packaging-only changes.
 
-The UNRELEASED snapshot uses a GitHub no-reply address for local builds.
+The UNRELEASED version uses a GitHub no-reply address for local builds.
 Before uploading, set a reachable Maintainer in debian/control. For a team,
 also name an individual in Uploaders. Finalize debian/changelog with the
 target suite and the changelog author's public contact address.
@@ -42,7 +42,7 @@ in place of <sha256>. The helper verifies cached downloads on every run.
 The helper repacks each download as an orig-<component>.tar.xz. It omits
 Manifold's sample models, documentation, tests, extras, CI and unused
 language bindings, and cxxmcp's third_party directory. The build from
-the .dsc needs neither the download cache nor Git or network access.
+the .dsc needs no download cache, Git or network access.
 
 By default the helper runs dpkg-buildpackage --no-sign -j3. Extra arguments
 go to dpkg-buildpackage. The .dsc, all three orig tarballs, Debian tarball,
@@ -57,8 +57,8 @@ Versions and archive area
 
 The upstream version is project(VERSION) in CMakeLists.txt. The first entry
 in debian/changelog, the newest release in the AppStream metadata and the tag
-v<version> use the same number. build-packages stops if the first three
-differ.
+v<version> use the same number. build-packages stops if the versions in CMake,
+the changelog and the metadata differ. It does not check the tag.
 
     <version>-1                 a Debian revision
     <version>-0ubuntu1          an Ubuntu upload without a Debian package

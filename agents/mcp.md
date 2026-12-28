@@ -9,7 +9,7 @@ printer.
 
 ## Build and connect
 
-Start with the [desktop prerequisites](../README.md#build-and-launch) and
+Start with the [desktop prerequisites](../docs/building.md) and
 the separately installed Anycubic engine and profiles. The default build
 uses CMake 3.23+ and a C++17 compiler.
 
@@ -128,7 +128,7 @@ A private project allows explicit `discard: true` instead. Keep foreign
 3MF originals and review the imported copy. Native projects store finished
 meshes, so save your operation recipe separately for later redesign.
 
-## Tool workflow
+## From inspection to export
 
 ### Inspect, design and commit
 
@@ -145,7 +145,7 @@ slice IDs. Supply that document ID and the returned generation as
 in a new private workspace. Use `project_open` for an existing 3MF.
 
 The following is an `edit_preview` argument object. Substitute the current
-workspace ID, document ID and generation. All distances are in millimetres and angles
+workspace ID, document ID and generation. All distances are in millimeters and angles
 are in degrees. Part positions refer to the XY center and bottom Z.
 Slots and layers start at one. Facets, volumes, paths and indices start
 at zero. A volume slot of zero inherits the object's slot.
@@ -232,7 +232,7 @@ Use `slice_inspect` for exact extrusion coordinates and G-code lines.
 
 ## Supervised printing
 
-Use the [experimental LAN workflow](../README.md#local-network-printing)
+Use the [experimental LAN workflow](../docs/lan-printing.md)
 only with explicit authorization and supervision. The private server has
 no printer transport. A connected client needs the window's printer grant.
 
@@ -334,10 +334,11 @@ and loaded filament before granting access and stay nearby to supervise.
 controls still require individual confirmation. A private workspace cannot
 print.
 
-## Workflow coverage
+## Agent access by workflow
 
 The numbers refer to the [57-workflow comparison](../GNOME-FEATURE-GAPS.md).
-Operation names below go inside `edit_preview`. UI actions use
+The table mixes tools with operations for `edit_preview`. Call `capabilities`
+without arguments to list the operations. UI actions use
 `desktop_request` with an allowlisted `action`. A request to open a
 dialog reports that it was requested. The user completes the dialog.
 Use `project_inspect` to check the outcome before continuing.
@@ -349,7 +350,7 @@ Use `project_inspect` to check the outcome before continuing.
 | 9–13 | `duplicate` with count, fill or destination, `delete`, `reorder`, `transform`, `resize`, `stack`, `orient` and `arrange`. Copies are independent. |
 | 14–16 | `render_view`, `pick_surface`, `desktop_view`, `model_inspect`, `clean`, `plate`, `add_plate`, `duplicate_plate`, `select_plate` and `remove_plate`. Perspective, labels and handles are desktop controls. |
 | 17–18 | `split`, `group`, `assemble`, `separate`, `volume`, `cut`, `union`, `subtract`, `intersect`. Cuts use XYZ axes. |
-| 19–20 | `shape` covers the ten structures and sample tag. `join`, `pocket`, `hole`, `text`, `emboss`, `engrave`, `simplify`, surface measurements and scaling. Reliefs use planes. |
+| 19–20 | `shape` covers the ten structures, including the sample tag. `join`, `pocket`, `hole`, `text`, `emboss`, `engrave`, `simplify`, surface measurements and scaling. Reliefs use planes. |
 | 21–24 | `settings`, `ranges`, `volume`, `adaptive`, `curve`, `paint`, `ear`. Support, seam and fuzzy skin marks apply to whole triangles. |
 | 25–29 | `material`, `transform`, `refine`, `paint`, `order` and `purge` for colors, compatible materials, slot order, tower and directed flushing volumes. |
 | 30–31 | `profile`, `profiles_list`, `setup` and JSON export. Manage named setups in GTK. Saving a new desktop default stays local. |
@@ -385,7 +386,7 @@ equivalent JSON text block. `render_view` adds an image block. Inspect
 `isError` and `data.error` for application failures. Invalid RPC messages
 use protocol errors. A request can include a progress token. Cancel an
 in-flight request with `notifications/cancelled` and its request ID.
-Cancellation is best effort. A cancelled desktop call can disconnect the
+Cancellation is best effort. A canceled desktop call can disconnect the
 bridge. Check the window before repeating a change. A returned job ID
 has a separate lifetime and cancellation method.
 
@@ -458,10 +459,12 @@ These interoperability checks cover a subset of the protocol.
 Run from the repository root with the usual [test dependencies](gnome.md#validation).
 The installed engine is used for slicing. The UI test executable uses
 the injected [in-memory printer](../tests/MockPrinter.cpp). The separate
-transport suite uses loopback only. Never use a real printer for this suite.
+transport suite, `gnome-lan-print`, uses loopback only. Never use a real
+printer for this suite. `mcp-stdio` and `gnome-mcp-ipc` need no engine or
+display. `mcp-project` is skipped without the engine and profiles.
 
 ```sh
-ctest --preset gnome -R '^mcp-'
+ctest --preset gnome -R '^(mcp-|gnome-mcp-ipc$)'
 SLICER_SCREENSHOTS=build-gnome/screenshots bash scripts/test-gnome-wayland.sh build-gnome '^(gnome-|mcp-)'
 WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gnome-wayland.sh build-gnome '^gnome-(design|locale|mcp|mcp-print)$'
 ```

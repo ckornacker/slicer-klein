@@ -1,9 +1,10 @@
 # Slicer Klein architecture and testing
 
 This guide covers `src/application`, `src/gnome` and `tests`. Read
-[build and usage](../README.md), the [workflow inventory](../GNOME-FEATURE-GAPS.md)
+[building](../docs/building.md), the [user guide](../docs/user-guide.md), the [workflow inventory](../GNOME-FEATURE-GAPS.md)
 and [installed engine evidence](installed-anycubic.md) before assuming that
 a feature, printer or profile from the public tree exists in a package.
+The [MCP guide](mcp.md) covers `src/mcp`.
 
 ## Who owns what
 
@@ -19,7 +20,7 @@ callback below lives on the main context that created the window.
 | Work in flight | `Window::busy` and `Window::cancel` | One foreground job per window. `closing` postpones a close until it ends. |
 | Agent slicing | `Automation::Session::job` | Runs beside the window. `SlicePlan::publish` rejects it if the document moved on. |
 | Selected printer and watch | `PrinterCoordinator` in `Window::printers` | Owns the service and the single `PrinterMonitor`. `last_printer` remembers the choice while nothing is connected. |
-| Latest reading | `PrinterMonitor::report` | Replaced only by `receive`. `connected()` is false after a loss, even though the last values remain. |
+| Latest reading | `PrinterMonitor::report` | Replaced only by `receive`. `connected()` is false after a loss, even though the last values except the light remain. |
 | Transport, sessions, camera | `Service` in [PrinterService.cpp](../src/application/lan/PrinterService.cpp) | Confined to its worker thread. |
 | Agent connection and grants | `Window::Sharing::Client` in [Sharing.cpp](../src/gnome/Sharing.cpp) | `PrinterTools` holds the printer grant. Closing the client revokes it. |
 
@@ -136,7 +137,7 @@ The non-interactive guide overlay projects axis labels from the same
   Z. Keep the native project and undo history independent. Verify with
   `build-gnome/tests/gnome_tests '[placement]'`, including the installed
   engine test for the upper model's height, X position and filament.
-- Store measurement hits in the viewport in transformed millimetres. Intersect
+- Store measurement hits in the viewport in transformed millimeters. Intersect
   the picking ray with the mesh in double precision. Long, narrow triangles
   on the key tag can otherwise skew an angled measurement. Refresh the guides
   after each pick and use `Window::clear_tools` when switching tools, plates,
@@ -148,7 +149,7 @@ The non-interactive guide overlay projects axis labels from the same
   on copied inputs. Ignore obsolete results and closed dialogs. Confirming
   passes the previewed meshes to `Window::add` or `Window::mesh_job` once.
 - [Design.hpp](../src/application/Design.hpp) defines dimensions, placement
-  and a right-handed workplane in transformed millimetres. Standard sides use
+  and a right-handed workplane in transformed millimeters. Standard sides use
   the bounding box. A picked triangle supplies a world-space hit and normal.
   The local X and Y axes follow the face. Keep relief depth independent of
   text fit. [Design.cpp](../src/application/Design.cpp) uses the same
@@ -397,7 +398,7 @@ bash scripts/test-gnome-wayland.sh build-gnome '^(gnome-design|gnome-mcp|mcp-pro
 
 ## Validation
 
-From the repository root with the dependencies in [README.md](../README.md)
+From the repository root with the dependencies in [building.md](../docs/building.md)
 installed, use the following commands. For a local SDK, source its environment
 first. Keep CMake dependency overrides in the build tree.
 
@@ -414,7 +415,7 @@ ctest --preset gnome -R '^data-'
 
 | Suite | Coverage and dependencies |
 | --- | --- |
-| gnome-workspace | [Catch2](../tests/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
+| gnome-workspace | [Catch2](../tests/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. Includes the [design](../tests/DesignTests.cpp) cases that need no engine. |
 | gnome-kobra | Same binary with the installed tag. The catalog cases slice each installed machine profile, reopen the package and check multicolor paths on automatic filament change setups. Also checks materials, layer actions and negative geometry. |
 | gnome-printers | GTK switches from a Kobra 2 Max to a Kobra S1, verifies export and LAN actions, rejects a mismatched model, switches between matching printers in the header and checks stale identities, review, saved addresses and busy printer monitoring. |
 | gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
@@ -428,6 +429,10 @@ ctest --preset gnome -R '^data-'
 | gnome-lan | [Offline C++ tests](../tests/LanTests.cpp) check network boundaries, state transitions, camera URLs, identity, material selection and G-code validation. |
 | gnome-mcp, gnome-mcp-print | [Desktop bridge tests](../tests/McpWindow.hpp) exercise sharing, permissions, supervised review and one-use unattended starts with the in-memory printer. |
 | gnome-lan-print | [Simulated printer](../tests/LanPrintTests.py) exercises the compiled client on loopback with HTTP, a temporary certificate, MQTT over TLS, file transfer and job controls. Requires free loopback ports 18910, 9883 and 18088. Checks fresh light readings, refusals, camera startup, URL fallback, redirects, fragmented headers, early reader closure and cancellation with a full pipe. |
+| mcp-stdio | [McpTests.py](../tests/McpTests.py) checks the protocol, schemas, resources and guides. Needs no engine or display. |
+| mcp-project | The same script edits, slices and exports private projects. Skipped without the installed engine and profiles. |
+| gnome-mcp-ipc | The same script connects the server to two fake desktop windows over Unix sockets. Needs no engine or display. |
+| data-desktop, data-metainfo | Validate the desktop entry and AppStream metadata. Each is registered only if CMake finds `desktop-file-validate` or `appstreamcli`. |
 
 The GTK suite injects [MockPrinter.cpp](../tests/MockPrinter.cpp) to cover
 discovery, cancellation, review, shared preview ownership, camera and job
@@ -438,7 +443,7 @@ synthetic reports and verifies exact bytes, fresh identity and spool checks,
 lost connections, interrupted handshakes and single command delivery. Keep
 the driver test-only and never use a real printer address in the fixture.
 
-The monitor test requires the [GTK playback dependencies](../README.md#set-up-once).
+The monitor test requires the [GTK playback dependencies](../docs/lan-printing.md#video-plugins).
 The mock feeds [camera.flv](../tests/data/camera.flv) through a pipe and
 keeps it open so the test can distinguish a stall from end of stream.
 To regenerate the synthetic color bars from the repository root, run
@@ -468,9 +473,12 @@ modules=$SDK/usr/lib/x86_64-linux-gnu
 export WESTON_MODULE_MAP="headless-backend.so=$modules/libweston-14/headless-backend.so;kiosk-shell.so=$modules/weston/kiosk-shell.so"
 ```
 
-Inspect a
-staged install with `ldd` on the frontend and STEP helper and convert a STEP
-fixture before distributing it.
+Inspect a staged install with `ldd` on the frontend and STEP helper and
+convert a STEP fixture before distributing it.
+
+To refresh the images in `docs/images`, run `scripts/update-screenshots.sh`.
+It needs the installed engine and a desktop session with a floating window
+manager.
 
 The `slicer-klein` translation domain covers the C++ sources, Window.ui, the
 desktop entry and the AppStream metadata, as listed in
@@ -483,7 +491,7 @@ Extract strings via
 with `msgfmt --check`. [Language.cpp](../src/gnome/Language.cpp) resolves
 build and installed catalogs. Keep serialized numbers locale-independent.
 
-## Remaining work
+## Backlog and known costs
 
 Use the numbered [feature comparison](../GNOME-FEATURE-GAPS.md) as the
 backlog. Explain when users still need the vendor application for a file,
