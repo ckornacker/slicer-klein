@@ -122,8 +122,7 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     bind_preview();
     bind_printers();
     fired(window(), "unrealize", [this] {
-        request_control = {};
-        printer_dialog  = nullptr;
+        printer_dialog = nullptr;
         printers.monitor.reset();
     });
     g_object_bind_property(get("split"), "show-sidebar", get("sidebar-toggle"), "active",

@@ -679,26 +679,33 @@
                             <property name="halign">end</property>
                             <child><object class="GtkSeparator" id="monitor-divider"/></child>
                             <child>
-                              <object class="GtkButton" id="monitor-controls">
-                                <property name="action-name">win.printer-status</property>
-                                <style><class name="flat"/></style>
-                                <property name="child">
+                              <object class="GtkBox" id="monitor-progress">
+                                <property name="orientation">vertical</property>
+                                <property name="valign">center</property>
+                                <property name="spacing">3</property>
+                                <property name="margin-start">4</property>
+                                <property name="margin-end">4</property>
+                                <child>
                                   <object class="GtkBox">
-                                    <property name="orientation">vertical</property>
-                                    <property name="valign">center</property>
-                                    <property name="spacing">3</property>
-                                    <child>
-                                      <object class="GtkBox">
-                                        <property name="halign">center</property>
-                                        <property name="spacing">8</property>
-                                        <style><class name="numeric"/></style>
-                                        <child><object class="GtkLabel" id="monitor-value"><style><class name="heading"/></style></object></child>
-                                        <child><object class="GtkLabel" id="monitor-time"/></child>
-                                      </object>
-                                    </child>
-                                    <child><object class="GtkProgressBar" id="monitor-bar"/></child>
+                                    <property name="halign">center</property>
+                                    <property name="spacing">6</property>
+                                    <style><class name="numeric"/></style>
+                                    <child><object class="GtkLabel" id="monitor-value"><style><class name="heading"/></style></object></child>
+                                    <child><object class="GtkLabel" id="monitor-time"><property name="ellipsize">end</property></object></child>
                                   </object>
-                                </property>
+                                </child>
+                                <child><object class="GtkProgressBar" id="monitor-bar"/></child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="monitor-pause">
+                                <property name="icon-name">media-playback-pause-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="monitor-stop">
+                                <property name="icon-name">media-playback-stop-symbolic</property>
+                                <property name="tooltip-text" translatable="yes">Stop Print…</property>
                               </object>
                             </child>
                             <child>

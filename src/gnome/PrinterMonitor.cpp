@@ -162,6 +162,14 @@ void PrinterMonitor::receive(const Report& data)
     sync();
 }
 
+bool PrinterMonitor::can_control(App::Lan::Action action) const
+{
+    using App::Lan::Action;
+    if (!connected() || control || !report.supported || report.task.empty())
+        return false;
+    return (report.status == Status::Printing && action != Action::Resume) || (report.status == Status::Paused && action != Action::Pause);
+}
+
 void PrinterMonitor::controlling(bool active)
 {
     control = active;
@@ -315,7 +323,7 @@ void PrinterMonitor::open_camera()
     adw_toolbar_view_set_content(toolbar, GTK_WIDGET(overlay));
     strip = gtk_button_new();
     gtk_widget_add_css_class(strip, "flat");
-    gtk_widget_set_tooltip_text(strip, _("Print Controls"));
+    gtk_widget_set_tooltip_text(strip, _("Show Print in Workspace"));
     auto box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 5));
     track    = gtk_progress_bar_new();
     gtk_box_append(box, track);

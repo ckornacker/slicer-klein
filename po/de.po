@@ -1490,11 +1490,8 @@ msgstr "Verbindung zur Kamera wird hergestellt…"
 msgid "Printer Status"
 msgstr "Druckerstatus"
 
-msgid "Print Controls"
-msgstr "Drucksteuerung"
-
-msgid "Progress"
-msgstr "Fortschritt"
+msgid "Show Print in Workspace"
+msgstr "Druck im Arbeitsbereich anzeigen"
 
 msgid "Stop Print…"
 msgstr "Druck abbrechen…"
@@ -1570,6 +1567,9 @@ msgstr "Pausieren…"
 
 msgid " min left"
 msgstr " Min. verbleibend"
+
+msgid " min"
+msgstr " Min."
 
 msgid "Spools changed. Reopen Loaded Spools to see the new assignments."
 msgstr "Die Spulen haben sich geändert. Öffnen Sie „Eingelegte Spulen“ erneut, um die neue Zuordnung zu sehen."

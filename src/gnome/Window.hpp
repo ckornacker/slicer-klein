@@ -81,17 +81,15 @@ private:
     void        bind_files();
     void        remember(const App::fs::path& path);
     std::string printer_addresses, last_printer_name, last_printer_model, filename_pattern;
-    App::Lan::Device   last_printer; // Only the address is persisted. A local selection supplies the live identity.
-    PrinterCoordinator printers;
-    AdwDialog*         printer_dialog = nullptr;
-    std::function<void(App::Lan::Action, Grant)> request_control;
-    PrinterList                                  printer_list;
+    App::Lan::Device       last_printer; // Only the address is persisted. A local selection supplies the live identity.
+    PrinterCoordinator     printers;
+    AdwDialog*             printer_dialog = nullptr;
+    PrinterList            printer_list;
     void                   probe_printers(std::optional<std::string> hosts, App::Lan::Completion<App::Lan::Reports> done, Grant owner = {});
     void                   bind_printers();
     void                   bind_monitor();
     void                   monitor_printer(const App::Lan::Report& data);
     void                   sync_monitor();
-    void                   show_monitor();
     void                   own_printer_dialog(AdwDialog* dialog);
     void                   leave_printer_dialog();
     void                   begin_printer_job(const char* status);
@@ -101,7 +99,7 @@ private:
     void                   check_printers(std::optional<std::string> hosts, App::Lan::Device expected = {}, bool show_status = false);
     void                   select_printer(const App::Lan::Report& report);
     void                   show_printer(const App::Lan::Report& data);
-    void                   print_controls();
+    void                   request_control(App::Lan::Action action, Grant grant = {});
     void                   loaded_spools();
     App::Lan::PrintRequest print_request(const App::Lan::Report& data) const;
     void                   review_print(const App::Lan::Report& data, std::shared_ptr<PrintReview> review = {});

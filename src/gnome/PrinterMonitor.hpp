@@ -30,7 +30,7 @@ public:
     bool                    has_view() const;
     bool                    local() const { return bool(refresh); }
     bool                    connection_lost() const { return lost; }
-    bool                    controlling() const { return control; }
+    bool                    can_control(App::Lan::Action action) const;
     auto                    updated() const { return received; }
     size_t                  job_generation() const { return generation; }
     void                    watch();

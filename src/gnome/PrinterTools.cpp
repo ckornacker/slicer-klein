@@ -110,13 +110,7 @@ bool PrinterTools::preview_ready() const
 bool PrinterTools::can_control(const Report& report, Lan::Action action) const
 {
     auto& p = window.printers;
-    if (!p.matches(report.device) || report.task.empty() || window.busy || window.closing || p.watch()->controlling())
-        return false;
-    auto visible = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(window.window()));
-    if ((visible || window.printer_dialog) && (!window.request_control || !visible || visible != window.printer_dialog))
-        return false;
-    return (report.status == Status::Printing && action != Lan::Action::Resume) ||
-           (report.status == Status::Paused && action != Lan::Action::Pause);
+    return available() && p.matches(report.device) && p.watch()->can_control(action);
 }
 
 Json PrinterTools::capabilities() const
@@ -307,8 +301,6 @@ void PrinterTools::request(const Json& a, Reply reply)
             auto command = action == "pause" ? Lan::Action::Pause : action == "resume" ? Lan::Action::Resume : Lan::Action::Stop;
             require(!entry.job.empty() && entry.job == a.at("job_id") && can_control(entry.report, command),
                     "Check status for the current job before requesting a control.");
-            if (!window.printer_dialog)
-                window.print_controls();
             window.request_control(command, grant);
         }
     }

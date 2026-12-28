@@ -68,17 +68,18 @@ separately from the configured list and connects only on request.
   or the sun icon to toggle the light without opening the video. Both icons
   stay visible at every window size. Each becomes available when the printer
   reports that feature.
-- During a print, the bottom-right toolbar shows progress and time remaining
-  when available. Click the progress display or press **Ctrl+Shift+P** for
-  the current layer and **Print Controls**. Pause, resume and stop each ask
-  for confirmation and recheck the active job. When idle, the shortcut opens
-  the header selector. After restart it checks the last selected address.
+- During a print, **Pause** and **Stop Print** appear between the progress
+  bar and the camera button. **Pause** changes to **Resume** when the printer
+  pauses. Each action asks for confirmation and rechecks the active job.
+  Hover over progress to see the file name and current layer when reported.
+  **Ctrl+Shift+P** focuses **Pause** or **Resume** during a print. When idle,
+  it opens the header selector. After restart it checks the last selected address.
 - Open the bottom-right **Printer Actions** menu for **Print History** or
   **Loaded Spools…**. **Apply Colors** copies selected PLA colors into the
   project and invalidates the slice.
 - The camera opens in its own window. Its progress strip shows the
   percentage, remaining time and layer when reported. Select the strip to
-  open **Print Controls**. Closing the camera stops video playback.
+  return to the print toolbar. Closing the camera stops video playback.
   Use **F11** to toggle fullscreen and **Esc** to leave it. The viewer keeps
   the camera’s aspect ratio and follows its frame rate automatically.
   Playback starts muted. There are no frame-rate settings to adjust.

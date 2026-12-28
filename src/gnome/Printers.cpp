@@ -124,8 +124,10 @@ void Window::bind_printers()
     action("printer-status", "<Control><Shift>p", [this] {
         if (!printers.monitor && !last_printer.address.empty())
             check_printers(last_printer.address, last_printer, true);
+        else if (gtk_widget_get_visible(widget("monitor-pause")) && gtk_widget_is_sensitive(widget("monitor-pause")))
+            gtk_widget_grab_focus(widget("monitor-pause"));
         else
-            show_monitor();
+            gtk_menu_button_popup(GTK_MENU_BUTTON(get("printer-button")));
     });
     action("printers", nullptr, [this] { printer_setup(); });
     action("print", "<Control>p", [this] {
@@ -161,7 +163,12 @@ void Window::bind_monitor()
         g_action_group_activate_action(G_ACTION_GROUP(window()), "printers", nullptr);
     });
 
-    gtk_accessible_update_property(GTK_ACCESSIBLE(get("monitor-controls")), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Print Controls"), -1);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(get("monitor-stop")), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Stop Print"), -1);
+    clicked(widget("monitor-pause"), [this] {
+        if (printers.live())
+            request_control(printers.monitor->current().status == Status::Paused ? Lan::Action::Resume : Lan::Action::Pause);
+    });
+    clicked(widget("monitor-stop"), [this] { request_control(Lan::Action::Stop); });
     gtk_accessible_update_property(GTK_ACCESSIBLE(get("monitor-camera")), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Printer Camera"), -1);
     auto light = GTK_TOGGLE_BUTTON(get("monitor-light"));
     gtk_accessible_update_property(GTK_ACCESSIBLE(light), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Camera Light"), -1);
@@ -200,14 +207,6 @@ void Window::bind_monitor()
     });
 }
 
-void Window::show_monitor()
-{
-    if (!busy && printers.live() && printers.monitor->local() && PrinterSummary::printing(printers.monitor->current()))
-        print_controls();
-    else
-        gtk_menu_button_popup(GTK_MENU_BUTTON(get("printer-button")));
-}
-
 void Window::monitor_printer(const Report& data)
 {
     printers.take_over();
@@ -243,7 +242,9 @@ void Window::sync_monitor()
     bool        compact  = gtk_widget_get_visible(widget("compact-header"));
     std::string state    = address.empty() ? "" : _("Offline");
     bool        printing = live && PrinterSummary::printing(*selected);
-    visible("monitor-controls", printing);
+    visible("monitor-progress", printing);
+    visible("monitor-pause", printing);
+    visible("monitor-stop", printing);
     if (selected)
         printer_list.update(*monitor);
     if (live) {
@@ -254,16 +255,26 @@ void Window::sync_monitor()
             state                  = error;
         }
         if (printing) {
+            bool paused = selected->status == Status::Paused;
+            auto pause  = widget("monitor-pause");
+            auto action = paused ? Lan::Action::Resume : Lan::Action::Pause;
+            gtk_button_set_icon_name(GTK_BUTTON(pause), paused ? "media-playback-start-symbolic" : "media-playback-pause-symbolic");
+            gtk_widget_set_tooltip_text(pause, paused ? _("Resume…") : _("Pause…"));
+            gtk_accessible_update_property(GTK_ACCESSIBLE(pause), GTK_ACCESSIBLE_PROPERTY_LABEL, paused ? _("Resume") : _("Pause"), -1);
+            gtk_widget_set_sensitive(pause, !busy && monitor->can_control(action));
+            gtk_widget_set_sensitive(widget("monitor-stop"), !busy && monitor->can_control(Lan::Action::Stop));
             visible("monitor-bar", !summary.percent.empty());
             gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(get("monitor-bar")), summary.fraction);
             label("monitor-value", summary.value);
-            label("monitor-time", summary.remaining.empty() ? "" : "·  " + summary.remaining);
-            visible("monitor-time", !summary.remaining.empty());
+            auto remaining = compact && selected->minutes ? App::decimal(*selected->minutes) + _(" min") : summary.remaining;
+            label("monitor-time", remaining.empty() ? "" : "·  " + remaining);
+            visible("monitor-time", !remaining.empty());
             auto description = name + "\n" + summary.state;
             if (!summary.details.empty())
                 description += "  ·  " + summary.details;
-            description += std::string("\n") + _("Print Controls");
-            gtk_widget_set_tooltip_text(widget("monitor-controls"), description.c_str());
+            if (!selected->job.empty())
+                description += "\n" + selected->job;
+            gtk_widget_set_tooltip_text(widget("monitor-progress"), description.c_str());
         }
         gtk_widget_add_css_class(widget("printer-icon"), "accent");
     } else {
@@ -342,8 +353,7 @@ void Window::own_printer_dialog(AdwDialog* dialog)
     printer_dialog = dialog;
     fired(dialog, "closed", [this, dialog] {
         if (printer_dialog == dialog) {
-            printer_dialog  = nullptr;
-            request_control = {};
+            printer_dialog = nullptr;
             if (printers.monitor)
                 printers.monitor->detach();
             else
@@ -354,9 +364,8 @@ void Window::own_printer_dialog(AdwDialog* dialog)
 
 void Window::leave_printer_dialog()
 {
-    auto dialog     = printer_dialog;
-    printer_dialog  = nullptr;
-    request_control = {};
+    auto dialog    = printer_dialog;
+    printer_dialog = nullptr;
     adw_dialog_close(dialog);
 }
 
@@ -798,98 +807,43 @@ void Window::loaded_spools()
     f.show(window());
 }
 
-void Window::print_controls()
+void Window::request_control(Lan::Action action, Grant grant)
 {
-    const auto& r = printers.monitor->current();
-    monitor_printer(r);
-    auto report = std::make_shared<Report>(r);
-    Form f(_("Print Controls"), 320);
-    own_printer_dialog(f.dialog);
-    f.group(name_for(r));
-    auto state = f.detail("", "");
-    auto bar   = gtk_progress_bar_new();
-    gtk_widget_set_margin_top(bar, 8);
-    adw_preferences_group_add(f.section, bar);
-    auto progress = f.detail(_("Progress"), "");
-    auto actions  = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_widget_set_halign(actions, GTK_ALIGN_CENTER);
-    gtk_widget_set_margin_top(actions, 12);
-    auto pause = gtk_button_new();
-    auto stop  = gtk_button_new_with_label(_("Stop Print…"));
-    gtk_widget_add_css_class(stop, "destructive-action");
-    gtk_box_append(GTK_BOX(actions), pause);
-    gtk_box_append(GTK_BOX(actions), stop);
-    adw_preferences_group_add(f.section, actions);
-    auto update = [=](const Report& current) {
-        *report = current;
-        PrinterSummary summary(current);
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), summary.state.c_str());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(state), current.job.c_str());
-        bool active_job = PrinterSummary::printing(current);
-        gtk_widget_set_visible(actions, active_job && current.supported && !current.task.empty());
-        gtk_button_set_label(GTK_BUTTON(pause), current.status == Status::Paused ? _("Resume…") : _("Pause…"));
-        gtk_widget_set_visible(bar, !summary.percent.empty());
-        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), summary.fraction);
-        gtk_widget_set_visible(progress, !summary.details.empty());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(progress), summary.details.c_str());
-    };
-    update(r);
-    auto disconnected = [=] {
-        report->task.clear();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), _("Connection Lost"));
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(state), _("Choose Reconnect in the bottom-right printer actions menu."));
-        for (auto w : {actions, progress, bar})
-            gtk_widget_set_visible(w, false);
-    };
-    auto controls = [=](Lan::Action action, Grant grant) {
-        if (printer_dialog != f.dialog || !printers.matches(report->device) || printers.monitor->controlling() || report->task.empty())
-            return;
-        const auto   status     = report->status;
-        bool         paused     = status == Status::Paused;
-        bool         stopping   = action == Lan::Action::Stop;
-        auto         generation = printers.monitor->job_generation();
-        Lan::Control command{report->device, report->task, action};
-        auto         title = stopping ? _("Stop This Print?") : paused ? _("Resume This Print?") : _("Pause This Print?");
-        auto         label = stopping ? _("Stop Print") : paused ? _("Resume") : _("Pause");
-        confirm(
-            window(), title, name_for(*report) + "\n" + report->job, label,
-            [=] {
-                if ((grant && !grant->active) || busy || printer_dialog != f.dialog || !printers.matches(command.device) ||
-                    generation != printers.monitor->job_generation() || command.task.empty() || command.task != report->task ||
-                    status != report->status) {
-                    info(_("Check Printer"), _("The printer or the active job changed. Check the printer again."));
-                    return;
-                }
-                // Keep the dialog in place while the worker checks and confirms the command.
-                adw_dialog_set_can_close(f.dialog, false);
-                gtk_widget_set_sensitive(f.page, false);
-                printers.monitor->controlling(true);
-                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), _("Waiting for printer…"));
-                printers.service->execute(command, {}, [=](auto reply) {
-                    if (printer_dialog != f.dialog)
-                        return;
-                    adw_dialog_set_can_close(f.dialog, true);
-                    gtk_widget_set_sensitive(f.page, true);
-                    if (auto error = std::get_if<Lan::Problem>(&reply)) {
-                        // A refusal is distinct from losing contact. Discard stale controls.
-                        leave_printer_dialog();
-                        printers.release();
-                        sync_monitor();
-                        info(_("Check Printer"), message(*error));
-                        return;
-                    }
-                    printers.monitor->controlling(false);
-                    printers.monitor->receive(std::get<Report>(reply));
-                });
-            },
-            stopping);
-    };
-    request_control = controls;
-    clicked(pause, [=] { controls(report->status == Status::Paused ? Lan::Action::Resume : Lan::Action::Pause, {}); });
-    clicked(stop, [=] { controls(Lan::Action::Stop, {}); });
-    printers.monitor->attach(update, disconnected);
+    if (busy || closing || !printers.monitor || !printers.monitor->can_control(action))
+        return;
+    const auto& report = printers.monitor->current();
+    // A request from a background watch brings the same job into the local toolbar.
+    monitor_printer(report);
     gtk_menu_button_popdown(GTK_MENU_BUTTON(get("printer-button")));
     gtk_menu_button_popdown(GTK_MENU_BUTTON(get("printer-actions")));
-    f.show(window());
+    auto         watch      = printers.monitor->weak_from_this();
+    auto         generation = printers.monitor->job_generation();
+    auto         status     = report.status;
+    Lan::Control command{report.device, report.task, action};
+    bool         stopping = action == Lan::Action::Stop;
+    bool         resuming = action == Lan::Action::Resume;
+    auto         title    = stopping ? _("Stop This Print?") : resuming ? _("Resume This Print?") : _("Pause This Print?");
+    auto         label    = stopping ? _("Stop Print") : resuming ? _("Resume") : _("Pause");
+    confirm(
+        window(), title, name_for(report) + "\n" + report.job, label,
+        [=] {
+            if ((grant && !grant->active) || busy || closing || !printers.matches(command.device) || watch.lock() != printers.monitor ||
+                generation != printers.monitor->job_generation() || command.task != printers.monitor->current().task ||
+                status != printers.monitor->current().status || !printers.monitor->can_control(action)) {
+                info(_("Check Printer"), _("The printer or the active job changed. Check the printer again."));
+                return;
+            }
+            printers.monitor->controlling(true);
+            begin_printer_job(_("Waiting for printer…"));
+            printers.service->execute(command, {}, [this](auto reply) {
+                finish_printer_job([&] {
+                    if (auto error = std::get_if<Lan::Problem>(&reply))
+                        throw std::runtime_error(message(*error));
+                    printers.monitor->receive(std::get<Report>(reply));
+                    printers.monitor->controlling(false);
+                });
+            });
+        },
+        stopping);
 }
 } // namespace SlicerKlein::Gnome

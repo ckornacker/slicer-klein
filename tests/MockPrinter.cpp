@@ -87,7 +87,7 @@ void MockPrinter::execute(Lan::Command command, Lan::Progress progress, Lan::Com
         g_assert(expect_external ? !print->targets.front() : print->targets.front() == report.slots.front());
         g_assert(!sent && print->gcode);
         ++print_attempts;
-        if (print_error && !defer_print)
+        if (print_error && !defer_command)
             return done(Lan::Problem{*print_error});
         sent = print->gcode;
         progress(100);
@@ -100,10 +100,6 @@ void MockPrinter::execute(Lan::Command command, Lan::Progress progress, Lan::Com
         report.minutes  = 23;
         report.layer    = 70;
         report.total    = 200;
-        if (defer_print) {
-            transfer = std::move(done);
-            return;
-        }
     } else {
         const auto& control = std::get<Lan::Control>(command);
         g_assert(watching && control.task == report.task && control.device.fingerprint == report.device.fingerprint);
@@ -113,7 +109,11 @@ void MockPrinter::execute(Lan::Command command, Lan::Progress progress, Lan::Com
         else
             report.status = control.action == Lan::Action::Pause ? Lan::Status::Paused : Lan::Status::Printing;
     }
-    done(report);
+    if (defer_command) {
+        defer_command = false;
+        transfer      = std::move(done);
+    } else
+        done(report);
 }
 
 void MockPrinter::watch(Lan::Device device, Lan::Update update, std::function<void()> lost)

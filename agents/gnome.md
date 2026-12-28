@@ -330,20 +330,21 @@ bash scripts/test-gnome-wayland.sh build-gnome '^(gnome-design|gnome-mcp|mcp-pro
   Opening the selector must leave the current connection intact. Update
   the live row in place to preserve keyboard focus and scroll position.
 - [PrinterMonitor.cpp](../src/gnome/PrinterMonitor.cpp) shares one watch
-  across the header, toolbar, Print Controls, Loaded Spools and camera.
+  across the header, toolbar, Loaded Spools and camera.
   Show availability in the header and job progress in the bottom-right
-  toolbar. Clicking progress opens Print Controls. Camera and Light stay visible, and both
+  toolbar. Place Pause or Resume and Stop between progress and the camera
+  during a job. Camera and Light stay visible, and both
   light toggles follow the confirmed reading. Detach dialog callbacks on close and
   stop video when its window closes. A local watch persists through idle
   until disconnect, a fresh check or window close. An agent may reuse the
   same idle device, but cannot replace a live local watch.
-  `win.printer-status` opens Print Controls for an active job. Otherwise it
+  `win.printer-status` focuses Pause or Resume for a controllable job. Otherwise it
   opens the header selector, reusing a live session or checking the last selection.
 - Deliver callbacks on the creating main context. Keep weak references in
   queued updates. During a dialog transition, detach the outgoing owner
   before closing it. An old
-  `closed` signal must never tear down a new view. Keep Print Controls
-  open while verifying a control. Cancel a search freely, but preserve an
+  `closed` signal must never tear down a new view. Disable job controls
+  while verifying a command. Cancel a search freely, but preserve an
   uncertain outcome once a command could have reached the printer.
 - [Network.cpp](../src/application/lan/Network.cpp) uses GIO for SSDP,
   libsoup for the local HTTP handshake, OpenSSL for the firmware credential
@@ -422,7 +423,7 @@ ctest --preset gnome -R '^data-'
 | gnome-open | Checks initial and subsequent 3MF and STL opens, missing STEP support, cancel, plate locks, adding models with undo, and independent project windows. |
 | gnome-lifecycle | Closes the window during a failing export, an unconfirmed simulated print and a successful export. Checks that errors stay visible, names are plain text and editing keys reach text fields first. |
 | gnome-monitor | Tests GTK playback of a non-seekable H.264 stream, native dimensions, end of stream, malformed media, stalls, retry, light changes and refusals, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |
-| gnome-monitor-ui | Checks availability and live readings in the selector, stale spool assignments, Print Controls, toolbar progress across Prepare and Preview, camera and light actions, the video strip, missing readings, connection loss, reconnect and explicit disconnect using the mock printer. |
+| gnome-monitor-ui | Checks availability and live readings in the selector, stale spool assignments, toolbar controls and progress across Prepare and Preview, camera and light actions, the video strip, missing readings, connection loss, reconnect and explicit disconnect using the mock printer. |
 | gnome-plate | Checks Kobra 4 artwork in Prepare and Preview, the Kobra 1 PNG when installed, undo, grid spacing and line weights. Samples all six axis views and checks the plate's apparent widths after orbit, zoom and projection changes. Captures light and dark views. |
 | gnome-design | The same GTK binary with `SLICER_TEST_DESIGN=1` checks the About dialog, embedded icon, unique menu actions, live drafts, face picking, cuts, combining, slicing, undo, cancellation, lock state and cache invalidation. It picks the same 24 mm span in top and perspective views and samples the guide overlay. Run `build-gnome/tests/gnome_tests '[design]'` for [solid tests](../tests/DesignTests.cpp) and the installed engine's 3MF key tag round trip. |
 | gnome-locale | Same window with a saved German preference. Checks both GtkBuilder and C++ strings. GNU gettext needs a non-C message locale, such as en_US.UTF-8 or de_DE.UTF-8. |

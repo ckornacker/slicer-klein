@@ -290,12 +290,12 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         pump(550);
         refresh();
         require(status().at("can_start_unattended"), "Dismissed review used the start grant");
-        lan.defer_print = true;
-        review          = call("print_start_unattended", print);
+        lan.defer_command = true;
+        review            = call("print_start_unattended", print);
         require(!visible() && state() == "transferring" && lan.sent.get() == &w.preview()->gcode && lan.print_attempts == attempts + 2,
                 "Unattended print did not transfer the current preview once");
         call("print_start_unattended", print, true);
-        lan.finish_print();
+        lan.finish_command();
         wait(w);
         require(state() == "accepted" && !call("capabilities").at("unattended_print") && lan.print_attempts == attempts + 2,
                 "Unattended start was repeated or lost");
@@ -478,13 +478,13 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     }
     lan.print_error.reset();
     open_review();
-    auto reviewed   = w.preview();
-    lan.defer_print = true;
+    auto reviewed     = w.preview();
+    lan.defer_command = true;
     approve(false);
     require(w.working() && state() == "transferring" && !status().at("live"), "Lost a pending transfer");
     request("discover", true);
     selected("refresh", true);
-    lan.finish_print();
+    lan.finish_command();
     wait(w);
     require(state() == "accepted" && lan.sent && lan.sent.get() == &reviewed->gcode && *lan.sent == w.preview()->gcode,
             "Simulator did not receive the exact reviewed preview");
@@ -531,8 +531,8 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     require(lan.controls == std::vector<App::Lan::Action>{App::Lan::Action::Pause} && status().at("can_resume"), "Missing confirmed pause");
     // The local job indicator keeps the watch even without a dialog or viewer.
     checks = lan.checks;
-    dismiss();
-    require(gtk_widget_get_mapped(w.widget("monitor")) && lan.watching && !call("capabilities").at("printing").at("can_query"),
+    require(!visible() && gtk_widget_get_mapped(w.widget("monitor-pause")) && lan.watching &&
+                !call("capabilities").at("printing").at("can_query"),
             "The local job lost ownership of its session");
     selected("refresh", true);
     request("discover", true);
@@ -590,8 +590,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
                 lan.controls == std::vector<Action>{Action::Pause, Action::Resume, Action::Stop},
             "Unexpected or repeated control");
     control("stop", true);
-    dismiss();
-    require(lan.watching && !call("capabilities").at("printing").at("can_query"), "Idle toolbar lost its watch");
+    require(!visible() && lan.watching && !call("capabilities").at("printing").at("can_query"), "Idle toolbar lost its watch");
     gtk_menu_button_popup(GTK_MENU_BUTTON(w.get("printer-actions")));
     g_signal_emit_by_name(w.widget("printer-disconnect"), "clicked");
     pump(400);
