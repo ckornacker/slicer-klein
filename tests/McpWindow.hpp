@@ -340,6 +340,20 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     lan.change_device();
     selected("refresh", true);
     selected("status", true);
+    // A copy must remain unsaved without an artificial undo step back to a
+    // "saved" revision of the same content.
+    auto clean = call("history_move",
+                      {{"direction", "undo"}, {"document_id", p.at("document_id")}, {"expected_generation", p.at("generation")}});
+    require(!clean.at("dirty"), "Expected the original empty document");
+    auto open     = revision(clean);
+    open["path"]  = "copy.3mf";
+    auto copy     = call("project_open", open);
+    auto imported = call("project_inspect");
+    require(copy.at("copy") && imported.at("document_id") != clean.at("document_id") &&
+                imported.at("generation") == clean.at("generation").get<size_t>() + 1 && imported.at("dirty") && !imported.at("can_undo") &&
+                !imported.at("can_redo"),
+            "Incorrect history for a desktop copy");
+    call("project_new", revision(imported), true);
     act("share-agent");
     call("project_inspect", Json::object(), true);
     require(!call("instance_attach").at("live").get<bool>(), "Failed to detach");

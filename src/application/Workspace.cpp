@@ -355,15 +355,16 @@ History History::snapshot() const
     return copy;
 }
 
-void History::open(Project next)
+void History::open(Project next, bool is_saved)
 {
     unique_ids(next);
     document = session_id();
     ++changes;
     past.clear();
     future.clear();
-    project = std::move(next);
-    saved = revision = ++serial;
+    project  = std::move(next);
+    revision = ++serial;
+    saved    = is_saved ? revision : 0;
 }
 
 void History::commit(Project next)

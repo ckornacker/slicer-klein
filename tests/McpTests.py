@@ -369,8 +369,14 @@ def edit_coverage(c, p, original, sid):
     assert collect(c, c.call("slice_start", **revision(p), all=True))["state"] == "failed"
     assert all("slice_id" not in plate for plate in c.call("project_inspect")["plates"])
     c.call("project_new", True, **revision(p))
-    c.call("project_new", **revision(p), discard=True)
+    empty = c.call("project_new", **revision(p), discard=True)
     assert not c.call("project_inspect")["models"]
+    copied = c.call("project_open", **revision(empty), path="generic.3mf")
+    imported = c.call("project_inspect")
+    assert copied["foreign_copy"] and copied["generation"] == empty["generation"] + 1
+    assert imported["dirty"] and not imported["can_undo"] and not imported["can_redo"]
+    c.call("history_move", True, **revision(imported), direction="undo")
+    c.call("project_new", True, **revision(imported))
     assert checked == set(c.call("capabilities")["operations"]), checked ^ set(c.call("capabilities")["operations"])
 
 

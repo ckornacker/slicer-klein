@@ -443,9 +443,7 @@ Json Session::run(const Json& call, History& h, Results& results)
             next = std::move(doc.project);
         }
         require(!stop, "Cancelled");
-        h.open(std::move(next));
-        if (copy)
-            h.commit(p);
+        h.open(std::move(next), !copy);
         results.clear();
         draft.reset();
         external.reset();

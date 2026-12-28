@@ -85,8 +85,9 @@ Writes in a shared window also require edit access. `project_save` writes
 a native 3MF. Its explicit `overwrite: true` option can replace an existing
 native project. Exports require a new name. A desktop save through MCP
 always writes a copy, preserving the window's current path and unsaved
-status. Opened files enter the desktop as editable copies. Save unsaved
-desktop changes in GTK before opening or starting a different project.
+status. Opened files enter the desktop as unsaved editable copies with
+empty undo and redo history. Save any changes in GTK before opening or
+starting a different project.
 A private project allows explicit `discard: true` instead. Keep foreign
 3MF originals and review the imported copy. Native projects store finished
 meshes, so save your operation recipe separately for later redesign.

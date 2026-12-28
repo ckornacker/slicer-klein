@@ -281,8 +281,8 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                                 if (self->unavailable(w) || w.history.dirty() ||
                                     w.history.generation() != work->call.at("arguments").at("expected_generation"))
                                     return self->reply({{"error", "Window changed during open. Inspect again."}});
-                                w.history.open(std::move(work->snapshot.project));
-                                w.history.commit(w.project());
+                                // The exchange file is a source, never the desktop save destination.
+                                w.history.open(std::move(work->snapshot.project), false);
                                 w.file.clear();
                                 w.invalidate();
                                 w.view.fit();

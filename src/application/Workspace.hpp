@@ -132,7 +132,7 @@ public:
     const std::string& document_id() const { return document; }
     History            snapshot() const; // Current revision only, for worker inputs.
     void               commit(Project next);
-    void               open(Project next);
+    void               open(Project next, bool is_saved = true);
     void               undo();
     void               redo();
     bool               can_undo() const { return !past.empty(); }
