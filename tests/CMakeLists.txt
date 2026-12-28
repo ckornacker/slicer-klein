@@ -39,3 +39,16 @@ if(GNOME_LAN_PYTHON)
     add_test(NAME gnome-lan-print COMMAND "${GNOME_LAN_PYTHON}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/LanPrintTests.py")
     set_tests_properties(gnome-lan gnome-lan-print PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 35)
 endif()
+
+if(KLEIN_MCP)
+    target_include_directories(gnome_ui_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/deps_src")
+    add_test(NAME mcp-stdio COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"
+        "$<TARGET_FILE:slicer-klein-mcp>" --protocol)
+    add_test(NAME mcp-project COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"
+        "$<TARGET_FILE:slicer-klein-mcp>")
+    set_tests_properties(mcp-stdio mcp-project PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)
+    add_test(NAME gnome-mcp-ipc COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"
+        "$<TARGET_FILE:slicer-klein-mcp>" --ipc)
+    set_tests_properties(gnome-mcp-ipc PROPERTIES TIMEOUT 25)
+    add_ui_test(gnome-mcp 100 SLICER_TEST_MCP=1)
+endif()

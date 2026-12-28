@@ -1,0 +1,382 @@
+"""Black-box July 2026 stdio tests. No network or printer transport."""
+import base64
+import json
+import math
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import zipfile
+
+PREFIX = "io.modelcontextprotocol/"
+VERSION = "2026-07-28"
+META = {PREFIX + "protocolVersion": VERSION, PREFIX + "clientCapabilities": {}}
+
+
+class Client:
+    def __init__(self, binary, root):
+        self.process = subprocess.Popen([binary, "--root", str(root)], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, env=dict(os.environ, XDG_RUNTIME_DIR=str(root)))
+        self.serial = 0
+        self.outputs = {}
+
+    def send(self, method, meta=META, **params):
+        self.serial += 1
+        self.process.stdin.write((json.dumps(dict(jsonrpc="2.0", id=self.serial, method=method,
+                                                  params=dict(_meta=meta, **params))) + "\n").encode())
+        self.process.stdin.flush()
+        return self.serial
+
+    def cancel(self, request_id):
+        message = dict(jsonrpc="2.0", method="notifications/cancelled", params=dict(requestId=request_id))
+        self.process.stdin.write((json.dumps(message) + "\n").encode())
+        self.process.stdin.flush()
+
+    def read(self):
+        message = json.loads(self.process.stdout.readline())
+        assert message["jsonrpc"] == "2.0"
+        return message
+
+    def rpc(self, method, meta=META, error=None, **params):
+        request_id = self.send(method, meta, **params)
+        message = self.read()
+        if "progressToken" in meta and not error:
+            for i in range(2):
+                assert message["method"] == "notifications/progress"
+                assert message["params"]["progressToken"] == meta["progressToken"]
+                assert message["params"]["progress"] == i
+                message = self.read()
+        assert message["id"] == request_id, message
+        if error:
+            assert message["error"]["code"] == error, message
+            return message["error"]
+        result = message["result"]
+        assert result["resultType"] == "complete"
+        assert result["_meta"][PREFIX + "serverInfo"]["name"] == "slicer-klein"
+        return result
+
+    def call(self, tool, fail=False, meta=META, **args):
+        reply = self.rpc("tools/call", meta, name=tool, arguments=args)
+        result = reply["structuredContent"]["data"]
+        assert reply["isError"] == fail, (tool, result)
+        schema = self.outputs[tool]
+        assert any(set(v["required"]) <= result.keys() for v in schema["anyOf"]), (tool, result.keys())
+        types = {"number": (int, float), "integer": int, "object": dict, "array": list, "boolean": bool, "string": str}
+        for key, prop in schema["properties"].items():
+            if key in result:
+                assert isinstance(result[key], types[prop["type"]]), (tool, key, result[key])
+                if "enum" in prop:
+                    assert result[key] in prop["enum"], (tool, key, result[key])
+        assert json.loads(reply["content"][0]["text"])["data"] == result
+        if tool == "render_view" and not fail:
+            block = reply["content"][1]
+            assert block["type"] == "image" and block["mimeType"] == "image/png"
+            self.image = base64.b64decode(block["data"], validate=True)
+            assert self.image[:8] == b"\x89PNG\r\n\x1a\n"
+            assert int.from_bytes(self.image[16:20], "big") == result["width_px"]
+        return result
+
+    def close(self):
+        self.process.stdin.close()
+        assert self.process.wait(timeout=10) == 0
+
+
+def revision(p):
+    return dict(document_id=p["document_id"], expected_generation=p["generation"])
+
+
+def protocol(c):
+    tools = c.rpc("tools/list")["tools"]
+    assert {t["name"] for t in tools} >= {"edit_preview", "project_inspect", "slice_start", "print_request_review"}
+    assert all(t["inputSchema"]["additionalProperties"] is False for t in tools)
+    assert [t["name"] for t in tools] == sorted(set(t["name"] for t in tools))
+    assert all(t["outputSchema"]["required"] == ["data"] for t in tools)
+    c.outputs = {t["name"]: t["outputSchema"]["properties"]["data"] for t in tools}
+    preview = next(t for t in tools if t["name"] == "edit_preview")
+    items = preview["inputSchema"]["properties"]["operations"]["items"]
+    assert sorted(branch["properties"]["op"]["enum"][0] for branch in items["oneOf"]) == items["properties"]["op"]["enum"]
+    c.rpc("ping", {**META, PREFIX + "clientInfo": {"version": "1"}}, -32602)
+    c.rpc("ping", {**META, PREFIX + "clientCapabilities": []}, -32602)
+    c.rpc("ping", {**META, "progressToken": False}, -32602)
+    c.rpc("ping", {**META, PREFIX + "clientInfo": {"name": "tester", "version": "1"}})
+    assert VERSION in c.rpc("initialize", {}, -32601)["message"]
+    discovery = c.rpc("server/discover")
+    assert VERSION in discovery["supportedVersions"]
+    assert set(discovery["capabilities"]) == {"tools", "resources", "prompts"}
+    for method in ["server/discover", "ping", "tools/list"]:
+        for key in META:
+            c.rpc(method, {k: v for k, v in META.items() if k != key}, -32602)
+        err = c.rpc(method, {**META, PREFIX + "protocolVersion": "2099"}, -32022)
+        assert err["data"] == {"requested": "2099", "supported": [VERSION]}
+    c.rpc("tools/call", name="none", error=-32602)
+    c.rpc("unknown", error=-32601)
+    c.rpc("resources/read", uri="file:///etc/passwd", error=-32002)
+    c.process.stdin.write(b"broken\n" + b"x" * (1024 * 1024 + 1) + b"\n")
+    c.process.stdin.flush()
+    assert c.read()["error"]["code"] == -32700
+    assert c.read()["error"]["code"] == -32600
+    c.rpc("ping")
+    assert c.rpc("resources/templates/list")["resourceTemplates"]
+    for entry in c.rpc("prompts/list")["prompts"]:
+        assert c.rpc("prompts/get", name=entry["name"])["messages"][0]["role"] == "user"
+
+
+def ipc(c, root):
+    """A stalled fake desktop makes cancellation and pipelining deterministic."""
+    runtime = root / "klein-mcp"
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    instance_id = str(uuid.uuid4())
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(str(runtime / instance_id))
+        listener.listen()
+        listener.settimeout(5)
+        assert instance_id in c.call("instances_list")["instances"]
+        token = {**META, "progressToken": "attach"}
+        active = c.send("tools/call", meta=token, name="instance_attach", arguments=dict(instance_id=instance_id))
+        with listener.accept()[0] as peer:
+            peer.settimeout(5)
+            assert c.read()["params"]["progress"] == 0
+            assert peer.recv(4096)
+            waiting = c.send("tools/call", name="project_inspect")
+            c.serial -= 1
+            assert c.send("ping") == waiting
+            assert c.read()["error"]["code"] == -32600
+            c.rpc("ping")
+            c.cancel(waiting)
+            c.cancel(active)
+            # No final progress notification or response for cancelled requests.
+            assert c.call("instance_attach")["detached"]
+        c.send("tools/call", name="instance_attach", arguments=dict(instance_id=instance_id))
+        with listener.accept()[0] as peer:
+            peer.settimeout(5)
+            assert peer.recv(4096)
+            c.send("tools/call", name="instance_attach", arguments=dict(instance_id=instance_id))
+            c.close()
+            assert c.process.stdout.read() == b""
+
+
+def check_hole(c, sid):
+    """First layer extrusion centerlines should skirt the 5 mm ring hole."""
+    offset = 0
+    nearest = math.inf
+    while True:
+        moves = c.call("slice_inspect", slice_id=sid, detail="moves", layer=1, offset=offset, limit=200)
+        for move in moves["items"]:
+            x, y = move["start_mm"][:2]
+            dx, dy = move["end_mm"][0] - x, move["end_mm"][1] - y
+            length2 = dx * dx + dy * dy
+            x, y = x - 109, y - 130
+            t = max(0, min(1, -(x * dx + y * dy) / length2)) if length2 else 0
+            nearest = min(nearest, math.hypot(x + t * dx, y + t * dy))
+        if "next_offset" not in moves:
+            break
+        offset = moves["next_offset"]
+    assert 2.45 < nearest < 3.2, nearest
+
+
+def collect(c, job):
+    for _ in range(500):
+        status = c.call("job_status", job_id=job["job_id"])
+        if status["state"] != "running":
+            return status
+        time.sleep(.1)
+    raise AssertionError("slice timed out")
+
+
+def project(c, root):
+    for entry in c.rpc("resources/list")["resources"]:
+        result = c.rpc("resources/read", uri=entry["uri"])
+        assert result["ttlMs"] == 0 and result["cacheScope"] == "private"
+        assert json.loads(result["contents"][0]["text"])
+    caps = c.call("capabilities")
+    assert len(caps["operations"]) >= 40
+    for op in caps["operations"]:
+        assert c.call("capabilities", op=op)["properties"]["op"]["enum"] == [op]
+    p = c.call("project_inspect")
+    assert not p["models"] and "Kobra 4" in p["machine"]
+    assert c.call("profiles_list", machine=p["machine"])["filaments"]
+    assert c.call("settings_list", search="layer_height")["fields"]
+    c.call("edit_preview", True, **revision(p), operations=[{"op": "shape", "kind": "box", "width_mm": -2}])
+    c.call("edit_preview", True, **revision(p), operations=[{"op": "shape", "kind": "box", "junk": 1}])
+    draft = c.call("edit_preview", **revision(p), operations=caps["example"], meta={**META, "progressToken": 1})
+    assert draft["models"][0]["bounds"]["size_mm"] == [60, 18, 4], draft
+    assert not c.call("project_inspect")["models"]
+    frame = c.call("render_view", draft_id=draft["draft_id"], view="top", width_px=600, height_px=300)
+    x = int(frame["width_px"] / 2 + (109 - frame["center_mm"][0]) * frame["px_per_mm"])
+    miss = c.call("pick_surface", True, frame_id=frame["frame_id"], x_px=x, y_px=150)
+    assert "No surface" in miss["error"]
+    hit = c.call("pick_surface", frame_id=frame["frame_id"], x_px=200, y_px=150, to_px=[220, 150])
+    assert abs(hit["normal"][2] - 1) < .001 and hit["target"] == draft["aliases"]["tag"]
+    assert abs(hit["distance_mm"] - 20 / frame["px_per_mm"]) < .001
+    commit = dict(**revision(p), operation_id="first", draft_id=draft["draft_id"])
+    saved = c.call("edit_commit", **commit)
+    assert c.call("edit_commit", **commit) == saved
+    c.call("pick_surface", True, frame_id=frame["frame_id"], x_px=200, y_px=150)
+    c.call("edit_preview", True, **revision(p), operations=caps["example"])
+    obsolete = c.call("slice_start", **revision(saved))
+    undo = c.call("history_move", **revision(saved), direction="undo")
+    assert not c.call("project_inspect")["models"]
+    redo = c.call("history_move", **revision(undo), direction="redo")
+    assert redo["generation"] > undo["generation"] > saved["generation"]
+    stale = collect(c, obsolete)
+    assert stale["state"] == "failed" and "Document changed" in stale["message"] and not stale["slices"], stale
+    assert c.call("edit_commit", **commit) == saved
+    assert c.call("project_inspect")["generation"] == redo["generation"]
+    c.call("project_save", True, **revision(redo), path="../bad.3mf")
+    c.call("project_save", **revision(redo), path="test.3mf")
+    c.call("project_save", True, **revision(redo), path="test.3mf")
+    c.call("project_save", **revision(redo), path="test.3mf", overwrite=True)
+    os.link(root / "test.3mf", root / "hard.3mf")
+    c.call("project_open", True, **revision(redo), path="hard.3mf")
+    (root / "hard.3mf").unlink()
+    os.symlink(root / "test.3mf", root / "link.3mf")
+    c.call("project_save", True, **revision(redo), path="link.3mf", overwrite=True)
+    c.call("project_open", True, **revision(redo), path="link.3mf")
+    p = c.call("project_open", **revision(redo), path="test.3mf")
+    assert p["document_id"] != saved["document_id"]
+    inspect = c.call("project_inspect")
+    assert inspect["models"][0]["bounds"]["size_mm"] == [60, 18, 4]
+    target = inspect["models"][0]["id"]
+    model = c.call("model_inspect", target=target, facets=True, limit=1)
+    assert model["mesh"]["open_edges"] == 0 and len(model["facets"]) == 1
+    c.call("render_view", target=target)
+    if os.getenv("SLICER_SCREENSHOTS"):
+        (Path(os.environ["SLICER_SCREENSHOTS"]) / "mcp-model.png").write_bytes(c.image)
+    job = c.call("slice_start", **revision(p))
+    c.call("job_cancel", job_id=job["job_id"])
+    assert collect(c, job)["state"] == "cancelled"
+    sliced = collect(c, c.call("slice_start", **revision(p)))
+    assert sliced["state"] == "complete", sliced
+    sid = sliced["slices"][0]["slice_id"]
+    report = c.call("slice_inspect", slice_id=sid)
+    assert report["layers"] == 20 and abs(report["items"][-1]["z_mm"] - 4) < .001
+    check_hole(c, sid)
+    assert c.call("slice_inspect", slice_id=sid, detail="events")["items"]
+    c.rpc("resources/read", uri=f"klein://slices/{sid}/layers/20")
+    c.call("render_view", slice_id=sid, layer=20)
+    if os.getenv("SLICER_SCREENSHOTS"):
+        (Path(os.environ["SLICER_SCREENSHOTS"]) / "mcp-layer.png").write_bytes(c.image)
+    for fmt, path in [("gcode", "tag.gcode"), ("stl", "tag.stl"), ("package", "job.3mf"),
+                      ("generic", "generic.3mf"), ("vendor", "vendor.3mf"), ("setup", "settings.json"), ("paths", "paths.obj")]:
+        c.call("export_file", **revision(p), format=fmt, path=path, slice_id=sid)
+        assert (root / path).stat().st_size
+    with zipfile.ZipFile(root / "job.3mf") as job_file:
+        assert any(job_file.read(name) == (root / "tag.gcode").read_bytes()
+                   for name in job_file.namelist() if name.endswith(".gcode"))
+    external = c.call("viewer_open", path="tag.gcode")
+    assert external["layers"] == 20
+    for item in [sid, external["slice_id"]]:
+        c.call("print_request_review", True, slice_id=item, printer_id="mock", **revision(p))
+    c.call("printer_request", True, action="discover")
+    return p, target, sid
+
+
+def edit_coverage(c, p, original, sid):
+    """Exercise every edit schema against the same immutable starting revision."""
+    checked = set()
+
+    def preview(*operations, fail=False):
+        result = c.call("edit_preview", fail, **revision(p), operations=operations)
+        if not fail:
+            checked.update(op["op"] for op in operations)
+        return result
+
+    def commit(result, operation_id, **kwargs):
+        return c.call("edit_commit", **revision(p), draft_id=result["draft_id"],
+                      operation_id=operation_id, **kwargs)
+
+    def shape(kind="box", alias="base", **extra):
+        return {"op": "shape", "kind": kind, "as": alias, **extra}
+
+    def edit(op, target="base", **extra):
+        return {"op": op, "target": target, **extra}
+
+    def plate(**extra):
+        return dict(op="add_plate", **extra)
+
+    for kind in c.call("capabilities", op="shape")["properties"]["kind"]["enum"]:
+        preview(plate(), shape(kind), {"op": "arrange", "rotate": True, "distribute": True})
+    for op in ["union", "subtract", "intersect"]:
+        preview(plate(), shape(), shape("cylinder", "tool", position_mm=[138, 130, 0]), edit(op, others=["tool"]))
+    preview(plate(), shape(), shape("cylinder", "other", position_mm=[160, 130, 0]),
+            edit("group", others=["other"]), edit("split"))
+    preview(plate(), shape(), shape("cylinder", "other", width_mm=5, position_mm=[139, 130, 0]),
+            edit("assemble", others=["other"]), edit("volume", index=1, role="modifier", delta_mm=[1, 0, 0],
+                                                      settings={"sparse_infill_density": "40"}))
+    preview(plate(), shape(), shape("cylinder", "other", width_mm=5, height_mm=3),
+            edit("stack", "other", base="base"), edit("assemble", others=["other"]), edit("separate"))
+    for op in ["hole", "pocket", "join"]:
+        preview(plate(), shape(), edit(op, kind="cylinder", width_mm=5, height_mm=2))
+    preview(plate(), shape(), edit("engrave", text="K", height_mm=5), edit("orient"), edit("clean"),
+            edit("simplify", tolerance_mm=.01), edit("resize", factors=[-1, 1, 1]))
+    preview(plate(), shape(), edit("emboss", text="K", height_mm=5))
+    preview(plate(), shape(), edit("cut", count=3))
+    preview(plate(), shape(), edit("cut", offset_mm=10, axis="z", pin_mm=3))
+    preview(plate(), shape(), edit("ear", xy_mm=[140, 140]))
+    preview(plate(), {"op": "text", "text": "OK", "style": "mono"})
+    preview(plate(), shape(), edit("adaptive", fine_mm=.12, coarse_mm=.24, smoothing=1),
+            edit("curve", points=[[0, .2], [1, .16]]),
+            edit("ranges", ranges=[dict(low_mm=1, high_mm=10, settings={"wall_loops": "4"})]))
+    preview(plate(), shape(), edit("transform", rotation_deg=[0, 0, 90], slot=2),
+            {"op": "material", "slot": 2, "color": "#2080FF"},
+            {"op": "order", "first": [2, 1], "later": [dict(slots=[1, 2], **{"from": 2, "to": 5})]},
+            {"op": "purge", "tower_mm": [20, 200], "matrix": [{"from": 1, "to": 2, "mm3": 120}]})
+    preview(plate(), shape(), edit("refine", levels=2), edit("paint", facet=0, mark=8, mode="coplanar"))
+    loss = preview(plate(), shape(), edit("paint", facet=0, mark=1), edit("cut", count=2))
+    assert loss["warnings"]
+    commit(loss, "warnings", fail=True)
+    preview(plate(), shape(), {"op": "plate", "locked": True}, edit("delete"), fail=True)
+    preview(plate(), shape(), {"op": "plate", "name": "First"}, {"op": "duplicate_plate", "as": "second"},
+            {"op": "remove_plate"}, plate(**{"as": "new"}), {"op": "select_plate", "plate_id": "new"})
+    preview(plate(), shape(), edit("duplicate", count=2, **{"as": "copy"}),
+            edit("reorder", "copy", index=0), edit("delete", "copy"))
+    preview(plate(), {"op": "import", "path": "tag.stl", "as": "model"},
+            edit("replace", "model", path="tag.stl"), {"op": "setup", "path": "settings.json"})
+    preview({"op": "profile", "machine": "Anycubic Kobra 4 0.4 nozzle"},
+            {"op": "settings", "scope": "plate", "values": {"wall_loops": "3"}})
+    preview({"op": "calibration", "key": "filament_flow_ratio", "middle": .95, "step": .01})
+    preview({"op": "settings", "scope": "global", "values": {"wall_loops": "-2"}}, fail=True)
+    preview({"op": "settings", "scope": "global", "values": {"commands_approved": "1"}}, fail=True)
+    assert c.call("project_inspect")["models"][0]["id"] == original
+    assert c.call("slice_inspect", slice_id=sid)["layers"] == 20
+    added = preview(plate(), shape("cylinder", height_mm=2))
+    assert added["invalidated"] == []
+    p = commit(added, "second")
+    assert c.call("slice_inspect", slice_id=sid)["layers"] == 20
+    result = collect(c, c.call("slice_start", **revision(p), all=True))
+    assert result["state"] == "complete" and len(result["slices"]) == 2, result
+    first, second = [s["slice_id"] for s in result["slices"]]
+    c.call("slice_inspect", True, slice_id=sid)
+    pending = preview({"op": "layer_action", "z_mm": .4, "code": "; review test"},
+                      {"op": "commands", "values": {"template_custom_gcode": "; review test"}})
+    assert pending["commands_require_review"] and pending["invalidated"] == [first, second]
+    p = commit(pending, "commands")
+    assert collect(c, c.call("slice_start", **revision(p)))["state"] == "failed"
+    p = c.call("history_move", **revision(p), direction="undo")
+    p = commit(preview({"op": "layer_action", "z_mm": .4, "code": "; review test"}), "layer-only")
+    assert collect(c, c.call("slice_start", **revision(p), all=True))["state"] == "failed"
+    assert all("slice_id" not in plate for plate in c.call("project_inspect")["plates"])
+    c.call("project_new", True, **revision(p))
+    c.call("project_new", **revision(p), discard=True)
+    assert not c.call("project_inspect")["models"]
+    assert checked == set(c.call("capabilities")["operations"]), checked ^ set(c.call("capabilities")["operations"])
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        client = Client(sys.argv[1], root)
+        try:
+            protocol(client)
+            if "--ipc" in sys.argv:
+                ipc(client, root)
+            elif "--protocol" not in sys.argv:
+                if not Path(os.getenv("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic")).exists() or not Path(os.getenv("ANYCUBIC_ENGINE", "/usr/bin/AnycubicSlicerNext")).exists():
+                    sys.exit(77)
+                edit_coverage(client, *project(client, root))
+        finally:
+            client.close()

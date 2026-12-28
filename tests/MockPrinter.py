@@ -14,7 +14,17 @@ report = dict(address=host, device="mock-device", kobra=True, status="idle", tas
               metrics=dict(nozzle=26, bed=24), slots=[
                   dict(box=0, index=2, material="PLA", color="#F2754E"),
                   dict(box=0, index=3, material="PETG", color="#127ABC")])
+
+
+def update_status():
+    previous = (folder / "control").read_text() if (folder / "control").exists() else ""
+    if previous != "stop" and (folder / "sent.gcode").exists():
+        report.update(status="paused" if previous == "pause" else "printing", task="mock-task", job="Plate123.gcode",
+                      metrics=dict(nozzle=210, bed=60, progress=35, minutes=23, layer=70, total=200))
+
+
 if op in ("check", "find"):
+    update_status()
     if op == "check":
         assert req["addresses"] == host
     reports = [report]
@@ -33,10 +43,7 @@ else:
     if op in ("pause", "resume", "stop"):
         assert req["task"] == "mock-task"
         (folder / "control").write_text(op)
-    previous = (folder / "control").read_text() if (folder / "control").exists() else ""
-    if previous != "stop" and (folder / "sent.gcode").exists():
-        report.update(status="paused" if previous == "pause" else "printing", task="mock-task", job="Plate123.gcode",
-                      metrics=dict(nozzle=210, bed=60, progress=35, minutes=23, layer=70, total=200))
+    update_status()
     print(json.dumps(report), flush=True)
     if op == "watch":
         for line in sys.stdin.buffer:

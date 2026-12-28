@@ -1,6 +1,11 @@
 #include "gnome/Window.hpp"
 #include "application/Anycubic.hpp"
 #include "application/Design.hpp"
+#ifdef KLEIN_MCP
+#include "mcp/Connection.hpp"
+#include <future>
+#include <nlohmann/json.hpp>
+#endif
 #include <iostream>
 #include <fstream>
 #include <stdexcept>
@@ -109,6 +114,9 @@ GtkWidget* icon_button(GtkWidget* root, const char* icon)
     return nullptr;
 }
 
+#ifdef KLEIN_MCP
+#include "McpWindow.hpp"
+#endif
 void check_menus(Window& w)
 {
     std::map<std::string, std::string>            owner;
@@ -1491,6 +1499,10 @@ int main()
             pump(400);
         } else if (g_getenv("SLICER_TEST_PLATE"))
             exercise_plate(w);
+#ifdef KLEIN_MCP
+        else if (g_getenv("SLICER_TEST_MCP"))
+            exercise_mcp(w);
+#endif
         else if (g_getenv("SLICER_TEST_DESIGN"))
             exercise_design(w);
         else
