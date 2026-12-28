@@ -33,17 +33,22 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         g_action_group_activate_action(G_ACTION_GROUP(w.window()), action, nullptr);
         pump(420);
     };
-    auto visible = [&]() { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window())); };
-    auto invoke  = [&](std::string name, Json args = Json::object()) {
+    auto             visible = [&]() { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window())); };
+    std::string      workspace;
+    std::atomic_bool stop{false};
+    auto             invoke = [&](std::string name, Json args = Json::object()) {
+        if (name != "instances_list" && name != "instance_attach")
+            args["workspace_id"] = workspace;
         return std::async(std::launch::async, [&, name, args] {
-            return Json::parse(connection.invoke(Json{{"version", 1}, {"name", name}, {"arguments", args}}.dump()));
+            return Json::parse(
+                connection.invoke(Json{{"version", App::Automation::bridge_version}, {"name", name}, {"arguments", args}}.dump(), stop));
         });
     };
     auto collect = [&](std::future<Json> pending, bool fail = false) {
         for (int i = 0; i < 1000 && pending.wait_for(0ms) != std::future_status::ready; ++i)
             pump(10);
         if (pending.wait_for(0ms) != std::future_status::ready)
-            connection.cancel();
+            stop = true;
         auto reply = pending.get();
         require(reply.contains("error") == fail, reply.dump().substr(0, 512));
         return reply;
@@ -63,7 +68,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         pump(650);
         auto dialog = visible();
         if (!dialog) {
-            connection.cancel();
+            stop = true;
             throw std::runtime_error("Missing pairing request");
         }
         auto edits   = row(GTK_WIDGET(dialog), "Edit and slice projects");
@@ -81,10 +86,22 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         }
         gtk_widget_activate(adw_dialog_get_default_widget(dialog));
         auto permissions = collect(std::move(pending));
+        auto next        = permissions.at("workspace_id").get<std::string>();
+        require(!next.empty() && next != workspace, "Reused a workspace ID");
+        workspace = next;
         require(permissions.at("live") && permissions.at("write") == edit_grant && permissions.at("printer_review") == printer_grant,
                 "Unexpected grants");
         pump(550);
     };
+    // Cancelling before a grant must release both the dialog and window.
+    auto abandoned = invoke("instance_attach", {{"instance_id", id}});
+    pump(650);
+    require(visible(), "Missing initial approval");
+    stop = true;
+    collect(std::move(abandoned), true);
+    stop = false;
+    pump(550);
+    require(!visible(), "Cancelled attachment left its approval dialog open");
     pair(false, false);
     auto p              = call("project_inspect");
     auto input          = revision(p);
@@ -93,13 +110,13 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     call("printer_request", {{"action", "discover"}}, true);
     call("printer_request", {{"action", "last"}}, true);
     require(!call("capabilities").at("printing").at("granted") && lan.checks == 0, "Printer access without a grant");
-    call("instance_attach");
+    call("workspace_close");
     pump(400);
     pair(true, false);
     call("printer_request", {{"action", "last"}}, true);
     call("desktop_request", {{"action", "printer-status"}}, true);
     require(!lan.checks, "Edit grant allowed a printer connection");
-    call("instance_attach");
+    call("workspace_close");
     pump(400);
     pair(true, true);
     auto draft = call("edit_preview", input);
@@ -175,15 +192,15 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     for (int i = 0; i < 100 && !w.working(); ++i)
         pump(10);
     require(w.working(), "Agent search did not start");
-    connection.cancel();
+    stop = true;
     collect(std::move(pending), true);
-    connection.reset_cancel();
+    stop = false;
     pump(470);
     require(!w.working() && lan.cancellations == 1, "Disconnected search was not cancelled");
     pair(true, true);
     act("printer-status");
     require(w.working(), "Expected an in-progress GTK search");
-    call("instance_attach");
+    call("workspace_close");
     pump(300);
     require(w.working() && lan.cancellations == 1, "Agent cancelled the user's search");
     act("cancel");
@@ -249,7 +266,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     call("print_request_review", print, true);
     refresh();
     open_review();
-    call("instance_attach");
+    call("workspace_close");
     pump(400);
     approve();
     require(!lan.sent && !visible() && lan.print_attempts == 0, "Revoked review sent a print");
@@ -388,5 +405,5 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     call("project_new", revision(imported), true);
     act("share-agent");
     call("project_inspect", Json::object(), true);
-    require(!call("instance_attach").at("live").get<bool>(), "Failed to detach");
+    call("workspace_close", Json::object(), true);
 }

@@ -1,5 +1,6 @@
 """Black-box July 2026 stdio tests. No network or printer transport."""
 import base64
+from contextlib import ExitStack
 import json
 import math
 import os
@@ -85,6 +86,30 @@ class Client:
         assert self.process.wait(timeout=10) == 0
 
 
+class Workspace:
+    """A client-side handle. The server never selects a default workspace."""
+    def __init__(self, client, **options):
+        self.client = client
+        opened = client.call("workspace_create", **options)
+        self.id = opened["workspace_id"]
+        assert opened["write"] and not opened["live"] and not opened["printer_review"]
+
+    def call(self, tool, fail=False, meta=META, **args):
+        data = self.client.call(tool, fail, meta, workspace_id=self.id, **args)
+        if not fail:
+            assert data["workspace_id"] == self.id
+        return data
+
+    def resource(self, path, error=None):
+        uri = f"klein://workspaces/{self.id}/{path}"
+        reply = self.client.rpc("resources/read", uri=uri, error=error)
+        if not error:
+            assert reply["contents"][0]["uri"] == uri
+            data = json.loads(reply["contents"][0]["text"])
+            assert data["workspace_id"] == self.id
+            return data
+
+
 def revision(p):
     return dict(document_id=p["document_id"], expected_generation=p["generation"])
 
@@ -120,49 +145,197 @@ def protocol(c):
         assert err["data"] == {"requested": "2099", "supported": [VERSION]}
     c.rpc("tools/call", name="none", error=-32602)
     c.rpc("unknown", error=-32601)
-    c.rpc("resources/read", uri="file:///etc/passwd", error=-32002)
+    for uri in ["file:///etc/passwd", "klein://project/summary", "klein://profiles/installed",
+                "klein://workspaces//project/summary", "klein://workspaces/bad/slices/1/layers/-1"]:
+        c.rpc("resources/read", uri=uri, error=-32602)
+    assert "workspace_id" in discovery["instructions"]
+    assert {t["name"] for t in tools if "workspace_id" not in t["inputSchema"]["required"]} == {
+        "workspace_create", "instances_list", "instance_attach", "capabilities"}
+    for variant in printer["inputSchema"]["oneOf"]:
+        assert "workspace_id" in variant["required"]
+    c.call("project_inspect", True)
+    c.call("instance_attach", True)
+    c.call("workspace_close", True)
+    c.call("printer_request", True, action="last")
+    for invalid in [None, "", 42, "unknown", "x" * 36]:
+        c.call("project_inspect", True, workspace_id=invalid)
+    docs = c.call("capabilities")
+    assert "operations" in docs and "document_id" not in docs and "live" not in docs
+    for entry in c.rpc("resources/list")["resources"]:
+        assert entry["uri"].startswith("klein://docs/")
+        result = c.rpc("resources/read", uri=entry["uri"])
+        assert result["ttlMs"] == 0 and result["cacheScope"] == "private"
+        assert json.loads(result["contents"][0]["text"]) == docs
+    op = c.rpc("resources/read", uri="klein://docs/operations/shape")
+    assert json.loads(op["contents"][0]["text"]) == c.call("capabilities", op="shape")
     c.process.stdin.write(b"broken\n" + b"x" * (1024 * 1024 + 1) + b"\n")
     c.process.stdin.flush()
     assert c.read()["error"]["code"] == -32700
     assert c.read()["error"]["code"] == -32600
     c.rpc("ping")
-    assert c.rpc("resources/templates/list")["resourceTemplates"]
+    templates = {t["uriTemplate"] for t in c.rpc("resources/templates/list")["resourceTemplates"]}
+    assert templates == {"klein://docs/operations/{op}", "klein://workspaces/{workspace_id}/project/summary",
+                         "klein://workspaces/{workspace_id}/profiles/installed",
+                         "klein://workspaces/{workspace_id}/slices/{id}/layers/{layer}"}
     for entry in c.rpc("prompts/list")["prompts"]:
         assert c.rpc("prompts/get", name=entry["name"])["messages"][0]["role"] == "user"
 
 
 def ipc(c, root):
-    """A stalled fake desktop makes cancellation and pipelining deterministic."""
+    """Two fake desktop windows on one transport. No profiles or GUI needed."""
     runtime = root / "klein-mcp"
     runtime.mkdir(mode=0o700, exist_ok=True)
-    instance_id = str(uuid.uuid4())
-    with socket.socket(socket.AF_UNIX) as listener:
-        listener.bind(str(runtime / instance_id))
+
+    def receive(peer):
+        length = int.from_bytes(peer.recv(4, socket.MSG_WAITALL), "big")
+        assert 0 < length <= 1024 * 1024
+        request = json.loads(peer.recv(length, socket.MSG_WAITALL))
+        assert request["version"] == 2
+        return request
+
+    def reply(peer, **data):
+        body = json.dumps(data).encode()
+        peer.sendall(len(body).to_bytes(4, "big") + body)
+
+    def attach(stack, token=META):
+        instance = str(uuid.uuid4())
+        listener = stack.enter_context(socket.socket(socket.AF_UNIX))
+        listener.bind(str(runtime / instance))
         listener.listen()
         listener.settimeout(5)
-        assert instance_id in c.call("instances_list")["instances"]
-        token = {**META, "progressToken": "attach"}
-        active = c.send("tools/call", meta=token, name="instance_attach", arguments=dict(instance_id=instance_id))
-        with listener.accept()[0] as peer:
-            peer.settimeout(5)
-            assert c.read()["params"]["progress"] == 0
-            assert peer.recv(4096)
-            waiting = c.send("tools/call", name="project_inspect")
-            c.serial -= 1
-            assert c.send("ping") == waiting
-            assert c.read()["error"]["code"] == -32600
-            c.rpc("ping")
-            c.cancel(waiting)
-            c.cancel(active)
-            # No final progress notification or response for cancelled requests.
-            assert c.call("instance_attach")["detached"]
-        c.send("tools/call", name="instance_attach", arguments=dict(instance_id=instance_id))
-        with listener.accept()[0] as peer:
-            peer.settimeout(5)
-            assert peer.recv(4096)
-            c.send("tools/call", name="instance_attach", arguments=dict(instance_id=instance_id))
-            c.close()
-            assert c.process.stdout.read() == b""
+        assert instance in c.call("instances_list")["instances"]
+        request = c.send("tools/call", meta=token, name="instance_attach", arguments=dict(instance_id=instance))
+        peer = stack.enter_context(listener.accept()[0])
+        peer.settimeout(5)
+        handshake = receive(peer)
+        assert handshake["name"] == "capabilities"
+        workspace = handshake["arguments"]["workspace_id"]
+        return peer, workspace, request
+
+    def approve(peer, workspace, request, write):
+        reply(peer, document_id="doc", generation=3, live=True, write=write, files=False,
+              printer_review=False, engine_installed=True)
+        message = c.read()
+        assert message["id"] == request
+        data = message["result"]["structuredContent"]["data"]
+        assert data["workspace_id"] == workspace and data["live"] and data["write"] == write
+
+    with ExitStack() as stack:
+        # A second approval and calls must finish while the first is stalled.
+        a, first, one = attach(stack)
+        b, second, two = attach(stack)
+        assert first != second
+        approve(b, second, two, False)
+        assert first not in str(c.call("instances_list"))
+        approve(a, first, one, True)
+        args = dict(workspace_id=first)
+        active = c.send("tools/call", meta={**META, "progressToken": "first"}, name="project_inspect", arguments=args)
+        assert receive(a)["arguments"] == args
+        assert c.read()["params"]["progress"] == 0
+        waiting = c.send("resources/read", uri=f"klein://workspaces/{first}/project/summary")
+        c.serial -= 1
+        assert c.send("ping") == waiting
+        assert c.read()["error"]["code"] == -32600
+        c.rpc("ping")
+        other = c.send("tools/call", name="project_inspect", arguments=dict(workspace_id=second))
+        assert receive(b)["arguments"]["workspace_id"] == second
+        reply(b, document_id="other")
+        message = c.read()
+        assert message["id"] == other and message["result"]["structuredContent"]["data"]["document_id"] == "other"
+        c.cancel(waiting)
+        c.cancel(active)
+        assert a.recv(1) == b""
+        c.call("project_inspect", True, **args)
+        c.call("workspace_close", True, workspace_id=second, discard=True)
+        assert c.call("workspace_close", workspace_id=second)["closed"]
+        assert b.recv(1) == b""
+        c.call("project_inspect", True, workspace_id=second)
+        stalled, _, active = attach(stack, {**META, "progressToken": "attach"})
+        assert c.read()["params"]["progress"] == 0
+        c.cancel(active)
+        assert stalled.recv(1) == b""
+        c.rpc("ping")
+        pending, _, _ = attach(stack)
+        c.close()
+        assert pending.recv(1) == b""
+        assert c.process.stdout.read() == b""
+
+
+def isolation(client, root):
+    """Interleave drafts, commits, histories and engine jobs on the same transport."""
+    a = Workspace(client)
+    b = Workspace(client, machine="Anycubic Kobra 4 0.4 nozzle")
+    assert a.id != b.id
+    assert a.call("capabilities")["files"]
+    pa = a.resource("project/summary")
+    pb = b.call("project_inspect")
+    assert pa["document_id"] != pb["document_id"]
+    assert b.resource("profiles/installed")["machine"] == pb["machine"]
+    client.call("project_inspect", True)
+    client.call("instance_attach", True)
+    a.call("project_inspect", True, plate_id=pb["plate_id"])
+    a.call("project_new", True, **revision(pb))
+    da = a.call("edit_preview", **revision(pa), operations=[dict(op="shape", kind="box", height_mm=3)])
+    db = b.call("edit_preview", **revision(pb), operations=[dict(op="shape", kind="cylinder", height_mm=5)])
+    b.call("project_inspect", True, draft_id=da["draft_id"])
+    frame = a.call("render_view", draft_id=da["draft_id"])
+    b.call("pick_surface", True, frame_id=frame["frame_id"], x_px=128, y_px=128)
+    b.call("edit_commit", True, **revision(pb), draft_id=da["draft_id"], operation_id="same")
+    ca = a.call("edit_commit", **revision(pa), draft_id=da["draft_id"], operation_id="same")
+    cb = b.call("edit_commit", **revision(pb), draft_id=db["draft_id"], operation_id="same")
+    ja = a.call("slice_start", **revision(ca))
+    jb = b.call("slice_start", **revision(cb))
+    assert ja["job_id"] != jb["job_id"]
+    b.call("job_cancel", True, job_id=ja["job_id"])
+    a.call("job_cancel", job_id=ja["job_id"])
+    a.call("history_move", **revision(ca), direction="undo")
+    assert not a.call("project_inspect")["models"]
+    assert collect(a, ja)["state"] == "cancelled"
+    sliced = collect(b, jb)
+    assert sliced["state"] == "complete", sliced
+    sid = sliced["slices"][0]["slice_id"]
+    assert b.resource(f"slices/{sid}/layers/1")["slice_id"] == sid
+    a.resource(f"slices/{sid}/layers/1", error=-32602)
+    a.call("slice_inspect", True, slice_id=sid)
+    assert b.call("project_inspect")["models"][0]["bounds"]["size_mm"][2] == 5
+    b.call("workspace_close", True)
+    b.call("workspace_close", True, discard=True)
+    b.call("workspace_close", True, discard=True, **revision(pb))
+    assert b.call("workspace_close", discard=True, **revision(cb))["closed"]
+    b.call("project_inspect", True)
+    b.resource("project/summary", error=-32602)
+    current = a.call("project_inspect")
+    assert current["can_redo"]
+    # Queue reads on either side of a mutation. Both resources and tools
+    # must observe the same arrival order for this workspace.
+    before = client.send("resources/read", uri=f"klein://workspaces/{a.id}/project/summary")
+    move = client.send("tools/call", name="history_move",
+                       arguments=dict(workspace_id=a.id, **revision(current), direction="redo"))
+    after = client.send("resources/read", uri=f"klein://workspaces/{a.id}/project/summary")
+    messages = [client.read() for _ in range(3)]
+    assert [m["id"] for m in messages] == [before, move, after]
+    assert not json.loads(messages[0]["result"]["contents"][0]["text"])["models"]
+    restored = json.loads(messages[2]["result"]["contents"][0]["text"])
+    assert restored["models"] and restored["generation"] > current["generation"]
+    a.call("slice_start", **revision(restored))
+    a.call("workspace_close", discard=True, **revision(restored))
+    a.call("workspace_close", True)
+    client.call("workspace_create", True, machine="unknown")
+    # New workspaces must use the original pinned exchange directory.
+    original = root.with_name("original")
+    root.rename(original)
+    try:
+        root.mkdir(mode=0o700)
+        extra = [Workspace(client) for _ in range(8)]
+        client.call("workspace_create", True)
+        p = extra[0].call("project_inspect")
+        extra[0].call("project_save", **revision(p), path="pinned.3mf")
+        assert (original / "pinned.3mf").is_file() and not (root / "pinned.3mf").exists()
+        for w in extra:
+            w.call("workspace_close")
+    finally:
+        root.rename(root.with_name("replacement"))
+        original.rename(root)
 
 
 def check_hole(c, sid):
@@ -194,10 +367,6 @@ def collect(c, job):
 
 
 def project(c, root):
-    for entry in c.rpc("resources/list")["resources"]:
-        result = c.rpc("resources/read", uri=entry["uri"])
-        assert result["ttlMs"] == 0 and result["cacheScope"] == "private"
-        assert json.loads(result["contents"][0]["text"])
     caps = c.call("capabilities")
     assert len(caps["operations"]) >= 40
     for op in caps["operations"]:
@@ -251,7 +420,7 @@ def project(c, root):
     assert model["mesh"]["open_edges"] == 0 and len(model["facets"]) == 1
     c.call("render_view", target=target)
     if os.getenv("SLICER_SCREENSHOTS"):
-        (Path(os.environ["SLICER_SCREENSHOTS"]) / "mcp-model.png").write_bytes(c.image)
+        (Path(os.environ["SLICER_SCREENSHOTS"]) / "mcp-model.png").write_bytes(c.client.image)
     job = c.call("slice_start", **revision(p))
     c.call("job_cancel", job_id=job["job_id"])
     assert collect(c, job)["state"] == "cancelled"
@@ -262,10 +431,10 @@ def project(c, root):
     assert report["layers"] == 20 and abs(report["items"][-1]["z_mm"] - 4) < .001
     check_hole(c, sid)
     assert c.call("slice_inspect", slice_id=sid, detail="events")["items"]
-    c.rpc("resources/read", uri=f"klein://slices/{sid}/layers/20")
+    c.resource(f"slices/{sid}/layers/20")
     c.call("render_view", slice_id=sid, layer=20)
     if os.getenv("SLICER_SCREENSHOTS"):
-        (Path(os.environ["SLICER_SCREENSHOTS"]) / "mcp-layer.png").write_bytes(c.image)
+        (Path(os.environ["SLICER_SCREENSHOTS"]) / "mcp-layer.png").write_bytes(c.client.image)
     for fmt, path in [("gcode", "tag.gcode"), ("stl", "tag.stl"), ("package", "job.3mf"),
                       ("generic", "generic.3mf"), ("vendor", "vendor.3mf"), ("setup", "settings.json"), ("paths", "paths.obj")]:
         c.call("export_file", **revision(p), format=fmt, path=path, slice_id=sid)
@@ -382,7 +551,8 @@ def edit_coverage(c, p, original, sid):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
-        root = Path(folder)
+        root = Path(folder) / "exchange"
+        root.mkdir(mode=0o700)
         client = Client(sys.argv[1], root)
         try:
             protocol(client)
@@ -391,6 +561,8 @@ if __name__ == "__main__":
             elif "--protocol" not in sys.argv:
                 if not Path(os.getenv("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic")).exists() or not Path(os.getenv("ANYCUBIC_ENGINE", "/usr/bin/AnycubicSlicerNext")).exists():
                     sys.exit(77)
-                edit_coverage(client, *project(client, root))
+                isolation(client, root)
+                workspace = Workspace(client)
+                edit_coverage(workspace, *project(workspace, root))
         finally:
             client.close()

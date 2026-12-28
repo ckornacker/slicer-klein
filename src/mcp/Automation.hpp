@@ -90,14 +90,22 @@ struct Job
             future.wait();
     }
 };
+// All private workspaces share a pinned directory. GTK grants are separate.
+struct Exchange
+{
+    explicit Exchange(const fs::path& directory);
+    Exchange(const Exchange&)            = delete;
+    Exchange& operator=(const Exchange&) = delete;
+    ~Exchange();
+    fs::path root;
+
+private:
+    int directory_fd;
+};
 struct Session
 {
-    std::shared_ptr<Profiles> profiles;
-    // Pin the granted directory even if its pathname changes during a session.
-    int      directory_fd = -1;
-    fs::path root;
-    void     grant_files(const fs::path& directory);
-    ~Session();
+    std::shared_ptr<Profiles>                            profiles;
+    std::shared_ptr<const Exchange>                      files;
     bool                                                 live = false, writable = true, printers = false;
     std::unique_ptr<Draft>                               draft;
     Frame                                                frame;
@@ -106,10 +114,9 @@ struct Session
     std::map<std::string, std::weak_ptr<Result>>         ids;
     std::map<std::string, std::pair<Json, Json>>         receipts;
     std::function<Json(const std::string&, const Json&)> desktop;
-    std::atomic_bool                                     stop{false};
     std::string                                          identify(const std::shared_ptr<Result>& result);
     std::shared_ptr<Result>                              lookup(const std::string& id, const Results& results);
-    Json                                                 execute(const Json& call, History& history, Results& results);
-    Json                                                 run(const Json& call, History& history, Results& results);
+    Json execute(const Json& call, History& history, Results& results, const std::atomic_bool& stop);
+    Json run(const Json& call, History& history, Results& results, const std::atomic_bool& stop);
 };
 } // namespace SlicerKlein::App::Automation

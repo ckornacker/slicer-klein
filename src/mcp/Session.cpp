@@ -282,10 +282,10 @@ std::shared_ptr<Result> Session::lookup(const std::string& id, const Results& re
     }
     throw Error("Slice unavailable or invalidated. Inspect the project again.");
 }
-Json Session::execute(const Json& call, History& history, Results& results)
+Json Session::execute(const Json& call, History& history, Results& results, const std::atomic_bool& stop)
 {
     try {
-        auto data = run(call, history, results);
+        auto data = run(call, history, results, stop);
         if (!data.contains("generation")) {
             data["document_id"] = history.document_id();
             data["generation"]  = history.generation();
@@ -295,12 +295,13 @@ Json Session::execute(const Json& call, History& history, Results& results)
         return {{"error", e.what()}, {"document_id", history.document_id()}, {"generation", history.generation()}};
     }
 }
-Json Session::run(const Json& call, History& h, Results& results)
+Json Session::run(const Json& call, History& h, Results& results, const std::atomic_bool& stop)
 {
     require(!stop, "Cancelled");
-    auto  name = call.at("name").get<std::string>();
-    auto& a    = call.at("arguments");
-    auto& p    = h.project;
+    const auto root = files ? files->root : fs::path{};
+    auto       name = call.at("name").get<std::string>();
+    auto&      a    = call.at("arguments");
+    auto&      p    = h.project;
     if (name == "capabilities") {
         auto out              = capabilities(a);
         out["live"]           = live;

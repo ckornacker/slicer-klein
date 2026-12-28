@@ -23,6 +23,9 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
         std::weak_ptr<Sharing>                              owner;
         GSocketConnection*                                  socket;
         Session                                             session;
+        std::atomic_bool                                    stop{false};
+        std::string                                         workspace;
+        AdwDialog*                                          authorization = nullptr; // Owned by the window until closed.
         std::shared_ptr<PrinterTools>                       printers;
         std::unique_ptr<GSource, decltype(&g_source_unref)> disconnect{nullptr, g_source_unref};
         std::string                                         buffer;
@@ -38,7 +41,10 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
         ~Client() { g_object_unref(socket); }
         void close()
         {
-            session.stop = true;
+            if (stop.exchange(true))
+                return;
+            if (authorization)
+                adw_dialog_force_close(authorization);
             if (disconnect)
                 g_source_destroy(disconnect.get());
             if (printers) {
@@ -130,12 +136,10 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
             return {{"state", "requested"}, {"action", action}};
         }
 
-        // There is no outstanding socket read while a printer check runs.
-        // Observe hangup independently so even a slow search can be revoked.
-        void grant_printers(Window& w)
+        // Authorization, worker tasks and printer checks can all wait without
+        // an outstanding socket read. Revoke them as soon as the peer leaves.
+        void watch_disconnect()
         {
-            session.printers = true;
-            printers         = std::make_shared<PrinterTools>(w);
             disconnect.reset(g_socket_create_source(g_socket_connection_get_socket(socket), GIOCondition(G_IO_HUP | G_IO_ERR), nullptr));
             g_source_set_callback(disconnect.get(), G_SOURCE_FUNC(+[](GSocket*, GIOCondition, gpointer ptr) -> gboolean {
                                       if (auto client = static_cast<std::weak_ptr<Client>*>(ptr)->lock())
@@ -160,23 +164,28 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
             f.group("",
                     _("Use a dedicated folder. The agent can import files and save copies there. Printing still requires your approval."));
             auto self = shared_from_this();
+            watch_disconnect();
+            authorization = f.dialog;
             fired(f.dialog, "closed", [self] {
+                self->authorization = nullptr;
                 if (!self->granted)
                     self->close();
             });
             f.show(w.window(), _("Allow Access"), [self, files, edits, printer] {
+                auto share = self->owner.lock();
+                if (!share || self->stop)
+                    return;
                 auto root = content(files);
                 if (!root.empty()) {
                     if (!fs::path(root).is_absolute() || !fs::is_directory(root))
                         throw Error(_("Choose an existing folder with an absolute path."));
-                    self->session.grant_files(root);
+                    self->session.files = std::make_shared<Exchange>(root);
                 }
                 self->session.writable = active(edits);
-                auto share             = self->owner.lock();
-                if (!share)
-                    return;
-                if (active(printer))
-                    self->grant_printers(share->window);
+                if (active(printer)) {
+                    self->session.printers = true;
+                    self->printers         = std::make_shared<PrinterTools>(share->window);
+                }
                 self->granted = true;
                 self->read();
             });
@@ -244,6 +253,12 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                 auto  call = request(buffer);
                 auto  name = call.at("name").get<std::string>();
                 auto& a    = call.at("arguments");
+                require(name != "workspace_close" && a.contains("workspace_id"), "Expected a workspace request.");
+                if (workspace.empty()) {
+                    require(name == "capabilities", "Expected a workspace handshake.");
+                    workspace = a.at("workspace_id").get<std::string>();
+                }
+                require(a.at("workspace_id") == workspace, "Wrong workspace for this window.");
                 if (name == "printer_request") {
                     require(printers && !w.closing, "Printer requests have not been granted in this window.");
                     printers->request(a, [weak = weak_from_this()](const Json& response) {
@@ -297,7 +312,7 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                     g_task_run_in_thread(task, [](GTask* task, gpointer, gpointer data, GCancellable*) {
                         auto& work = *static_cast<Work*>(data);
                         try {
-                            work.response = work.client->session.execute(work.call, work.snapshot, work.results);
+                            work.response = work.client->session.execute(work.call, work.snapshot, work.results, work.client->stop);
                         } catch (const std::exception& e) {
                             work.response = {{"error", e.what()}};
                         }
@@ -306,7 +321,7 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                     return;
                 }
                 auto generation = w.history.generation();
-                auto result     = session.execute(call, w.history, w.results);
+                auto result     = session.execute(call, w.history, w.results, stop);
                 if (printers && name == "capabilities" && !a.contains("op"))
                     result["printing"] = printers->capabilities();
                 if (w.history.generation() != generation) {

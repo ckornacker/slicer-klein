@@ -3,7 +3,9 @@
 #include "application/Anycubic.hpp"
 #include <arpa/inet.h>
 #include <glib.h>
+#include <mutex>
 #include <poll.h>
+#include <sys/random.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -32,25 +34,54 @@ int peer_pid(int socket)
     socklen_t n = sizeof credentials;
     return getsockopt(socket, SOL_SOCKET, SO_PEERCRED, &credentials, &n) == 0 && credentials.uid == getuid() ? credentials.pid : -1;
 }
-struct Connection::State
+namespace {
+// A stdio client may multiplex unrelated conversations. A workspace ID
+// authorizes access to its project, so never enumerate or predict these IDs.
+std::string workspace_id()
+{
+    unsigned char bytes[workspace_id_size / 2];
+    ssize_t       count;
+    do {
+        count = getrandom(bytes, sizeof bytes, 0);
+    } while (count < 0 && errno == EINTR);
+    require(count == sizeof bytes, "Cannot allocate a workspace ID.");
+    constexpr char digits[] = "0123456789abcdef";
+    std::string    id;
+    for (auto byte : bytes) {
+        id += digits[byte >> 4];
+        id += digits[byte & 15];
+    }
+    return id;
+}
+
+struct Workspace
 {
     History history;
     Results results;
     Session session;
-    int     fd       = -1;
-    bool    detached = false;
-    ~State() { disconnect(); }
-    void disconnect()
+    int     fd = -1;
+    ~Workspace()
     {
         if (fd >= 0)
             close(fd);
-        fd = -1;
     }
-    void transfer(char* bytes, size_t count, bool writing)
+    void attach(const std::string& instance)
+    {
+        require(g_uuid_string_is_valid(instance.c_str()), "Choose a shared instance ID.");
+        auto        path = runtime() + "/" + instance;
+        sockaddr_un address{};
+        address.sun_family = AF_UNIX;
+        require(path.size() < sizeof address.sun_path, "Runtime path too long.");
+        memcpy(address.sun_path, path.c_str(), path.size() + 1);
+        fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+        require(fd >= 0 && !connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof address) && peer_pid(fd) > 0,
+                "Shared window unavailable.");
+    }
+    void transfer(char* bytes, size_t count, bool writing, const std::atomic_bool& stop)
     {
         auto deadline = Clock::now() + std::chrono::minutes(2);
         while (count) {
-            require(!session.stop && Clock::now() < deadline, "Window request cancelled or timed out. Check the window before retrying.");
+            require(!stop && Clock::now() < deadline, "Window request cancelled or timed out. Check the window before retrying.");
             pollfd item{fd, short(writing ? POLLOUT : POLLIN), 0};
             int    rc = poll(&item, 1, 100);
             if (rc < 0 && errno == EINTR)
@@ -66,29 +97,88 @@ struct Connection::State
             count -= n;
         }
     }
-    std::string remote(const std::string& message)
+    Json remote(const std::string& message, const std::atomic_bool& stop)
     {
+        require(message.size() <= request_limit, "Request too large.");
+        auto size = htonl(message.size());
+        transfer(reinterpret_cast<char*>(&size), 4, true, stop);
+        auto bytes = message;
+        transfer(bytes.data(), bytes.size(), true, stop);
+        transfer(reinterpret_cast<char*>(&size), 4, false, stop);
+        size = ntohl(size);
+        require(size > 0 && size <= response_limit, "Invalid response length.");
+        bytes.resize(size);
+        transfer(bytes.data(), size, false, stop);
+        auto reply = Json::parse(bytes, [](int depth, auto, auto&) {
+            require(depth <= 32, "Too deeply nested window response.");
+            return true;
+        });
+        require(reply.is_object(), "Invalid window response.");
+        return reply;
+    }
+};
+} // namespace
+
+struct Connection::State
+{
+    std::shared_ptr<const Exchange>                   files;
+    std::once_flag                                    load_profiles;
+    std::shared_ptr<Profiles>                         profiles;
+    std::mutex                                        mutex;
+    std::map<std::string, std::shared_ptr<Workspace>> workspaces;
+
+    void release(const std::string& id)
+    {
+        // Release the socket or join a cancelled job outside the registry lock.
+        std::shared_ptr<Workspace> old;
+        std::lock_guard            lock(mutex);
+        auto                       it = workspaces.find(id);
+        if (it != workspaces.end()) {
+            old = std::move(it->second);
+            workspaces.erase(it);
+        }
+    }
+
+    Json create(const Json& args, const std::atomic_bool& stop)
+    {
+        auto id = workspace_id();
+        {
+            std::lock_guard lock(mutex);
+            require(workspaces.size() < 8, "Workspace limit reached. Close an unused workspace first.");
+            require(workspaces.emplace(id, nullptr).second, "Cannot reserve workspace.");
+        }
         try {
-            require(message.size() <= request_limit, "Request too large.");
-            auto size = htonl(message.size());
-            transfer(reinterpret_cast<char*>(&size), 4, true);
-            auto bytes = message;
-            transfer(bytes.data(), bytes.size(), true);
-            transfer(reinterpret_cast<char*>(&size), 4, false);
-            size = ntohl(size);
-            require(size > 0 && size <= response_limit, "Invalid response length.");
-            bytes.resize(size);
-            transfer(bytes.data(), size, false);
-            return bytes;
+            auto workspace = std::make_shared<Workspace>();
+            Json handshake = {{"version", bridge_version}, {"name", "capabilities"}, {"arguments", {{"workspace_id", id}}}};
+            Json data;
+            if (args.contains("instance_id")) {
+                workspace->attach(args.at("instance_id"));
+                data = workspace->remote(handshake.dump(), stop);
+                require(data.value("live", false) && data.contains("document_id") && data.contains("generation"),
+                        data.value("error", "Expected an approved window."));
+            } else {
+                std::call_once(load_profiles, [&] { profiles = std::make_shared<Profiles>(Anycubic::profiles()); });
+                workspace->history.open(args.contains("machine") ? profiles->defaults(args.at("machine")) : profiles->defaults());
+                workspace->session.profiles = profiles;
+                workspace->session.files    = files;
+                data                        = workspace->session.execute(handshake, workspace->history, workspace->results, stop);
+            }
+            require(!stop, "Cancelled");
+            Json result = {{"workspace_id", id}};
+            for (auto key : {"live", "write", "files", "printer_review", "engine_installed", "document_id", "generation"})
+                result[key] = data.at(key);
+            std::lock_guard lock(mutex);
+            workspaces.at(id) = std::move(workspace);
+            return result;
         } catch (...) {
-            disconnect();
-            detached = true;
+            release(id);
             throw;
         }
     }
-    std::string invoke(const std::string& message)
+
+    Json invoke(const std::string& message, const std::atomic_bool& stop)
     {
-        require(!session.stop, "Cancelled");
+        require(!stop, "Cancelled");
         auto  call = request(message);
         auto& a    = call.at("arguments");
         auto  name = call.at("name").get<std::string>();
@@ -100,53 +190,61 @@ struct Connection::State
                     if (g_uuid_string_is_valid(id.c_str()) && fs::is_socket(file.symlink_status()))
                         out["instances"].push_back(id);
                 }
-            return out.dump();
+            return out;
         }
-        if (name == "instance_attach") {
-            disconnect();
-            detached = a.contains("instance_id");
-            if (detached) {
-                auto id = a.at("instance_id").get<std::string>();
-                require(g_uuid_string_is_valid(id.c_str()), "Choose a shared instance ID.");
-                auto        path = runtime() + "/" + id;
-                sockaddr_un address{};
-                address.sun_family = AF_UNIX;
-                require(path.size() < sizeof address.sun_path, "Runtime path too long.");
-                memcpy(address.sun_path, path.c_str(), path.size() + 1);
-                fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
-                if (fd < 0 || connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof address) || peer_pid(fd) <= 0) {
-                    disconnect();
-                    throw Error("Shared window unavailable.");
-                }
-                return remote(Json{{"version", 1}, {"name", "capabilities"}, {"arguments", Json::object()}}.dump());
+        if (name == "workspace_create" || name == "instance_attach")
+            return create(a, stop);
+        if (name == "capabilities" && !a.contains("workspace_id"))
+            return capabilities(a);
+
+        auto                       id = a.at("workspace_id").get<std::string>();
+        std::shared_ptr<Workspace> w;
+        {
+            std::lock_guard lock(mutex);
+            auto            it = workspaces.find(id);
+            require(it != workspaces.end() && it->second, "Unknown or closed workspace. Create or attach explicitly.");
+            w = it->second;
+        }
+        if (name == "workspace_close") {
+            if (w->fd < 0) {
+                require(!w->history.dirty() || a.value("discard", false), "Save the private project or explicitly discard changes.");
+                if (a.value("discard", false) || a.contains("document_id") || a.contains("expected_generation"))
+                    require(a.value("document_id", "") == w->history.document_id() && a.contains("expected_generation") &&
+                                a.at("expected_generation") == w->history.generation(),
+                            "Inspect the current revision before closing.");
+            } else {
+                require(a.size() == 1, "Closing a shared workspace only disconnects the window. Supply just workspace_id.");
             }
-            return Json{{"live", false}, {"detached", true}}.dump();
+            require(!stop, "Cancelled");
+            release(id);
+            return {{"workspace_id", id}, {"closed", true}};
         }
-        if (fd >= 0)
-            return remote(message);
-        require(!detached,
-                "Window disconnected. Reattach explicitly or call instance_attach with no arguments to use the private project.");
-        if (!session.profiles) {
-            auto profiles = std::make_shared<Profiles>(Anycubic::profiles());
-            history.open(profiles->defaults());
-            session.profiles = profiles;
-        }
-        return session.execute(call, history, results).dump(-1, ' ', false, Json::error_handler_t::replace);
+        Json data;
+        if (w->fd >= 0) {
+            try {
+                data = w->remote(message, stop);
+            } catch (...) {
+                // A failed stream may contain a partial frame. Revoke this ID.
+                release(id);
+                throw;
+            }
+        } else
+            data = w->session.execute(call, w->history, w->results, stop);
+        data["workspace_id"] = id;
+        return data;
     }
 };
 Connection::Connection(const std::string& root) : state(std::make_unique<State>())
 {
-    if (!root.empty()) {
-        state->session.grant_files(root);
-    }
+    if (!root.empty())
+        state->files = std::make_shared<Exchange>(root);
 }
 Connection::~Connection() = default;
-void        Connection::cancel() { state->session.stop = true; }
-void        Connection::reset_cancel() { state->session.stop = false; }
-std::string Connection::invoke(const std::string& message)
+void        Connection::abandon(const std::string& id) { state->release(id); }
+std::string Connection::invoke(const std::string& message, const std::atomic_bool& stop)
 {
     try {
-        auto response = state->invoke(message);
+        auto response = state->invoke(message, stop).dump(-1, ' ', false, Json::error_handler_t::replace);
         require(response.size() <= response_limit, "Result too large. Request fewer items.");
         return response;
     } catch (const std::exception& e) {

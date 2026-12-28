@@ -2,9 +2,10 @@
 
 `slicer-klein-mcp` runs on Linux as a local [Model Context Protocol](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
 server. An agent can create a project without opening the desktop, or work
-in a window you explicitly share. A private project lives in the server
-process until you replace it or the process exits. Save a 3MF before ending
-the session. Printing requires the desktop and a person at the printer.
+in a window you explicitly share. Multiple projects and windows can stay
+open on one connection. Save private projects to 3MF before closing them
+or stopping the server. Printing requires the desktop and a person at the
+printer.
 
 ## Build and connect
 
@@ -46,6 +47,36 @@ Start a new client session. Try this first without connecting a printer.
 > nozzle and PLA. Show the first and last layers and check that the hole
 > is open. Save tag.3mf in the exchange directory. Stop before printing.
 
+## Choose a workspace
+
+1. Call `workspace_create` with `{}` for a blank Kobra 4 project or supply
+   an installed `machine` profile. To work on an open desktop document,
+   use [instance_attach](#work-in-a-desktop-window) instead.
+2. Keep the returned `workspace_id`. Include it in every tool call for
+   this project, including reads, renders, job polling and printer review.
+   Each workspace has its own document, history, draft, rendered frame,
+   slice job and permissions. You can interleave calls on different IDs.
+   Requests for the same ID run in arrival order.
+3. Call `project_inspect` with that ID before editing. The workspace stays
+   the same when opening a different document. Refresh `document_id` and
+   `generation` after opening, creating or editing a document.
+4. Save the private project, then call `workspace_close` with only its
+   `workspace_id`. To discard unsaved private changes intentionally,
+   include `discard: true`, `document_id` and the current `expected_generation`.
+   Closing a shared workspace disconnects the agent and leaves GTK open.
+
+Workspace IDs grant access. Keep them private. Only explicitly shared
+desktop instance IDs are listed. Up to eight workspaces can be open or
+awaiting approval in a server process. IDs expire on close or server exit.
+Reopen saved files in a new workspace after restarting. Private workspaces
+share the file directory granted by `--root`. Use a separate process and
+directory for each trust boundary.
+
+Clients migrating from the earlier prototype should remove any assumption
+of a current project. Replace empty `instance_attach` calls with
+`workspace_close` and pass the appropriate ID on subsequent requests.
+Use matching builds of the server and desktop for the local bridge.
+
 ## Work in a desktop window
 
 1. Launch the MCP-enabled `slicer-klein`. Choose **Agent Sharing…** from
@@ -67,9 +98,8 @@ The window and server need the same Linux user and private runtime
 directory. Sharing uses a Unix socket in `$XDG_RUNTIME_DIR/klein-mcp`
 with peer credential checks. It opens no TCP port. A busy window or open
 dialog can prevent attachment or edits. After disconnection the client
-must explicitly attach again or call `instance_attach` with `{}` to resume
-its private project. Projects, grants, drafts and slice handles do not
-move between the two.
+must attach again for a new ID and a fresh grant. Other workspace IDs
+remain usable. A failed window call never falls back to a private project.
 
 ### Files and trust
 
@@ -96,22 +126,24 @@ meshes, so save your operation recipe separately for later redesign.
 
 ### Inspect, design and commit
 
-Call `capabilities` to check permissions, units, limitations, and the live
-operation inventory. `capabilities({"op":"emboss"})` returns the exact
-schema for an individual operation. Use `project_inspect` to get
+Call `capabilities` with `workspace_id` to check permissions and engine
+availability. Without an ID it provides general documentation, units,
+limitations and the operation inventory. `capabilities({"op":"emboss"})`
+returns the exact schema for an individual operation. Use `project_inspect` to get
 `document_id`, `generation`, `active_plate`, models, settings and cached
 slice IDs. Supply that document ID and the returned generation as
 `expected_generation` on revision-checked calls. `project_new` is optional
-on a fresh private server. Use `project_open` for an existing 3MF.
+in a new private workspace. Use `project_open` for an existing 3MF.
 
 The following is an `edit_preview` argument object. Substitute the current
-document ID and generation. All distances are in millimetres and angles
+workspace ID, document ID and generation. All distances are in millimetres and angles
 are in degrees. Part positions refer to the XY center and bottom Z.
 Slots and layers start at one. Facets, volumes, paths and indices start
 at zero. A volume slot of zero inherits the object's slot.
 
 ```json
 {
+  "workspace_id": "replace-with-workspace-id",
   "document_id": "replace-with-current-id",
   "expected_generation": 1,
   "operations": [
@@ -170,7 +202,7 @@ Use `slice_inspect` for exact extrusion coordinates and G-code lines.
    `slice_start` with the revision and optionally a `plate_id` or `all: true`.
    Poll `job_status` with its `job_id` until `complete`, `cancelled` or
    `failed`. Use `job_cancel` to stop local slicing. One job is retained
-   per connection. Collect the last job before starting another.
+   per workspace. Collect the last job before starting another there.
 2. The status call publishes a completed batch only if the document,
    generation, plate IDs and inputs still match. No partial batch is
    published. Unaffected existing results can survive edits to other
@@ -311,36 +343,47 @@ Cancellation is best effort. A cancelled desktop call can disconnect the
 bridge. Check the window before repeating a change. A returned job ID
 has a separate lifetime and cancellation method.
 
-The resources `klein://docs/capabilities`, `klein://project/summary` and
-`klein://profiles/installed` provide JSON context. Templates expose
-`klein://docs/operations/{op}` and `klein://slices/{id}/layers/{layer}`.
-They have private, zero-TTL caching hints. The optional prompts are
-`design` and `review_slice`. The same information is accessible via tools.
+Use `klein://docs/capabilities` and `klein://docs/operations/{op}` for
+general JSON documentation. Project resources follow the protocol's
+[explicit state rules](https://modelcontextprotocol.io/specification/2026-07-28/basic#statelessness).
+Substitute the workspace ID in these templates.
+
+- `klein://workspaces/{workspace_id}/project/summary`
+- `klein://workspaces/{workspace_id}/profiles/installed`
+- `klein://workspaces/{workspace_id}/slices/{id}/layers/{layer}`
+
+Resources have private, zero-TTL caching hints. An unknown resource or
+expired workspace URI returns `-32602`. The optional prompts are `design`
+and `review_slice`. The same information is accessible via tools.
 
 - [Server.cpp](../src/mcp/Server.cpp) uses the pinned
   [cxxmcp 1.3.0 protocol library](https://github.com/caomengxuan666/cxxmcp/tree/v1.3.0).
   The application owns the stdio loop to support direct requests,
   validate metadata on every method and set private cache hints. The
-  protocol and application use separate JSON headers. Only serialized
-  strings cross [Connection.hpp](../src/mcp/Connection.hpp).
+  protocol and application use separate JSON headers. Only
+  serialized payloads cross [Connection.hpp](../src/mcp/Connection.hpp).
+  [Connection.cpp](../src/mcp/Connection.cpp) routes explicit handles to
+  independent private histories or approved per-window sockets.
 - [Catalog.cpp](../src/mcp/Catalog.cpp) defines schemas and validates
   tool inputs on the document owner's side. [Commands.cpp](../src/mcp/Commands.cpp)
   implements the operations. [Session.cpp](../src/mcp/Session.cpp) owns
   drafts, jobs and handles. [Render.cpp](../src/mcp/Render.cpp) implements
   CPU mesh rendering and Cairo path views.
 - [Controller.cpp](../src/application/Controller.cpp) shares edit checks,
-  invalidation, history publication, picking and calibration with GTK.
+  plate and layer actions, invalidation, history publication, picking and
+  calibration with GTK. A shared `SlicePlan` validates the complete batch
+  before publishing results for either caller.
   [Sharing.cpp](../src/gnome/Sharing.cpp) runs expensive operations on
   snapshots and publishes changes on the GTK main context. Project and
-  model handles are session-local and leave native 3MF v3 unchanged.
+  model handles are workspace-local and leave native 3MF v3 unchanged.
 - [PrinterTools.cpp](../src/gnome/PrinterTools.cpp) translates typed
   reports into an allowlisted response. [PrinterCoordinator.cpp](../src/gnome/PrinterCoordinator.cpp)
   manages the window's native service, selection, watch and cancellation.
   Only GTK submits approved commands. Printer callbacks run on the window
   context. The stdio executable has no LAN transport.
 - Requests are capped at 1 MiB and 32 nesting levels with 16 pending
-  document calls. The local bridge limits responses to 16 MiB. Drafts
-  support up to 256 plates, 4,096 parts and ten million triangles.
+  document calls and four request workers. The local bridge limits
+  responses to 16 MiB. Drafts support up to 256 plates, 4,096 parts and ten million triangles.
   Request smaller images or isolate a model if rasterization exceeds
   its work limit. Image dimensions range from 128 to 1,536 pixels.
 
@@ -375,7 +418,8 @@ WIDTH=480 HEIGHT=670 SLICER_SCREENSHOTS=build-gnome/compact bash scripts/test-gn
 ```
 
 Check for skipped tests. [McpTests.py](../tests/McpTests.py) exercises
-the protocol, cancellation, all edit operations, the reference tag, file
+the protocol, two concurrent private projects, two simulated desktop
+connections, cancellation, all edit operations, the reference tag, file
 boundaries and atomic slice publication. [McpWindow.hpp](../tests/McpWindow.hpp)
 checks the registered action inventory, grants, concurrent desktop edits,
 search cancellation, review revocation, exact simulated G-code bytes,

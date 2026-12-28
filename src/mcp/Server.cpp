@@ -2,6 +2,7 @@
 // can call methods directly and send capabilities on every request.
 #include "Connection.hpp"
 #include <cxxmcp/protocol/serialization.hpp>
+#include <algorithm>
 #include <condition_variable>
 #include <csignal>
 #include <deque>
@@ -9,20 +10,58 @@
 #include <iostream>
 #include <mutex>
 #include <chrono>
+#include <string_view>
 #include <thread>
+#include <vector>
 
 namespace {
 using namespace mcp::protocol;
 using namespace SlicerKlein::App::Automation;
 constexpr auto version = "2026-07-28", version_key = "io.modelcontextprotocol/protocolVersion",
-               caps_key = "io.modelcontextprotocol/clientCapabilities";
-const Json docs         = {{"klein://docs/capabilities", "Modeling and slicing guide"},
-                           {"klein://project/summary", "Current project"},
-                           {"klein://profiles/installed", "Installed printer profiles"}};
-const Json prompts = {{"design", "Inspect the project and capabilities. Draft the requested model in millimetres. Inspect bounds, contact "
-                                 "and multiple views. Commit one undo step and save an editable copy."},
-                      {"review_slice", "Check the machine, material and plate issues. Slice, poll the job, inspect warnings and render the "
-                                       "first and final layers. Explain uncertainties before requesting supervised print review."}};
+               caps_key               = "io.modelcontextprotocol/clientCapabilities";
+constexpr std::string_view workspaces = "klein://workspaces/";
+const Json                 docs       = {{"klein://docs/capabilities", "Modeling and slicing guide"}};
+const Json                 templates  = {{"klein://docs/operations/{op}", "Edit schema"},
+                                         {"klein://workspaces/{workspace_id}/project/summary", "Current project"},
+                                         {"klein://workspaces/{workspace_id}/profiles/installed", "Installed printer profiles"},
+                                         {"klein://workspaces/{workspace_id}/slices/{id}/layers/{layer}", "Slice layer"}};
+const Json                 prompts =
+    {{"design", "Use workspace_create for a new project or instance_attach for a shared window. Pass workspace_id on each project call. "
+                "Inspect the project and capabilities. Draft the requested model in millimetres. Inspect bounds, contact "
+                "and multiple views. Commit one undo step and save an editable copy."},
+     {"review_slice", "Use the requested workspace_id or attach to the chosen shared window. Check the machine, material and plate issues. "
+                      "Slice, poll the job, inspect warnings and render the first and final layers. "
+                      "Explain uncertainties before requesting supervised print review."}};
+
+// Extract the same workspace key for tool calls and resource reads. Invalid
+// requests still go through normal validation and cannot target another ID.
+std::string workspace_key(const JsonRpcRequest& req)
+{
+    auto& p = req.params;
+    if (req.method == "tools/call" && p.contains("arguments")) {
+        auto& args = p.at("arguments");
+        if (args.contains("workspace_id") && args.at("workspace_id").is_string())
+            return args.at("workspace_id").get<std::string>();
+    }
+    if (req.method == "resources/read" && p.contains("uri") && p.at("uri").is_string()) {
+        auto uri = p.at("uri").get<std::string>();
+        if (uri.rfind(workspaces, 0) == 0) {
+            auto end = uri.find('/', workspaces.size());
+            if (end != uri.npos)
+                return uri.substr(workspaces.size(), end - workspaces.size());
+        }
+    }
+    return {};
+}
+
+struct Call
+{
+    JsonRpcRequest   request;
+    std::string      key, opened;
+    std::atomic_bool cancelled{false};
+    explicit Call(JsonRpcRequest req) : request(std::move(req)), key(workspace_key(request)) {}
+};
+
 std::mutex output;
 void       send(JsonRpcMessage message)
 {
@@ -46,8 +85,9 @@ JsonRpcResponse fail(const JsonRpcRequest& req, int code, const std::string& msg
 {
     return make_error_response(req.id, make_error(code, msg));
 }
-JsonRpcResponse dispatch(Connection& connection, const JsonRpcRequest& req, const std::function<void(JsonRpcNotification)>& notify)
+JsonRpcResponse dispatch(Connection& connection, Call& call, const std::function<void(JsonRpcNotification)>& notify)
 {
+    const auto&       req    = call.request;
     auto&             method = req.method;
     static const Json tools  = Json::parse(definitions());
     auto&             p      = req.params;
@@ -73,9 +113,11 @@ JsonRpcResponse dispatch(Connection& connection, const JsonRpcRequest& req, cons
         return success(req,
                        {{"supportedVersions", {version}},
                         {"capabilities", {{"tools", Json::object()}, {"resources", Json::object()}, {"prompts", Json::object()}}},
-                        {"instructions", "Begin with capabilities and project_inspect. Use capabilities(op) before edit_preview and "
-                                         "edit_commit. Coordinates in mm. Inspect render_view images and poll job_status. Private projects "
-                                         "last until exit. Printing requires human review in a shared window."}},
+                        {"instructions",
+                         "Use workspace_create for a private project or instances_list and instance_attach for a shared window. "
+                         "Pass workspace_id on each project call and resource. Inspect capabilities and project_inspect. "
+                         "Use capabilities(op) before edit_preview and edit_commit. Coordinates in mm. Inspect render_view images "
+                         "and poll job_status. Save before workspace_close or exit. Printing requires human review in GTK."}},
                        true);
     if (method == "ping")
         return success(req, Json::object());
@@ -108,40 +150,42 @@ JsonRpcResponse dispatch(Connection& connection, const JsonRpcRequest& req, cons
         return success(req, {{"resources", items}}, true);
     }
     if (method == "resources/templates/list") {
-        return success(req,
-                       {{"resourceTemplates", Json::array({Json{{"name", "Edit schema"},
-                                                                {"uriTemplate", "klein://docs/operations/{op}"},
-                                                                {"mimeType", "application/json"}},
-                                                           Json{{"name", "Slice layer"},
-                                                                {"uriTemplate", "klein://slices/{id}/layers/{layer}"},
-                                                                {"mimeType", "application/json"}}})}},
-                       true);
+        Json items = Json::array();
+        for (auto& it : templates.items())
+            items.push_back({{"name", it.value()}, {"uriTemplate", it.key()}, {"mimeType", "application/json"}});
+        return success(req, {{"resourceTemplates", items}}, true);
     }
     if (method != "resources/read" && method != "tools/call")
         return fail(req, -32601, "Unknown method");
     std::string name, uri;
     Json        args = Json::object();
     if (method == "resources/read") {
-        uri                    = p.at("uri").get<std::string>();
-        std::string operations = "klein://docs/operations/", slices = "klein://slices/";
+        uri                          = p.at("uri").get<std::string>();
+        const std::string operations = "klein://docs/operations/";
         if (uri == "klein://docs/capabilities")
             name = "capabilities";
-        else if (uri == "klein://project/summary")
-            name = "project_inspect";
-        else if (uri == "klein://profiles/installed")
-            name = "profiles_list";
         else if (uri.rfind(operations, 0) == 0) {
             name       = "capabilities";
             args["op"] = uri.substr(operations.size());
-        } else if (uri.rfind(slices, 0) == 0 && uri.find("/layers/") != uri.npos) {
-            auto pos = uri.find("/layers/");
-            auto n   = uri.substr(pos + 8);
-            if (n.empty() || n.size() > 9 || n.find_first_not_of("0123456789") != n.npos)
-                return fail(req, -32002, "Invalid layer URI");
-            name = "slice_inspect";
-            args = {{"slice_id", uri.substr(slices.size(), pos - slices.size())}, {"layer", std::stoi(n)}};
-        } else
-            return fail(req, -32002, "Unknown resource");
+        } else if (!call.key.empty()) {
+            args["workspace_id"] = call.key;
+            auto path            = uri.substr(workspaces.size() + call.key.size() + 1);
+            if (path == "project/summary")
+                name = "project_inspect";
+            else if (path == "profiles/installed")
+                name = "profiles_list";
+            else if (path.rfind("slices/", 0) == 0 && path.find("/layers/", 7) != path.npos) {
+                auto pos = path.find("/layers/", 7);
+                auto n   = path.substr(pos + 8);
+                if (n.empty() || n.size() > 9 || n.find_first_not_of("0123456789") != n.npos)
+                    return fail(req, -32602, "Invalid layer URI");
+                name             = "slice_inspect";
+                args["slice_id"] = path.substr(7, pos - 7);
+                args["layer"]    = std::stoi(n);
+            }
+        }
+        if (name.empty())
+            return fail(req, -32602, "Unknown resource");
     } else {
         name = p.at("name").get<std::string>();
         if (!tools.contains(name))
@@ -159,12 +203,15 @@ JsonRpcResponse dispatch(Connection& connection, const JsonRpcRequest& req, cons
                 make_notification("notifications/progress", {{"progressToken", token}, {"progress", n}, {"total", 1}, {"message", name}}));
     };
     progress(0);
-    auto data = Json::parse(connection.invoke(Json{{"version", 1}, {"name", name}, {"arguments", args}}.dump()));
+    auto data = Json::parse(
+        connection.invoke(Json{{"version", bridge_version}, {"name", name}, {"arguments", args}}.dump(), call.cancelled));
+    if ((name == "workspace_create" || name == "instance_attach") && !data.contains("error"))
+        call.opened = data.at("workspace_id").get<std::string>();
     progress(1);
     bool error = data.contains("error");
     if (!uri.empty()) {
         if (error)
-            return fail(req, -32002, data.at("error"));
+            return fail(req, -32602, data.at("error"));
         return success(req, {{"contents", Json::array({Json{{"uri", uri}, {"mimeType", "application/json"}, {"text", data.dump()}}})}},
                        true);
     }
@@ -178,73 +225,90 @@ JsonRpcResponse dispatch(Connection& connection, const JsonRpcRequest& req, cons
     return success(req, {{"structuredContent", std::move(structured)}, {"content", std::move(blocks)}, {"isError", error}});
 }
 
-// Serialize document commands while allowing cancellation and ping during a
-// long operation. Slicing has a separate worker and an explicit job lifetime.
+// Run independent workspaces in parallel, preserving arrival order for each
+// workspace. Slicing has a separate worker and an explicit job lifetime.
 class Server
 {
     Connection                            connection;
     std::mutex                            mutex;
     std::condition_variable               ready;
-    std::deque<JsonRpcRequest>            queue;
-    std::optional<RequestId>              running;
-    bool                                  cancelled = false, done = false;
+    std::deque<std::unique_ptr<Call>>     queue;
+    std::vector<Call*>                    active;
+    bool                                  done = false;
     std::chrono::steady_clock::time_point next_call{};
-    std::thread                           worker;
-    void                                  run()
+    std::vector<std::thread>              workers;
+
+    auto available()
+    {
+        return std::find_if(queue.begin(), queue.end(), [&](auto& call) {
+            return call->key.empty() || std::none_of(active.begin(), active.end(), [&](auto running) { return running->key == call->key; });
+        });
+    }
+    void run()
     {
         std::unique_lock lock(mutex);
         for (;;) {
-            ready.wait(lock, [&] { return done || !queue.empty(); });
-            if (done && queue.empty())
-                break;
-            auto req = std::move(queue.front());
-            queue.pop_front();
-            running   = req.id;
-            cancelled = false;
-            connection.reset_cancel();
+            ready.wait(lock, [&] { return done || available() != queue.end(); });
+            if (done)
+                return;
+            auto it   = available();
+            auto call = std::move(*it);
+            queue.erase(it);
+            active.push_back(call.get());
+            auto start = std::max(next_call, std::chrono::steady_clock::now());
+            next_call  = start + std::chrono::milliseconds(4);
             lock.unlock();
-            // Bound sustained calls even for clients that pipeline tiny requests.
-            std::this_thread::sleep_until(next_call);
-            next_call     = std::chrono::steady_clock::now() + std::chrono::milliseconds(4);
-            auto response = handle(req);
+            std::this_thread::sleep_until(start);
+            auto response = handle(*call);
             lock.lock();
-            if (!cancelled)
+            if (!call->cancelled)
                 send(std::move(response));
-            running.reset();
+            else if (!call->opened.empty())
+                connection.abandon(call->opened);
+            active.erase(std::find(active.begin(), active.end(), call.get()));
+            ready.notify_all();
         }
     }
-    JsonRpcResponse handle(const JsonRpcRequest& req)
+    JsonRpcResponse handle(Call& call)
     {
         try {
-            return dispatch(connection, req, [&](JsonRpcNotification progress) {
-                // A cancellation closes both the response and progress streams for this ID.
+            return dispatch(connection, call, [&](JsonRpcNotification progress) {
                 std::lock_guard lock(mutex);
-                if (!cancelled && !done && running == req.id)
+                if (!call.cancelled && !done)
                     send(std::move(progress));
             });
         } catch (const Json::exception&) {
-            return fail(req, -32602, "Invalid request parameters");
+            return fail(call.request, -32602, "Invalid request parameters");
         } catch (const std::exception&) {
-            return fail(req, -32603, "Server could not complete the request");
+            return fail(call.request, -32603, "Server could not complete the request");
         }
     }
-
-public:
-    explicit Server(const std::string& root) : connection(root), worker([this] { run(); }) {}
-    ~Server()
+    void shutdown()
     {
         {
             std::lock_guard lock(mutex);
             done = true;
             queue.clear();
-            if (running) {
-                cancelled = true;
-                connection.cancel();
-            }
+            for (auto call : active)
+                call->cancelled = true;
         }
-        ready.notify_one();
-        worker.join();
+        ready.notify_all();
+        for (auto& worker : workers)
+            worker.join();
     }
+
+public:
+    explicit Server(const std::string& root) : connection(root)
+    {
+        try {
+            for (int i = 0; i < 4; ++i)
+                workers.emplace_back([this] { run(); });
+        } catch (...) {
+            shutdown();
+            throw;
+        }
+    }
+    ~Server() { shutdown(); }
     void line(const std::string& bytes)
     {
         auto error = [](int code, const char* text) { send(make_error_response(std::nullopt, make_error(code, text))); };
@@ -281,32 +345,35 @@ public:
                 if (note->method != "notifications/cancelled" || !note->params.contains("requestId"))
                     return;
                 auto matches = [&](auto& id) { return std::visit([&](auto& value) { return note->params.at("requestId") == value; }, id); };
-                if (running && matches(*running)) {
-                    cancelled = true;
-                    connection.cancel();
-                } else
-                    for (auto it = queue.begin(); it != queue.end(); ++it)
-                        if (matches(it->id)) {
-                            queue.erase(it);
-                            break;
-                        }
+                for (auto call : active)
+                    if (matches(call->request.id)) {
+                        call->cancelled = true;
+                        return;
+                    }
+                for (auto it = queue.begin(); it != queue.end(); ++it)
+                    if (matches((*it)->request.id)) {
+                        queue.erase(it);
+                        break;
+                    }
                 return;
             }
             auto req = std::get_if<JsonRpcRequest>(&*parsed);
             if (!req)
                 return;
-            if (running == req->id || std::any_of(queue.begin(), queue.end(), [&](auto& other) { return other.id == req->id; }))
+            auto duplicate = [&](auto& other) { return other->request.id == req->id; };
+            if (std::any_of(active.begin(), active.end(), duplicate) || std::any_of(queue.begin(), queue.end(), duplicate))
                 return error(-32600, "Duplicate active request ID");
             if (req->method != "tools/call" && req->method != "resources/read") {
                 lock.unlock();
-                send(handle(*req));
+                Call call(std::move(*req));
+                send(handle(call));
                 return;
             }
             if (queue.size() >= 16) {
                 send(fail(*req, -32603, "Request queue full"));
                 return;
             }
-            queue.push_back(std::move(*req));
+            queue.push_back(std::make_unique<Call>(std::move(*req)));
             ready.notify_one();
         } catch (const std::exception&) {
             error(-32600, "Invalid request");

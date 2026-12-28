@@ -1,4 +1,5 @@
 #include "Automation.hpp"
+#include "Connection.hpp"
 
 namespace SlicerKlein::App::Automation {
 namespace {
@@ -143,22 +144,37 @@ Json result_schema(const std::string& name)
     Json       variants = Json::array({Json{{"required", {"error"}}}});
     auto       result   = [&](Json fields) {
         Names keys;
+        if (name != "instances_list" && name != "capabilities")
+            fields["workspace_id"] = id;
         for (auto& it : fields.items())
             keys.push_back(it.key());
         props.update(fields);
         variants.push_back({{"required", keys}});
     };
-    if (name != "instances_list" && name != "instance_attach" && name != "printer_request") {
+    if (name != "instances_list")
+        props["workspace_id"] = id;
+    if (name != "instances_list" && name != "workspace_close" && name != "printer_request") {
         props["document_id"] = id;
         props["generation"]  = count;
     }
     if (name == "instances_list")
         result({{"instances", list}});
-    else if (name == "instance_attach")
-        result({{"live", flag}});
+    else if (name == "instance_attach" || name == "workspace_create")
+        result({{"engine_installed", flag},
+                {"document_id", id},
+                {"generation", count},
+                {"live", flag},
+                {"write", flag},
+                {"files", flag},
+                {"printer_review", flag}});
+    else if (name == "workspace_close")
+        result({{"closed", flag}});
     else if (name == "capabilities") {
+        result({{"operations", record}, {"example", list}, {"workflow", id}});
         result({{"operations", record},
                 {"example", list},
+                {"workspace_id", id},
+                {"engine_installed", flag},
                 {"live", flag},
                 {"write", flag},
                 {"files", flag},
@@ -252,6 +268,11 @@ Json tools()
 {
     Json all = Json::object();
     auto add = [&](std::string name, std::string hint, Json props = Json::object(), Names required = {}, bool writes = false) {
+        if (name != "instances_list" && name != "instance_attach" && name != "workspace_create") {
+            props["workspace_id"] = text(workspace_id_size, workspace_id_size);
+            if (name != "capabilities")
+                required.push_back("workspace_id");
+        }
         all[name] = {{"name", name},
                      {"description", hint},
                      {"inputSchema", object(props, required)},
@@ -269,11 +290,17 @@ Json tools()
     for (auto& it : commands().items())
         names.push_back(it.key());
     add("capabilities",
-        "Start here for units, editing examples, constraints, permissions and command list. Pass op to retrieve its exact schema.",
+        "Units, editing examples and command list. Pass op for its schema. Include workspace_id for permissions and runtime status.",
         {{"op", choice(names)}});
     add("instances_list", "List explicitly shared windows. No window is selected automatically.");
-    add("instance_attach", "Request permission in the selected window. Omit instance_id to return to the private project.",
-        {{"instance_id", text()}}, {}, true);
+    add("workspace_create", "Create a blank private project. Keep the returned workspace_id for every project call. Save before closing.",
+        {{"machine", text(512)}}, {}, true);
+    add("instance_attach", "Request permission in a shared window. Keep the returned workspace_id for each call to that window.",
+        {{"instance_id", text(36, 36)}}, {"instance_id"}, true);
+    add("workspace_close",
+        "Release one workspace and its jobs. Desktop windows stay open. To discard unsaved private changes, "
+        "include discard=true, document_id and expected_generation.",
+        {{"discard", flag}, {"document_id", text()}, {"expected_generation", integer()}}, {}, true);
     add("project_inspect",
         "Document ID, generation, setup, plates, objects, issues and cached slices. Page through the active or selected plate.",
         plus(page, {{"plate_id", text()}, {"draft_id", text()}}));
@@ -352,9 +379,12 @@ Json tools()
          object({{"action", choice({"pause", "resume", "stop"})}, {"printer_id", text()}, {"job_id", text()}},
                 {"action", "printer_id", "job_id"})});
     Names actions;
-    for (const auto& variant : printer_actions)
+    for (auto& variant : printer_actions) {
+        variant["properties"]["workspace_id"] = text(workspace_id_size, workspace_id_size);
+        variant["required"].push_back("workspace_id");
         for (const auto& action : variant.at("properties").at("action").at("enum"))
             actions.push_back(action.get<std::string>());
+    }
     add("printer_request",
         "Shared window with printer permission. Use discover to search LAN, check for configured printers or last for the live or saved "
         "printer. With printer_id use status for a shared watch (age_ms), refresh to reconnect, monitor or colors to open GTK. "
@@ -454,7 +484,7 @@ Json request(const std::string& message)
         require(depth <= 32, "Too deeply nested");
         return true;
     });
-    require(call.at("version") == 1, "Unsupported local protocol");
+    require(call.at("version") == bridge_version, "Unsupported local protocol");
     auto name = call.at("name").get<std::string>();
     require(catalog().contains(name), "Unknown tool");
     auto& args = call.at("arguments");
@@ -493,8 +523,9 @@ Json capabilities(const Json& args)
         {"limits", "Native projects store meshes. Side features are planar, painting uses whole triangles, cuts use XYZ axes, arrangement "
                    "uses bounding boxes. No vendor cloud or farm functions."},
         {"workflow",
-         "Inspect for document_id and generation. Pass both as document_id and expected_generation to changes. Preview then render draft, "
-         "commit with a fresh operation_id. Inspect issues, slice, poll job_status, inspect layers. Save before exit."},
+         "Use workspace_create or instance_attach. Pass the returned workspace_id on each project call. Inspect for document_id and "
+         "generation. Pass both as document_id and expected_generation to changes. Preview then render draft, "
+         "commit with a fresh operation_id. Inspect issues, slice, poll job_status, inspect layers. Save before workspace_close."},
         {"safety", "Commands need approval in Output Settings. Printer review is a request only. A person checks the physical printer and "
                    "starts in GTK. Never retry an uncertain transfer."},
         {"example",

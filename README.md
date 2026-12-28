@@ -67,10 +67,12 @@ Build with `cmake --preset gnome -DKLEIN_MCP=ON` and then
 CMake 3.23+ and adds `build-gnome/bin/slicer-klein-mcp` and the
 **Agent Sharing…** menu. Sharing starts off.
 
-A local MCP client can build a private project or request access to a
-specific window. It can inspect settings, preview edits, pick surfaces in
-PNG views and inspect actual sliced paths. With a separate printer grant,
-it can read status and request native print review or job controls.
+A local MCP client can work on multiple private projects and shared windows.
+Use `workspace_create` or `instance_attach` and pass the returned
+`workspace_id` with each project call. The agent can inspect settings,
+preview edits, pick surfaces in PNG views and inspect actual sliced paths.
+With a separate printer grant, it can read status and request native print
+review or job controls.
 A person confirms each action in Slicer Klein. The printer camera and
 light stay local to GTK. See the [MCP guide](agents/mcp.md) for
 Codex setup, file access, the key tag example and simulator tests.

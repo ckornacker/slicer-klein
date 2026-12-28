@@ -1,8 +1,11 @@
 #pragma once
+#include <atomic>
 #include <memory>
 #include <string>
 
 namespace SlicerKlein::App::Automation {
+constexpr int    bridge_version    = 2;
+constexpr size_t workspace_id_size = 36;
 constexpr size_t request_limit = 1024 * 1024, response_limit = 16 * 1024 * 1024;
 std::string      definitions();
 std::string      runtime();
@@ -15,8 +18,9 @@ class Connection
 public:
     explicit Connection(const std::string& root);
     ~Connection();
-    std::string invoke(const std::string& message);
-    void        reset_cancel();
-    void        cancel();
+    // Serialize calls for the same workspace. Different IDs may run concurrently.
+    std::string invoke(const std::string& message, const std::atomic_bool& stop);
+    // Drop a newly allocated workspace if cancellation prevents delivery of its ID.
+    void abandon(const std::string& id);
 };
 } // namespace SlicerKlein::App::Automation

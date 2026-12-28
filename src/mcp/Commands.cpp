@@ -6,18 +6,13 @@
 #include <glib.h>
 
 namespace SlicerKlein::App::Automation {
-void Session::grant_files(const fs::path& directory)
+Exchange::Exchange(const fs::path& directory)
 {
-    require(directory_fd < 0, "Exchange directory already set.");
     directory_fd = open(directory.c_str(), O_DIRECTORY | O_CLOEXEC | O_PATH);
     require(directory_fd >= 0, "Choose an accessible exchange directory.");
     root = fs::path("/proc/self/fd") / std::to_string(directory_fd);
 }
-Session::~Session()
-{
-    if (directory_fd >= 0)
-        close(directory_fd);
-}
+Exchange::~Exchange() { close(directory_fd); }
 
 File::File(const fs::path& root, const std::string& name, bool reading)
 {
