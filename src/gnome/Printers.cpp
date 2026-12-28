@@ -677,6 +677,8 @@ void Window::show_printer(const Report& data)
             gtk_widget_set_sensitive(choice.first, false);
     };
     auto controls = [=](Lan::Action action, Grant grant) {
+        if (printer_dialog != f.dialog || !printers.matches(report->device) || printers.monitor->controlling() || report->task.empty())
+            return;
         const auto   status     = report->status;
         bool         paused     = status == Status::Paused;
         bool         stopping   = action == Lan::Action::Stop;

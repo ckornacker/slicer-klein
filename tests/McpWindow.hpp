@@ -58,7 +58,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     pump(500);
     auto instances = call("instances_list").at("instances");
     require(std::find(instances.begin(), instances.end(), id) != instances.end(), "Missing shared window");
-    auto pair = [&](bool grant) {
+    auto pair = [&](bool edit_grant, bool printer_grant) {
         auto pending = invoke("instance_attach", {{"instance_id", id}});
         pump(650);
         auto dialog = visible();
@@ -70,21 +70,22 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         auto printer = row(GTK_WIDGET(dialog), "Request LAN checks and printer dialogs");
         require(edits && printer && !adw_switch_row_get_active(ADW_SWITCH_ROW(edits)) && !adw_switch_row_get_active(ADW_SWITCH_ROW(printer)),
                 "Unsafe grants");
-        if (grant) {
-            adw_switch_row_set_active(ADW_SWITCH_ROW(edits), true);
-            adw_switch_row_set_active(ADW_SWITCH_ROW(printer), true);
-            capture(w, "agent-permissions");
+        adw_switch_row_set_active(ADW_SWITCH_ROW(edits), edit_grant);
+        adw_switch_row_set_active(ADW_SWITCH_ROW(printer), printer_grant);
+        if (edit_grant) {
+            if (printer_grant && !lan.checks)
+                capture(w, "agent-permissions");
             auto directory = row(GTK_WIDGET(dialog), "Exchange directory (optional)");
             require(directory && GTK_IS_EDITABLE(directory), "Missing directory grant");
             gtk_editable_set_text(GTK_EDITABLE(directory), exchange.c_str());
         }
         gtk_widget_activate(adw_dialog_get_default_widget(dialog));
         auto permissions = collect(std::move(pending));
-        require(permissions.at("live") && permissions.at("write") == grant && permissions.at("printer_review") == grant,
+        require(permissions.at("live") && permissions.at("write") == edit_grant && permissions.at("printer_review") == printer_grant,
                 "Unexpected grants");
         pump(550);
     };
-    pair(false);
+    pair(false, false);
     auto p              = call("project_inspect");
     auto input          = revision(p);
     input["operations"] = Json::parse(R"([{"op":"shape","kind":"key_tag"}])");
@@ -94,7 +95,13 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     require(!call("capabilities").at("printing").at("granted") && lan.checks == 0, "Printer access without a grant");
     call("instance_attach");
     pump(400);
-    pair(true);
+    pair(true, false);
+    call("printer_request", {{"action", "last"}}, true);
+    call("desktop_request", {{"action", "printer-status"}}, true);
+    require(!lan.checks, "Edit grant allowed a printer connection");
+    call("instance_attach");
+    pump(400);
+    pair(true, true);
     auto draft = call("edit_preview", input);
     require(w.project().plate().parts.empty(), "Preview changed live state");
     auto commit            = revision(p);
@@ -173,7 +180,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     connection.reset_cancel();
     pump(470);
     require(!w.working() && lan.cancellations == 1, "Disconnected search was not cancelled");
-    pair(true);
+    pair(true, true);
     act("printer-status");
     require(w.working(), "Expected an in-progress GTK search");
     call("instance_attach");
@@ -182,7 +189,8 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     act("cancel");
     require(!w.working() && lan.cancellations == 2, "User search cancellation failed");
     lan.check_delay_ms = 100;
-    pair(true);
+    pair(false, true);
+    call("desktop_view", view, true);
 
     auto reports  = request("discover");
     auto redacted = [&](const Json& data) {
@@ -245,7 +253,8 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     pump(400);
     approve();
     require(!lan.sent && !visible() && lan.print_attempts == 0, "Revoked review sent a print");
-    pair(true);
+    capture(w, "agent-review-expired");
+    pair(true, true);
     inspect();
     print["printer_id"] = request("last").at("printers").front().at("printer_id");
     for (auto [error, expected] :
@@ -298,15 +307,23 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     control("pause");
     pump(550);
     lan.change_task();
+    lan.change_task();
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(visible()), "apply");
     dismiss();
     require(lan.controls.empty() && ADW_IS_ALERT_DIALOG(visible()), "Applied a control to a replacement job");
     dismiss();
+    auto confirm_control = [&](const char* action) {
+        auto count = lan.controls.size();
+        control(action);
+        pump(550);
+        require(ADW_IS_ALERT_DIALOG(visible()) && lan.controls.size() == count, "Bypassed control confirmation");
+        auto dialog = ADW_ALERT_DIALOG(visible());
+        require(!g_strcmp0(adw_alert_dialog_get_default_response(dialog), "cancel"), "Unsafe control default");
+        adw_alert_dialog_set_close_response(dialog, "apply");
+        dismiss();
+    };
     live = status();
-    control("pause");
-    pump(550);
-    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(visible()), "apply");
-    dismiss();
+    confirm_control("pause");
     require(lan.controls == std::vector<App::Lan::Action>{App::Lan::Action::Pause} && status().at("can_resume"), "Missing confirmed pause");
     // Open video from GTK only. Agent reads must preserve both native views.
     require(lan.streams == 0 && lan.changes.empty(), "Agent touched printer peripherals");
@@ -336,6 +353,21 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     lan.disconnect();
     selected("status", true);
     control("resume", true);
+    dismiss();
+    refresh();
+    auto reconnected = status();
+    require(reconnected.at("job_id") != live.at("job_id"), "Job handle survived reconnection");
+    control("resume", true);
+    live = reconnected;
+    confirm_control("resume");
+    require(status().at("can_stop") && status().at("status") == "printing", "Missing confirmed resume");
+    confirm_control("stop");
+    auto idle = status();
+    using App::Lan::Action;
+    require(idle.at("status") == "idle" && !idle.contains("job_id") && !idle.at("can_stop") &&
+                lan.controls == std::vector<Action>{Action::Pause, Action::Resume, Action::Stop},
+            "Unexpected or repeated control");
+    control("stop", true);
     dismiss();
     lan.change_device();
     selected("refresh", true);
