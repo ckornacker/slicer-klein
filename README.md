@@ -7,7 +7,15 @@ GTK 4 and libadwaita application. You can export a job without a printer
 connection or account. Start with [a key tag](#design-a-key-tag) or follow
 [the first print walkthrough](#from-first-model-to-g-code).
 
+Choose your printer and nozzle in **Print Setup**. Slicer Klein reads the
+installed Anycubic Slicer Next profiles. The tested Linux bundle includes
+16 models and 39 nozzle profiles across the Kobra 1, 2, 3, 4, S1 and X
+families. All can slice locally and export G-code or sliced 3MF.
+
 The reference setup is the **Kobra 4 with a 0.4 mm nozzle and PLA**.
+If it is absent, a new installation prefers an available 0.4 mm profile.
+Use **Print Setups** to save your own default. Saved projects require their
+exact printer and nozzle profile.
 [Local network printing](#local-network-printing) is experimental.
 The [workflow comparison](GNOME-FEATURE-GAPS.md) covers 57 tasks and their
 limitations.
@@ -186,9 +194,9 @@ the whole import. To edit a saved Slicer Klein project in place, use
    layer. Try **Single layer** with the top view. Open the layer menu to
    filter paths, trace individual extrusions, inspect estimates or add an
    action at that height. Review the new slice after changing an action.
-5. On a Kobra 4, choose **Print…** (**Ctrl+P**) to [send the active plate
-   over LAN](#local-network-printing). For USB, the save icon (**Ctrl+E**)
-   exports the G-code. **Export → Sliced 3MF** saves a `.gcode.3mf` package
+5. Choose **Export G-code** (**Ctrl+E**) for USB. On a compatible printer
+   you can also choose **Print…** (**Ctrl+P**) to [send the active plate
+   over LAN](#local-network-printing). **Export → Sliced 3MF** saves a `.gcode.3mf` package
    when available. Inspect previously sliced 3MF or G-code from
    **Inspect G-code or Sliced 3MF**. This viewer leaves the editable project
    and its exportable job intact. Verify nozzle, bed, material, slot mapping
@@ -338,9 +346,10 @@ earlier shapes or text.
 - **Ctrl+F** opens searchable advanced settings. Search by label, group or
   serialized key such as `wall_loops`. Apply commits a draft as one edit.
   **Print Setups** manages named settings and the default for new projects.
-- With compatible Kobra 4 PLA, **Filament Slots** sets spool colors and
-  profiles. Slot 1 follows Print Setup. Assign other slots to models,
-  parts or painted faces. Use 5–8 only with a second feeder. The plate menu
+- With a compatible PLA profile and automatic filament changes, **Filament
+  Slots** sets spool colors and profiles. Slot 1 follows Print Setup.
+  Assign other slots to models, parts or painted faces. Use only slots
+  available on your printer and feeders, up to eight. The plate menu
   also sets filament order, flushing volumes and tower position. In **Filament
   Order**, set the first layer and use **+** for later ranges. Specify each
   active slot once, such as `2 1`. Clear a range’s order to remove it. Leave room
@@ -392,11 +401,17 @@ setups before sending a job.
 
 ## Local network printing
 
-**Experimental on Kobra 4.** Slicer Klein builds its own C++ LAN client from
+**Experimental.** The LAN client recognizes the Kobra 3, 3 V2, 3 Max,
+3 Max V2, 4, S1, S1 Max and X. Firmware must support LAN Mode. For
+Kobra 1 and 2 models, use **Export G-code**. The printer's model ID and
+reported names must agree with the selected profile before a transfer.
+
+Slicer Klein builds its own C++ LAN client from
 the [community protocol documentation](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
 It runs locally without Python, a cloud account or an Anycubic network plugin.
 The GTK workflow and network protocol have been tested with simulated printers.
-Printing, live video and camera light control still need supervised validation on a physical Kobra 4.
+Printing and live video still need supervised validation on physical printers.
+Camera light control is specific to the Kobra 4.
 
 ### Set up once
 
@@ -416,7 +431,7 @@ missing. Printing and status updates work independently of video playback.
    On the printer, enable **Settings → Network → LAN Mode** and note its IP
    address. This disconnects Anycubic cloud services. See the
    [Kobra 4 LAN guide](https://help.anycubic.com/en/fdm-3d-printer/kobra-4-combo/lan-connection-guide).
-2. Slice a Kobra 4 plate in **Preview**. Inspect the first layer, supports,
+2. Slice the plate for your printer in **Preview**. Inspect the first layer, supports,
    custom commands and filament changes. Choose **Print…** or **Ctrl+P**.
    Only the current project slice can be sent. External jobs opened in the
    viewer and post-processed copies are separate.

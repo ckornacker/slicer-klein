@@ -209,6 +209,154 @@ TEST_CASE("Preview distinguishes travel, retraction, extrusion and arcs")
     REQUIRE_THROWS(parse_gcode("G1 X0 Y1", false));
 }
 
+TEST_CASE("A catalog without the reference printer chooses only compatible installed defaults")
+{
+    Temp temp;
+    for (auto directory : {"machine", "filament", "process"})
+        fs::create_directory(temp.path / directory);
+    std::ofstream(temp.path / "machine" / "base.json") << R"({
+        "name":"Base", "printer_model":"Anycubic Example", "single_extruder_multi_material":"1",
+        "printable_area":["0x0","250x0","250x230","0x230"], "printable_height":"290",
+        "min_layer_height":["0.05"], "max_layer_height":["0.3"],
+        "default_print_profile":"Standard @Missing", "default_filament_profile":["Missing"]
+    })";
+    std::ofstream(temp.path / "machine" / "small.json") << R"({
+        "name":"Small", "inherits":"Base", "instantiation":"true", "nozzle_diameter":["0.2"],
+        "change_filament_gcode":"; T[next_extruder]\nM600"
+    })";
+    std::ofstream(temp.path / "machine" / "standard.json") << R"({
+        "name":"Standard", "inherits":"Base", "instantiation":"true", "nozzle_diameter":["0.4"],
+        "change_filament_gcode":"T[next_extruder] ; change tool"
+    })";
+    std::ofstream(temp.path / "process" / "process.json") << R"({
+        "name":"Normal", "compatible_printers":["Small","Standard"], "instantiation":"true"
+    })";
+    std::ofstream(temp.path / "filament" / "filament.json") << R"({
+        "name":"Test PLA", "compatible_printers":["Small","Standard"], "instantiation":"true", "filament_type":["PLA"],
+        "nozzle_temperature":["215"], "nozzle_temperature_range_low":["190"], "nozzle_temperature_range_high":["225"]
+    })";
+    Profiles profiles(temp.path);
+    auto     p = profiles.defaults();
+    CHECK(p.machine == "Standard");
+    CHECK(p.process == "Normal");
+    CHECK(p.filament == "Test PLA");
+    CHECK(profiles.machine(p).bed == Vec(250, 230, 290));
+    CHECK_FALSE(profiles.machine(p).supports_lan_printing());
+    CHECK(profiles.supports_slots(p));
+    p.plate().overrides["nozzle_temperature"] = "212";
+    profiles.validate(p);
+    p.plate().overrides["nozzle_temperature"] = "226";
+    CHECK_THROWS(profiles.validate(p));
+    CHECK_THROWS(profiles.defaults("Missing"));
+    CHECK_THROWS(profiles.defaults(""));
+    auto small = profiles.defaults("Small");
+    CHECK_FALSE(profiles.supports_slots(small));
+    CHECK(profiles.compatible_slots(small).empty());
+    small.plate().parts              = {sample_part()};
+    small.plate().parts.front().slot = 2;
+    CHECK_THROWS(profiles.validate(small));
+    small.plate().parts.front().slot = 1;
+    small.plate().changes            = {{1, 1}};
+    CHECK_THROWS(profiles.validate(small));
+    small.plate().changes = {{1, 0}};
+    CHECK_NOTHROW(profiles.validate(small));
+}
+
+TEST_CASE("Every installed Anycubic nozzle slices with its own temperature and cooling controls", "[installed][catalog]")
+{
+    Profiles profiles(vendor);
+    auto     model = load_mesh(cube);
+    model.scale    = .3f;
+    for (auto& file : fs::directory_iterator(vendor / "machine")) {
+        if (file.path().extension() != ".json")
+            continue;
+        auto raw = nlohmann::json::parse(std::ifstream(file.path()));
+        if (raw.value("instantiation", "") != "true")
+            continue;
+        INFO(file.path());
+        auto  p      = profiles.defaults(raw.at("name"));
+        auto& m      = profiles.machine(p);
+        auto  fields = profiles.fields(p);
+        auto  key    = [&](std::string base) {
+            std::string match;
+            for (auto& f : fields)
+                if (f.key == base || f.key == base + "_BRASS" || f.key == base + "_HS") {
+                    CHECK(match.empty());
+                    match = f.key;
+                }
+            REQUIRE_FALSE(match.empty());
+            return match;
+        };
+        p.overrides[key("nozzle_temperature_initial_layer")] = "215";
+        p.plate().overrides[key("nozzle_temperature")]       = "210";
+        p.overrides[key("fan_min_speed")]                    = "37";
+        model.place(m.bed.x() / 2, m.bed.y() / 2);
+        p.plate().parts = {model};
+        auto output     = slice(profiles, p, engine, false);
+        CHECK(output.machine == m.name);
+        CHECK(output.gcode.find("; printer_model = " + m.model + "\n") != std::string::npos);
+        CHECK(output.gcode.find("; nozzle_temperature_initial_layer = 215\n") != std::string::npos);
+        CHECK(output.gcode.find("; nozzle_temperature = 210\n") != std::string::npos);
+        CHECK(output.gcode.find("; fan_min_speed = 37\n") != std::string::npos);
+        Temp temp;
+        auto path = temp.path / "job.gcode.3mf";
+        export_package(path, output);
+        auto reopened = open_project(path, {}, &profiles);
+        CHECK(reopened.format == ProjectFormat::Presets);
+        CHECK(reopened.project.machine == m.name);
+        if (m.supports_lan_printing()) {
+            Lan::PrintRequest request;
+            request.profile = {m.name, m.model, m.nozzle};
+            request.paints  = Lan::slice_paints(output.gcode);
+            request.gcode   = std::make_shared<const std::string>(std::move(output.gcode));
+            CHECK_NOTHROW(Lan::validate_slice(request));
+        }
+    }
+}
+
+TEST_CASE("Installed automatic tool changes produce separate toolpaths", "[installed][catalog]")
+{
+    Profiles profiles(vendor);
+    for (auto& [name, m] : profiles.machines()) {
+        INFO(name);
+        auto p = profiles.defaults(name);
+        auto a = load_mesh(cube), b = load_mesh(cube);
+        a.scale = b.scale = .35f;
+        a.place(75, 90);
+        b.place(150, 145);
+        b.slot          = 2;
+        p.plate().parts = {a, b};
+        if (!profiles.supports_slots(p)) {
+            CHECK_FALSE(m.supports_lan_printing());
+            CHECK(profiles.compatible_slots(p).empty());
+            CHECK_THROWS(profiles.validate(p));
+            continue;
+        }
+        REQUIRE_FALSE(profiles.compatible_slots(p).empty());
+        auto result = slice(profiles, p, engine, false);
+        CHECK(std::any_of(result.paths.begin(), result.paths.end(),
+                          [](auto& path) { return path.slot == 2 && path.feature == Feature::Wall && std::abs(path.end.x() - 150) < 4; }));
+        CHECK(Lan::slice_paints(result.gcode).size() == 2);
+    }
+}
+
+TEST_CASE("A smaller multicolor printer keeps compatible assignments and resets an out-of-bed tower", "[installed][catalog]")
+{
+    Profiles profiles(vendor);
+    auto     large                   = profiles.defaults("Anycubic Kobra 3 Max 0.4 nozzle");
+    large.plate().parts              = {sample_part()};
+    large.plate().parts.front().slot = 2;
+    large.plate().tower_y            = 350;
+    profiles.validate(large);
+    auto small   = profiles.defaults("Anycubic Kobra S1 0.4 nozzle");
+    small.plates = large.plates;
+    CHECK_THROWS(profiles.validate(small));
+    CHECK_FALSE(profiles.adapt_settings(small, large).empty());
+    CHECK(small.plate().parts.front().slot == 2);
+    CHECK(small.plate().tower_y < profiles.machine(small).bed.y());
+    profiles.validate(small);
+}
+
 TEST_CASE("Kobra 4 profiles and real engine output agree", "[installed]")
 {
     Profiles profiles(vendor);
@@ -235,7 +383,7 @@ TEST_CASE("Kobra 4 profiles and real engine output agree", "[installed]")
         auto result = slice(profiles, p, engine, false);
         REQUIRE(result.paths.front().temperature == Approx(215));
         Lan::PrintRequest request;
-        request.machine = p.machine;
+        request.profile = {p.machine, profiles.machine(p).model, profiles.machine(p).nozzle};
         request.gcode   = std::make_shared<const std::string>(result.gcode);
         request.paints  = Lan::slice_paints(result.gcode);
         CHECK_NOTHROW(Lan::validate_slice(request));

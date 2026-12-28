@@ -249,6 +249,79 @@ Silhouette silhouette(GtkWidget* canvas, int min_width = 100)
     return {middle, span(width / 2, width, height), double(horizontal(height / 2 + offset)) / horizontal(height / 2 - offset)};
 }
 
+void exercise_printers(Window& w, Test::MockPrinter& lan)
+{
+    auto map     = G_ACTION_GROUP(w.window());
+    auto enabled = [&](const char* name) { return g_action_group_get_action_enabled(map, name); };
+    auto act     = [&](const char* name) {
+        require(enabled(name), std::string("Disabled: ") + name);
+        g_action_group_activate_action(map, name, nullptr);
+        wait(w);
+    };
+    auto select = [&](const char* name) {
+        auto printer = ADW_COMBO_ROW(row(w.widget("setup"), "Printer model"));
+        auto models  = GTK_STRING_LIST(adw_combo_row_get_model(printer));
+        for (unsigned i = 0; i < g_list_model_get_n_items(G_LIST_MODEL(models)); ++i)
+            if (!g_strcmp0(gtk_string_list_get_string(models, i), name)) {
+                adw_combo_row_set_selected(printer, i);
+                require(w.project().machine == std::string("Anycubic ") + name + " 0.4 nozzle", "Wrong machine default");
+                return;
+            }
+        throw std::runtime_error(std::string("Missing printer model: ") + name);
+    };
+    select("Kobra 2 Max");
+    act("sample");
+    act("slice");
+    require(w.preview() && enabled("export") && !enabled("print") && !enabled("slots"), "Incorrect single-spool actions");
+    capture(w, "kobra2-max-preview");
+    select("Kobra S1");
+    require(!w.preview() && !enabled("export") && !enabled("print") && enabled("slots"), "Stale slice or missing slots");
+    act("home");
+    capture(w, "s1-setup");
+    act("slice");
+    require(w.preview() && w.preview()->machine == w.project().machine && enabled("print"), "LAN preview unavailable");
+    auto dialog = [&] {
+        auto current = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window()));
+        require(current, "Missing printer dialog");
+        return GTK_WIDGET(current);
+    };
+    auto find_printer = [&](bool by_address) {
+        act("print");
+        if (by_address) {
+            gtk_editable_set_text(GTK_EDITABLE(row(dialog(), "Printer IP addresses")), lan.address().c_str());
+            require(gtk_widget_activate(adw_dialog_get_default_widget(ADW_DIALOG(dialog()))), "Cannot check address");
+            pump(400);
+        } else {
+            auto find = row(dialog(), "Find Printers");
+            require(find, "Missing discovery action");
+            adw_action_row_activate(ADW_ACTION_ROW(find));
+        }
+        wait(w);
+        auto studio = row(dialog(), "Studio  ·  192.168.10.42");
+        require(studio, "Missing simulated device");
+        return studio;
+    };
+    for (bool by_address : {false, true}) {
+        require(!gtk_widget_is_sensitive(find_printer(by_address)), "A different printer model can receive this slice");
+        require(!lan.selected && !std::filesystem::exists(Gnome::config_directory() / "last-printer"),
+                "Wrong model became the selected printer");
+        adw_dialog_close(ADW_DIALOG(dialog()));
+        pump(480);
+    }
+    auto s1  = lan.sample();
+    s1.model = "Anycubic Kobra S1";
+    lan.publish(s1);
+    auto studio = find_printer(false);
+    require(gtk_widget_is_sensitive(studio), "Matching printer unavailable");
+    adw_action_row_activate(ADW_ACTION_ROW(studio));
+    pump(500);
+    require(row(dialog(), w.project().machine.c_str()) && button_named(dialog(), "Start Print"), "Missing reviewed S1 profile");
+    capture(w, "s1-review");
+    adw_dialog_close(ADW_DIALOG(dialog()));
+    pump(480);
+    require(!lan.sent && !lan.selected, "Dismissed review sent a job or kept a device");
+}
+
 void exercise_plate(Window& w)
 {
     auto act = [&](const char* name) {
@@ -2020,6 +2093,8 @@ int main()
             exercise_monitor_ui(w, lan);
         else if (g_getenv("SLICER_TEST_PLATE"))
             exercise_plate(w);
+        else if (g_getenv("SLICER_TEST_PRINTERS"))
+            exercise_printers(w, lan);
 #ifdef KLEIN_MCP
         else if (g_getenv("SLICER_TEST_MCP"))
             exercise_mcp(w, lan);

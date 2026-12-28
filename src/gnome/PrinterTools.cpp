@@ -177,7 +177,7 @@ Json PrinterTools::describe(const std::string& id)
     auto  age  = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - entry.received).count();
     Json  row  = {{"printer_id", id},
                   {"status", status_name(r.status)},
-                  {"kobra", r.kobra},
+                  {"kobra", r.supported},
                   {"model", r.model},
                   {"metrics", metrics},
                   {"slots", slots},
@@ -186,7 +186,8 @@ Json PrinterTools::describe(const std::string& id)
                   {"can_pause", can_control(r, Lan::Action::Pause)},
                   {"can_resume", can_control(r, Lan::Action::Resume)},
                   {"can_stop", can_control(r, Lan::Action::Stop)},
-                  {"can_start_review", p.can_select(grant, r) && available() && !r.error && r.status == Status::Idle && preview_ready()},
+                  {"can_start_review", p.can_select(grant, r) && available() && !r.error && r.status == Status::Idle && preview_ready() &&
+                                           r.matches(window.profiles->machine(window.project()).model)},
                   {"can_start_unattended", false}};
     if (live && available() && may_start()) {
         try {
@@ -322,6 +323,7 @@ Json PrinterTools::print(const std::string& name, const Json& a)
         auto& p      = window.printers;
         auto  report = lookup(id).report;
         require(preview_ready(), "Open the current slice in Preview first.");
+        require(report.matches(window.profiles->machine(window.project()).model), "Choose a printer matching the current slice.");
         std::optional<Lan::PrintRequest> command;
         if (direct)
             command = unattended_request(report);

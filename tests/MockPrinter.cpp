@@ -12,7 +12,7 @@ MockPrinter::MockPrinter()
     report.name         = "Studio";
     report.model        = "Anycubic Kobra 4";
     report.firmware     = "1.2.1.3";
-    report.kobra        = true;
+    report.supported    = true;
     report.camera       = Lan::CameraAvailability::Present;
     report.camera_light = false;
     report.nozzle       = 26;
@@ -71,6 +71,7 @@ void MockPrinter::execute(Lan::Command command, Lan::Progress progress, Lan::Com
 {
     g_assert(selected);
     if (auto print = std::get_if<Lan::PrintRequest>(&command)) {
+        g_assert(report.matches(print->profile.model));
         g_assert(print->device.fingerprint == report.device.fingerprint);
         g_assert(print->paints.size() == 1 && print->paints.front().material == "PLA");
         g_assert(print->targets.size() == 1);

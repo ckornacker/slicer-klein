@@ -171,7 +171,7 @@ The non-interactive guide overlay projects axis labels from the same
 ## Local network printing
 
 - [Printers.cpp](../src/gnome/Printers.cpp) owns discovery, review, status
-  and history. Only Preview with a current Kobra 4 result enables `win.print`.
+  and history. Only Preview with a current LAN-capable profile enables `win.print`.
   Preserve the readiness switch, one explicit Start Print and Cancel as the
   default for controls. A saved address never authorizes a command.
 - [PrinterCoordinator.cpp](../src/gnome/PrinterCoordinator.cpp) owns the
@@ -237,8 +237,9 @@ The non-interactive guide overlay projects axis labels from the same
   a programmatic widget update. Keep peripheral failures independent of
   print controls.
 - Follow the [community protocol, section 7.3](https://github.com/Nino6689/anycubic-lan/blob/main/docs/PROTOCOL.md).
-  [Protocol.cpp](../src/application/lan/Protocol.cpp) checks model ID 20028,
-  identity, idle state, nozzle metadata and the G-code's zero-based
+  [Protocol.cpp](../src/application/lan/Protocol.cpp) checks the
+  [LAN model ID](../src/application/lan/Models.hpp), reported names, identity,
+  idle state, reviewed machine and nozzle metadata and the G-code's zero-based
   `paint_info`. Match one external spool or distinct slots on ACE box 0.
   Require fresh `info.project` before a print command. For starts, wait for
   the selected feeder's inventory or the external sensor fields previously
@@ -279,7 +280,8 @@ appstreamcli validate --no-net build-gnome/staged/share/metainfo/*.xml
 | Suite | Coverage and dependencies |
 | --- | --- |
 | gnome-workspace | [Catch2](../tests/WorkspaceTests.cpp) checks state, cache keys, geometry, parser, exports and generated archive fixtures. |
-| gnome-kobra | Same binary with the installed tag. Uses real CLI slices and profiles. Check all four nozzle variants, materials, layer actions and negative geometry. |
+| gnome-kobra | Same binary with the installed tag. The catalog cases slice each installed machine profile, reopen the package and check multicolor paths on automatic filament change setups. Also checks materials, layer actions and negative geometry. |
+| gnome-printers | GTK switches from a Kobra 2 Max to a Kobra S1, verifies export and LAN actions, rejects a mismatched mock and checks the matching print review. |
 | gnome-ui | [UITests.cpp](../tests/UITests.cpp) drives the compiled window, performs real slices and optionally captures screenshots. Inspect output for GTK warnings, clipping, stale jobs and inaccessible controls. |
 | gnome-open | Checks initial and subsequent 3MF and STL opens, missing STEP support, cancel, plate locks, adding models with undo, and independent project windows. |
 | gnome-monitor | Tests GTK playback of a non-seekable H.264 stream, native dimensions, end of stream, malformed media, stalls, retry, light changes and refusals, disconnect, Prepare access, session teardown and the saved status shortcut. For a fullscreen round trip use a windowed Wayland compositor. Kiosk mode keeps all windows fullscreen. |

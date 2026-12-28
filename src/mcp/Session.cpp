@@ -338,7 +338,12 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
     if (name == "profiles_list") {
         Json out = {{"machines", Json::array()}};
         for (auto& [key, m] : profiles->machines())
-            out["machines"].push_back({{"machine", key}, {"bed_mm", xyz(m.bed)}, {"nozzle", m.nozzle}});
+            out["machines"].push_back({{"machine", key},
+                                       {"model", m.model},
+                                       {"bed_mm", xyz(m.bed)},
+                                       {"nozzle", m.nozzle},
+                                       {"lan_printing", m.supports_lan_printing()},
+                                       {"automatic_filament_changes", m.tool_changes}});
         auto  setup             = profiles->defaults(a.value("machine", p.machine));
         auto& m                 = profiles->machine(setup);
         out["machine"]          = m.name;
@@ -558,7 +563,7 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
             auto output = lookup(a.at("slice_id"), results);
             require(output != external && results.count(p.active) && results.at(p.active) == output && output->machine == p.machine &&
                         profiles->machine(p).supports_lan_printing(),
-                    "Select the active Kobra 4 project slice. External jobs cannot be printed.");
+                    "Select the active project slice for a compatible LAN printer. External jobs cannot be printed.");
         }
     } else
         require((name == "desktop_request" || name == "desktop_view") && writable, "Desktop access not granted.");

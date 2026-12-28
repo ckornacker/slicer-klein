@@ -1406,8 +1406,8 @@ msgstr "Adressen ändern"
 msgid "Printer Mismatch"
 msgstr "Falscher Drucker"
 
-msgid "This plate requires an Anycubic Kobra 4."
-msgstr "Diese Platte erfordert einen Anycubic Kobra 4."
+msgid "Choose a printer that matches this plate."
+msgstr "Wählen Sie einen Drucker, der zu dieser Platte passt."
 
 msgid "The printer must be idle before you can send this plate."
 msgstr "Sie können diese Platte erst senden, wenn der Drucker bereit ist."
@@ -1424,8 +1424,17 @@ msgstr "Legen Sie für jede Farbe eine PLA-Spule in das erste ACE ein und prüfe
 msgid "Review Print"
 msgstr "Druck prüfen"
 
-msgid "Idle  ·  Kobra 4  ·  Local network"
-msgstr "Bereit  ·  Kobra 4  ·  Lokales Netzwerk"
+msgid "Multiple slots require a printer with automatic filament changes and a compatible PLA profile."
+msgstr "Mehrere Plätze erfordern einen Drucker mit automatischem Filamentwechsel und ein kompatibles PLA-Profil."
+
+msgid "Prime tower position"
+msgstr "Position des Reinigungsturms"
+
+msgid "Match the PLA spools available on your printer. Set slot 1 in Print Setup."
+msgstr "Ordnen Sie die verfügbaren PLA-Spulen Ihres Druckers zu. Legen Sie Platz 1 in den Druckeinstellungen fest."
+
+msgid "Review the printer defaults before slicing. You can save a replacement setup from the main menu."
+msgstr "Prüfen Sie vor dem Slicen die Druckervorgaben. Im Hauptmenü können Sie neue Druckeinstellungen speichern."
 
 msgid "Slicing warning"
 msgstr "Warnung beim Slicen"
@@ -1616,8 +1625,8 @@ msgstr "Drucker nicht erreichbar. Prüfen Sie die Adresse und den LAN-Modus und 
 msgid "4. Print the plate"
 msgstr "4. Platte drucken"
 
-msgid "For Kobra 4, choose Print in Preview (Ctrl+P) and review the loaded spools. Use Export G-code (Ctrl+E) for USB."
-msgstr "Wählen Sie für den Kobra 4 in der Vorschau „Drucken“ (Strg+P) und prüfen Sie die eingelegten Spulen. Für USB wählen Sie „G-Code exportieren“ (Strg+E)."
+msgid "Use Export G-code (Ctrl+E) for USB. For compatible LAN printers, choose Print in Preview (Ctrl+P) and review the loaded spools."
+msgstr "Für USB wählen Sie „G-Code exportieren“ (Strg+E). Für kompatible LAN-Drucker wählen Sie in der Vorschau „Drucken“ (Strg+P) und prüfen die eingelegten Spulen."
 
 msgid "Print…"
 msgstr "Drucken…"

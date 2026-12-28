@@ -26,9 +26,8 @@ inline const std::vector<std::string> schemes  = {"feature", "slot", "speed", "f
 inline const std::vector<std::string> markers  = {"travel", "retract", "prime", "wipe", "seam"};
 inline const std::vector<std::string> brushes  = {"triangle", "brush", "coplanar", "band", "connected", "gaps"};
 inline const std::vector<std::string> calibration =
-    {"outer_wall_speed",           "filament_flow_ratio",           "pressure_advance",
-     "filament_retraction_length", "filament_max_volumetric_speed", "outer_wall_jerk",
-     "outer_wall_acceleration",    "nozzle_temperature_BRASS",      "nozzle_temperature_HS"};
+    {"outer_wall_speed", "filament_flow_ratio",     "pressure_advance",   "filament_retraction_length", "filament_max_volumetric_speed",
+     "outer_wall_jerk",  "outer_wall_acceleration", "nozzle_temperature", "nozzle_temperature_BRASS",   "nozzle_temperature_HS"};
 inline size_t index_of(const std::vector<std::string>& choices, const std::string& key)
 {
     auto it = std::find(choices.begin(), choices.end(), key);

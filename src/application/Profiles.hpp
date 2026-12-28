@@ -1,5 +1,6 @@
 #pragma once
 #include "Workspace.hpp"
+#include "lan/Models.hpp"
 
 namespace SlicerKlein::App {
 // Optional display assets from the model profile, shared by its nozzle variants.
@@ -15,7 +16,8 @@ struct Machine
     double                   minimum, maximum;
     std::vector<std::string> processes, filaments;
     BedAssets                assets;
-    bool                     supports_lan_printing() const { return model == "Anycubic Kobra 4"; }
+    bool                     tool_changes = false;
+    bool                     supports_lan_printing() const { return Lan::supported_model(model); }
 };
 
 struct Field
@@ -34,7 +36,8 @@ public:
     fs::path                              resources() const { return resource_root; }
     const std::map<std::string, Machine>& machines() const { return printers; }
     const Machine&                        machine(const Project& project) const;
-    Project                               defaults(const std::string& name = "Anycubic Kobra 4 0.4 nozzle") const;
+    Project                               defaults() const;
+    Project                               defaults(const std::string& name) const;
     std::vector<Field>                    fields(const Project& project) const;
     std::string                           value(const Project& project, const std::string& key) const;
     static bool                           plate_field(const std::string& key);

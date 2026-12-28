@@ -407,8 +407,11 @@ void Window::check_printers(PrinterPurpose purpose, bool discover, std::string a
         const auto& reports = std::get<Lan::Reports>(reply);
         if (printing && (!output || output != result))
             throw std::runtime_error(_("Slice again before sending."));
-        auto available = [](const Report& r) { return r.status != Status::Unavailable && r.status != Status::Cloud; };
-        if (purpose == PrinterPurpose::Monitor && (reports.size() != 1 || !reports.front().kobra || !available(reports.front()))) {
+        auto available = [&](const Report& r) {
+            return r.status != Status::Unavailable && r.status != Status::Cloud &&
+                   (!printing || r.matches(profiles->machine(project()).model));
+        };
+        if (purpose == PrinterPurpose::Monitor && (reports.size() != 1 || !reports.front().supported || !available(reports.front()))) {
             gtk_menu_button_popdown(GTK_MENU_BUTTON(get("printer-button")));
             purpose = PrinterPurpose::Status;
         }
@@ -421,7 +424,8 @@ void Window::check_printers(PrinterPurpose purpose, bool discover, std::string a
             printers.service->select(report.device);
             if (discover)
                 printer_addresses = normalized(report.device.address);
-            last_printer = {normalized(report.device.address), report.kobra ? report.device.fingerprint : ""};
+            last_printer       = {normalized(report.device.address), report.supported ? report.device.fingerprint : ""};
+            last_printer_model = report.model;
             enable("printer-status", true);
             try {
                 store_text(setup_file.parent_path() / "last-printer", last_printer.address);
@@ -443,9 +447,14 @@ void Window::check_printers(PrinterPurpose purpose, bool discover, std::string a
         }
         Form f(_("Choose Printer"), 420);
         own_printer_dialog(f.dialog);
-        f.group(_("Printers on this network"), _("If a printer does not respond, check LAN mode and its IP address."));
+        f.group(_("Printers on this network"), printing ?
+                                                   _("Choose a printer that matches this plate.") + std::string("\n") + project().machine :
+                                                   _("If a printer does not respond, check LAN mode and its IP address."));
         for (auto& r : reports) {
-            auto row = link_row(f, name_for(r), PrinterSummary(r).state, "printer-network-symbolic", [=] {
+            auto description = PrinterSummary(r).state;
+            if (!r.name.empty() && !r.model.empty() && r.name != r.model)
+                description = r.model + "  ·  " + description;
+            auto row = link_row(f, name_for(r), description, "printer-network-symbolic", [=] {
                 if (printer_dialog != f.dialog)
                     return;
                 leave_printer_dialog();
@@ -469,12 +478,15 @@ void Window::check_printers(PrinterPurpose purpose, bool discover, std::string a
 
 Lan::PrintRequest Window::print_request(const Report& report) const
 {
-    auto output = result;
-    if (!output || output->machine != project().machine || !profiles->machine(project()).supports_lan_printing())
+    auto  output  = result;
+    auto& machine = profiles->machine(project());
+    if (!output || output->machine != machine.name || !machine.supports_lan_printing())
         throw std::runtime_error(_("Slice again before sending."));
+    if (!report.matches(machine.model))
+        throw std::runtime_error(_("Choose a printer that matches this plate.") + std::string("\n") + machine.name);
     Lan::PrintRequest command;
     command.device  = report.device;
-    command.machine = output->machine;
+    command.profile = {machine.name, machine.model, machine.nozzle};
     command.gcode   = std::shared_ptr<const std::string>(output, &output->gcode);
     auto& paints    = command.paints;
     try {
@@ -502,9 +514,9 @@ void Window::review_print(const Report& report, std::shared_ptr<PrintReview> rev
     auto generation = history.generation();
     auto document   = history.document_id();
     auto plate      = project().plate().id;
-    if (!report.kobra) {
+    if (!report.matches(profiles->machine(project()).model)) {
         printers.release();
-        info(_("Printer Mismatch"), name_for(report) + "\n" + _("This plate requires an Anycubic Kobra 4."));
+        info(_("Printer Mismatch"), name_for(report) + "\n" + _("Choose a printer that matches this plate.") + "\n" + project().machine);
         return;
     }
     if (report.status != Status::Idle || report.error) {
@@ -516,7 +528,7 @@ void Window::review_print(const Report& report, std::shared_ptr<PrintReview> rev
     const auto& paints  = command.paints;
     Form        f(_("Review Print"), paints.size() == 1 ? 580 : 690);
     own_printer_dialog(f.dialog);
-    f.group(name_for(report), _("Idle  ·  Kobra 4  ·  Local network"));
+    f.group(name_for(report), report.model + "  ·  " + _("Idle") + "  ·  " + _("Local network"));
     f.detail(project().plate().name,
              output->duration + "  ·  " + output->grams + " g  ·  " + std::to_string(output->layers.size()) + _(" layers"));
     f.detail(project().machine, project().plate().bed_type + "  ·  " + project().process.substr(0, project().process.find(" @")));
@@ -711,7 +723,7 @@ void Window::show_printer(const Report& data)
     gtk_box_append(GTK_BOX(actions), stop);
     adw_preferences_group_add(f.section, actions);
     GtkWidget *camera = nullptr, *light = nullptr;
-    if (r.kobra) {
+    if (r.supported) {
         monitor_printer(r);
         f.group("");
         camera = f.detail(_("Printer Camera"), "");
@@ -760,7 +772,7 @@ void Window::show_printer(const Report& data)
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(state), summary.state.c_str());
         adw_action_row_set_subtitle(ADW_ACTION_ROW(state), current.job.c_str());
         bool active_job = PrinterSummary::printing(current);
-        gtk_widget_set_visible(actions, active_job && current.kobra && !current.task.empty());
+        gtk_widget_set_visible(actions, active_job && current.supported && !current.task.empty());
         gtk_button_set_label(GTK_BUTTON(pause), current.status == Status::Paused ? _("Resume…") : _("Pause…"));
         gtk_widget_set_visible(bar, !summary.percent.empty());
         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), summary.fraction);
@@ -860,7 +872,7 @@ void Window::show_printer(const Report& data)
     request_control = controls;
     clicked(pause, [=] { controls(report->status == Status::Paused ? Lan::Action::Resume : Lan::Action::Pause, {}); });
     clicked(stop, [=] { controls(Lan::Action::Stop, {}); });
-    if (r.kobra)
+    if (r.supported)
         printers.monitor->attach(camera, light, update, disconnected);
     f.show(window());
 }

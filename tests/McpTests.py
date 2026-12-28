@@ -521,6 +521,18 @@ def edit_coverage(c, p, original, sid):
             edit("replace", "model", path="tag.stl"), {"op": "setup", "path": "settings.json"})
     preview({"op": "profile", "machine": "Anycubic Kobra 4 0.4 nozzle"},
             {"op": "settings", "scope": "plate", "values": {"wall_loops": "3"}})
+    single = "Anycubic Kobra 2 Max 0.4 nozzle"
+    multi = "Anycubic Kobra S1 0.4 nozzle"
+    profiles = c.call("profiles_list", machine=single)
+    machines = {m["machine"]: m for m in profiles["machines"]}
+    assert not profiles["compatible_slots"] and not machines[single]["lan_printing"]
+    assert machines[multi]["lan_printing"] and machines[multi]["automatic_filament_changes"]
+    assert c.call("profiles_list", machine=multi)["compatible_slots"]
+    switched = preview({"op": "profile", "machine": single},
+                       {"op": "settings", "scope": "plate", "values": {"nozzle_temperature": "210"}})
+    assert len(switched["materials"]) == 1
+    switched = preview({"op": "profile", "machine": multi}, plate(), shape(), edit("transform", slot=2))
+    assert len(switched["materials"]) == 8
     preview({"op": "calibration", "key": "filament_flow_ratio", "middle": .95, "step": .01})
     preview({"op": "settings", "scope": "global", "values": {"wall_loops": "-2"}}, fail=True)
     preview({"op": "settings", "scope": "global", "values": {"commands_approved": "1"}}, fail=True)

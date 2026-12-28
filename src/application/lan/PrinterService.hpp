@@ -40,12 +40,13 @@ struct Report
     Device                device;
     Status                status = Status::Unavailable;
     std::string           model, name, firmware, job, task, previous, previous_state;
-    bool                  kobra  = false;
-    CameraAvailability    camera = CameraAvailability::Unknown;
+    bool                  supported = false;
+    CameraAvailability    camera    = CameraAvailability::Unknown;
     std::optional<bool>   camera_light;
     int                   error = 0;
     std::optional<double> bed, nozzle, progress, minutes, layer, total;
     std::vector<Spool>    slots;
+    bool                  matches(std::string_view expected) const { return supported && model == expected; }
 };
 
 struct Paint
@@ -57,10 +58,16 @@ struct Paint
 // Read the actual engine header for review. The transport validates it again before sending.
 std::vector<Paint> slice_paints(std::string_view bytes);
 
+// Copied from the selected installed profile, independently of the printer
+// report and the engine's G-code footer.
+struct PrintProfile
+{
+    std::string machine, model, nozzle;
+};
 struct PrintRequest
 {
     Device                             device;
-    std::string                        machine;
+    PrintProfile                       profile;
     std::shared_ptr<const std::string> gcode;
     std::vector<Paint>                 paints;
     std::vector<std::optional<Spool>>  targets; // nullopt denotes the external spool

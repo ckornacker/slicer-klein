@@ -29,7 +29,8 @@ a matching Git branch head does not establish a matching binary.
 | Filament profiles | 45 | 405 | 56 |
 | Process profiles | 42 | 211 | 24 |
 
-Counts include inheritance bases where listed. For Kobra 4 the machine, process
+Counts include inheritance bases where listed. The 40 machine entries yield
+39 selectable nozzle profiles across all 16 models. For Kobra 4 the machine, process
 and filament files referenced by those entries were present. The upstream revision
 contains no Kobra 4 entries. A filament profile is specific to its nozzle,
 so 56 entries do not imply 56 distinct materials.
@@ -55,6 +56,16 @@ a Kobra X. [Profiles.cpp](../src/application/Profiles.cpp) checks for an exact
 compatible Kobra 4 equivalent. The 0.25 mm profile uses brass temperature
 fields. The other three use hardened-steel fields. Each profile was sliced
 against the installed binary with assertions on the resulting G-code.
+Other profiles can mix generic and nozzle-specific temperature and fan keys.
+The installed catalog tests check each effective field in the G-code footer.
+For multicolor printing, look for a tool selection in the inherited filament
+change script. The single-extruder multi-material flag alone is also set on
+profiles with no script or only a manual M600 pause.
+
+The installed model files use names. [LAN Mode](../src/application/lan/Models.hpp)
+also requires a numeric hardware ID. See the [community model table](https://github.com/bloodf/kobracontrol/blob/main/docs/models.md)
+and [Kobra 3 Max V2 ID report](https://github.com/Jupsi/OpenCubic/releases/tag/v1.0.3).
+Keep the LAN mapping separate from the catalog used for slicing and export.
 
 ## Recheck after a package update
 
@@ -81,9 +92,8 @@ for root in sys.argv[1:]:
     print(root, manifest["version"])
     for key in ("machine_model_list", "machine_list", "filament_list", "process_list"):
         rows = manifest[key]
-        target = [x for x in rows if "Kobra 4" in x["name"]]
-        missing = [x["sub_path"] for x in target if not (profiles / "Anycubic" / x["sub_path"]).is_file()]
-        print(key, len(rows), "Kobra 4", len(target), "missing", missing)
+        missing = [x["sub_path"] for x in rows if not (profiles / "Anycubic" / x["sub_path"]).is_file()]
+        print(key, len(rows), "missing", missing)
 PY
 ctest --preset gnome -R '^gnome-kobra$' --output-on-failure
 ```

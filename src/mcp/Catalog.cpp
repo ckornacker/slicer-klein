@@ -372,7 +372,7 @@ Json tools()
     add("viewer_open", "Inspect external .gcode or sliced .3mf. Use package_plate to select an embedded job. Never eligible for printing.",
         {{"path", text()}, {"package_plate", integer(1)}}, {"path"});
     change("print_request_review",
-           "Request review for a Kobra 4 slice and printer_id from printer_request. A person checks readiness and starts. "
+           "Request review for the active slice and a matching LAN printer_id from printer_request. A person checks readiness and starts. "
            "Never retry automatically.",
            {{"slice_id", text()}, {"printer_id", text()}}, {"slice_id", "printer_id"});
     change(

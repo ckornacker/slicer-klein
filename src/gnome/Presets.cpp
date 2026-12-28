@@ -152,8 +152,8 @@ void Window::bind_profiles()
                  _("Drag to move. Ctrl-click to select more models. Open Design to add shapes, cut or measure."));
         f.detail(_("3. Check every layer"),
                  _("Choose Preview to slice. Inspect the first layer, support and filament changes before exporting."));
-        f.detail(_("4. Print the plate"),
-                 _("For Kobra 4, choose Print in Preview (Ctrl+P) and review the loaded spools. Use Export G-code (Ctrl+E) for USB."));
+        f.detail(_("4. Print the plate"), _("Use Export G-code (Ctrl+E) for USB. For compatible LAN printers, choose Print in Preview "
+                                            "(Ctrl+P) and review the loaded spools."));
         f.group(_("Local installation"));
         std::string version, stamp;
         std::ifstream(profiles->resources() / "build-version.txt") >> version;
@@ -175,7 +175,7 @@ void Window::bind_profiles()
         std::vector<std::string> labels;
         for (auto& id : choices)
             labels.push_back(id.substr(0, id.find(" @")));
-        f.group(_("Spools"), _("Match your loaded PLA. Only use slots 5–8 with a second feeder. Set slot 1 in Print Setup."));
+        f.group(_("Spools"), _("Match the PLA spools available on your printer. Set slot 1 in Print Setup."));
         std::vector<GtkWidget*> spools, colors;
         for (unsigned id = 1; id <= 8; ++id) {
             auto label  = _("Slot ") + std::to_string(id);
@@ -460,7 +460,8 @@ void Window::bind_profiles()
             auto& key = field.key;
             if (key == "outer_wall_speed" || key == "filament_flow_ratio" || key == "pressure_advance" ||
                 key == "filament_retraction_length" || key == "filament_max_volumetric_speed" || key == "outer_wall_jerk" ||
-                key == "outer_wall_acceleration" || key == "nozzle_temperature_BRASS" || key == "nozzle_temperature_HS") {
+                key == "outer_wall_acceleration" || key == "nozzle_temperature" || key == "nozzle_temperature_BRASS" ||
+                key == "nozzle_temperature_HS") {
                 options.push_back(field);
                 names.push_back(key == "outer_wall_speed"               ? _("Vertical fine artifacts · speed") :
                                 key.rfind("nozzle_temperature", 0) == 0 ? _("Nozzle temperature") :

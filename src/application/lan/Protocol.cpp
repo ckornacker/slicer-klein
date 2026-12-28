@@ -1,5 +1,6 @@
 // Wire fields and report semantics follow anycubic-lan 0.1.3.
 #include "Protocol.hpp"
+#include "Models.hpp"
 #include <gio/gio.h>
 #include <openssl/rand.h>
 #include <algorithm>
@@ -127,14 +128,22 @@ std::string label(const std::string& text)
     return result;
 }
 
-bool kobra(std::string name)
+std::string normalized_model(std::string name)
 {
     name.erase(std::remove_if(name.begin(), name.end(), [](char c) { return g_ascii_isspace(c); }), name.end());
     for (auto& c : name)
         c = g_ascii_tolower(c);
     if (name.rfind("anycubic", 0) == 0)
         name.erase(0, 8);
-    return name == "kobra4" || name == "kobra4combo";
+    return name;
+}
+
+bool matches_model(const std::string& reported, const std::string& expected)
+{
+    if (reported.empty())
+        return true;
+    auto name = normalized_model(reported);
+    return name == expected || name == expected + "combo";
 }
 
 std::string upper(std::string s)
@@ -442,10 +451,22 @@ Report State::report() const
         r.error = errors.begin()->second;
     for (auto& entry : slots)
         r.slots.push_back(entry.second);
-    r.kobra = model_id == "20028" && (model.empty() || kobra(model)) && (reported_model.empty() || kobra(reported_model));
-    r.model = label(model.empty() ? reported_model : model);
-    if (r.model.empty())
-        r.model = r.kobra ? "Anycubic Kobra 4" : "Anycubic " + model_id;
+    // Both names are optional, but neither may contradict the hardware ID.
+    for (auto& entry : models) {
+        if (entry.id != model_id)
+            continue;
+        auto expected = normalized_model(std::string(entry.name));
+        if (matches_model(model, expected) && matches_model(reported_model, expected)) {
+            r.supported = true;
+            r.model     = entry.name;
+        }
+        break;
+    }
+    if (!r.supported) {
+        r.model = label(model.empty() ? reported_model : model);
+        if (r.model.empty())
+            r.model = "Anycubic " + model_id;
+    }
     r.name     = name;
     r.firmware = firmware;
     r.job      = label(filename);
@@ -453,7 +474,7 @@ Report State::report() const
         r.camera = CameraAvailability::Missing;
     else if (has_camera == true || !camera().empty())
         r.camera = CameraAvailability::Present;
-    if (r.kobra && r.camera == CameraAvailability::Present)
+    if (r.matches("Anycubic Kobra 4") && r.camera == CameraAvailability::Present)
         r.camera_light = camera_light;
     r.previous       = label(field(previous, "filename"));
     r.previous_state = label(field(previous, "state"));
@@ -463,7 +484,7 @@ Report State::report() const
 Report State::validate(const Device& device) const
 {
     auto current = report();
-    require(current.kobra && device.fingerprint == fingerprint && device.address == address, Error::Changed);
+    require(current.supported && device.fingerprint == fingerprint && device.address == address, Error::Changed);
     return current;
 }
 
@@ -486,7 +507,9 @@ bool State::can_control(const Control& request) const
 
 Json State::mapping(const PrintRequest& request) const
 {
-    require(validate(request.device).status == Status::Idle && errors.empty(), Error::Busy);
+    auto current = validate(request.device);
+    require(current.matches(request.profile.model), Error::Changed);
+    require(current.status == Status::Idle && errors.empty(), Error::Busy);
     const auto& paints  = request.paints;
     const auto& targets = request.targets;
     require(!paints.empty() && targets.size() == paints.size(), Error::Filament);
@@ -557,15 +580,11 @@ void validate_slice(const PrintRequest& request)
 {
     require(request.gcode && !request.gcode->empty() && request.gcode->size() <= max_job, Error::Slice);
     std::string_view bytes   = *request.gcode;
-    const auto&      machine = request.machine;
-    std::string      nozzle;
-    for (auto d : {"0.25", "0.4", "0.6", "0.8"})
-        if (machine == std::string("Anycubic Kobra 4 ") + d + " nozzle")
-            nozzle = d;
-    require(!nozzle.empty(), Error::Slice);
+    const auto&      profile = request.profile;
+    require(supported_model(profile.model) && !profile.machine.empty() && !profile.nozzle.empty(), Error::Slice);
     auto footer = bytes.substr(bytes.size() - std::min(bytes.size(), size_t(256 * 1024)));
-    require(line(footer, "; printer_model = ") == "Anycubic Kobra 4" && line(footer, "; printer_settings_id = ") == machine &&
-                line(footer, "; nozzle_diameter = ") == nozzle && slice_paints(bytes) == request.paints,
+    require(line(footer, "; printer_model = ") == profile.model && line(footer, "; printer_settings_id = ") == profile.machine &&
+                line(footer, "; nozzle_diameter = ") == profile.nozzle && slice_paints(bytes) == request.paints,
             Error::Slice);
 }
 } // namespace SlicerKlein::App::Lan

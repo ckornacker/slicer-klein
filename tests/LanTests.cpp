@@ -28,7 +28,7 @@ State            idle()
 PrintRequest command(const State& state)
 {
     auto report = state.report();
-    return {report.device, "Anycubic Kobra 4 0.4 nozzle", {}, {{0, "PLA", "#FF0003"}}, {report.slots.back()}};
+    return {report.device, {"Anycubic Kobra 4 0.4 nozzle", "Anycubic Kobra 4", "0.4"}, {}, {{0, "PLA", "#FF0003"}}, {report.slots.back()}};
 }
 } // namespace
 
@@ -131,7 +131,7 @@ TEST_CASE("Kobra 4 starts require the reviewed printer and fresh spools", "[lan]
     CHECK_THROWS_AS(changed.validate(request.device), Problem);
     auto wrong     = printer;
     wrong.model_id = "20030";
-    CHECK_FALSE(State(wrong, "certificate").report().kobra);
+    CHECK_FALSE(State(wrong, "certificate").report().supported);
     for (auto data :
          {Json{{"state", "busy"}}, Json{{"state", "unknown"}}, Json{{"model", "Kobra 4 Max"}}, Json{{"project", {{"task_id", -1}}}}}) {
         auto copy = state;
@@ -187,7 +187,43 @@ TEST_CASE("Kobra 4 starts require the reviewed printer and fresh spools", "[lan]
     CHECK_THROWS_AS(state.mapping(request), Problem);
 }
 
-TEST_CASE("LAN transfer accepts only the exact reviewed Kobra 4 slice", "[lan]")
+TEST_CASE("LAN hardware IDs and optional names must agree with the reviewed printer", "[lan]")
+{
+    for (auto [id, name] : std::map<std::string, std::string>{{"20024", "Kobra 3"},
+                                                              {"20025", "Kobra S1"},
+                                                              {"20026", "Kobra 3 Max"},
+                                                              {"20027", "Kobra 3 V2"},
+                                                              {"20028", "Kobra 4"},
+                                                              {"20029", "Kobra S1 Max"},
+                                                              {"20030", "Kobra X"},
+                                                              {"20032", "Kobra 3 Max V2"}}) {
+        INFO(name);
+        auto device     = printer;
+        device.model_id = id;
+        device.model    = name + " Combo";
+        State state(device, "certificate");
+        auto  model = "Anycubic " + name;
+        state.apply("info", {{"data", {{"model", model}, {"state", "free"}, {"project", nullptr}}}});
+        auto report = state.report();
+        REQUIRE(report.matches(model));
+        PrintRequest request{report.device, {model + " 0.4 nozzle", model, "0.4"}, {}, {{0, "PLA", "#FF0003"}}, {std::nullopt}};
+        CHECK_FALSE(state.mapping(request).at("use_ams").get<bool>());
+        auto other          = name == "Kobra 3" ? "Anycubic Kobra 3 V2" : "Anycubic Kobra 3";
+        auto wrong          = request;
+        wrong.profile.model = other;
+        CHECK_THROWS_AS(state.mapping(wrong), Problem);
+        state.apply("info", {{"data", {{"model", other}}}});
+        CHECK_FALSE(state.report().supported);
+        CHECK_THROWS_AS(state.mapping(request), Problem);
+        device.model.clear();
+        CHECK(State(device, "certificate").report().matches(model));
+    }
+    auto unknown     = printer;
+    unknown.model_id = "99999";
+    CHECK_FALSE(State(unknown, "certificate").report().supported);
+}
+
+TEST_CASE("LAN transfer accepts only the exact reviewed slice", "[lan]")
 {
     auto request = command(idle());
     auto bytes   = "; paint_info = " + Json::array({paint}).dump() +

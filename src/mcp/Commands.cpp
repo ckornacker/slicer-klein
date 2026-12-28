@@ -256,6 +256,9 @@ void Draft::apply(const Json& operations, const Profiles& profiles, const fs::pa
                         p.machine  = setup.machine;
                         p.process  = setup.process;
                         p.filament = setup.filament;
+                        p.materials.clear();
+                        p.overrides.clear();
+                        p.commands.clear();
                     }
                     p.process  = a.value("process", p.process);
                     p.filament = a.value("filament", p.filament);

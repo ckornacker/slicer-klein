@@ -67,7 +67,7 @@ bool PrinterCoordinator::matches(const Device& device) const
 
 bool PrinterCoordinator::can_select(const Grant& grant, const Report& report) const
 {
-    return owns(grant) && grant->active && !pending && report.kobra && !report.device.fingerprint.empty() &&
+    return owns(grant) && grant->active && !pending && report.supported && !report.device.fingerprint.empty() &&
            (!monitor || (!has_view() && matches(report.device)));
 }
 

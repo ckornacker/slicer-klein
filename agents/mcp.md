@@ -52,7 +52,7 @@ Start a new client session. Try this first without connecting a printer.
 
 ## Choose a workspace
 
-1. Call `workspace_create` with `{}` for a blank Kobra 4 project or supply
+1. Call `workspace_create` with `{}` for a blank project using the default profile or supply
    an installed `machine` profile. To work on an open desktop document,
    use [instance_attach](#work-in-a-desktop-window) instead.
 2. Keep the returned `workspace_id`. Include it in every tool call for
@@ -176,7 +176,9 @@ at zero. A volume slot of zero inherits the object's slot.
   return the original receipt from a bounded cache of 64 operations.
   Reinspect after a conflict. `history_move` with `direction` set to
   `undo` or `redo` advances the generation and clears cached results.
-- `profiles_list` returns installed IDs and compatible selections.
+- `profiles_list` returns installed IDs and compatible selections. Each
+  machine includes its model, nozzle, bed size, `lan_printing` and
+  `automatic_filament_changes`. Check `compatible_slots` for the current PLA setup.
   `settings_list` accepts `search`, `plate_id`, `target`, `volume` and
   `z_mm`. It returns bounds, options, effective values, origins and valid
   scopes. Settings are strings. An empty string clears an override.
@@ -233,7 +235,7 @@ no printer transport. A connected client needs the window's printer grant.
 
 Check `capabilities.printing` first. Without a grant the only field is
 `granted: false`. With a grant, `connected` indicates a live watch and
-`preview_ready` indicates a current Kobra 4 Preview. The remaining flags
+`preview_ready` indicates a current Preview for a LAN-capable profile. The remaining flags
 describe which checks are available. Reading capabilities never connects.
 
 ### Select and monitor a printer
@@ -271,7 +273,7 @@ them. Project and slice PNG rendering works independently.
 
 ### Request a print or control
 
-1. Select the active Kobra 4 plate in Preview. `desktop_view` can do this
+1. Select the active plate in Preview. `desktop_view` can do this
    with edit permission. Check the current printer report's `can_start_review`.
 2. Call `print_request_review` with the revision, current project `slice_id`
    and `printer_id`. The user chooses spools, verifies physical readiness
@@ -303,7 +305,7 @@ This permission skips the **Review Print** dialog for one explicit start
 attempt. The printer can start heating immediately. Check the bed, nozzle
 and loaded filament before granting access and stay nearby to supervise.
 
-1. In this window choose the intended Kobra 4 profile and filament. Use
+1. In this window choose the intended printer, nozzle and filament. Use
    **LAN Printers…** or **Printer Status…** to connect to the printer,
    verify its identity and close the status dialog. A saved address alone
    cannot authorize a start.

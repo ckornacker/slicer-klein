@@ -23,7 +23,6 @@ HOST = "127.0.0.1"
 TOKEN = "0123456789ABCDEF1234567890ABCDEF"
 IV = "test-token"
 ROOT = "anycubic/anycubicCloud/v1"
-DEVICE = "20028/test-device"
 PAINTS = [dict(paint_index=0, paint_color=[255, 0, 3], material_type="PLA")]
 MACHINE = "Anycubic Kobra 4 0.4 nozzle"
 SLICE = (b"; HEADER_BLOCK_START\n; paint_info = " + json.dumps(PAINTS).encode()
@@ -55,6 +54,13 @@ class Printer:
     connections = 0
     exchanges = 0
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    model_id = 20028
+    model = "Kobra 4"
+    expected_slice = SLICE
+
+    @property
+    def device(self):
+        return f"{self.model_id}/test-device"
 
 
 printer = Printer()
@@ -105,7 +111,7 @@ class Http(BaseHTTPRequestHandler):
             time.sleep(2)
             return
         self.send(encode(dict(ctrlType=printer.mode, ctrlInfoUrl=printer.ctrl, token=TOKEN,
-                              cn=printer.serial, modelId=20028, modelName="Kobra 4")))
+                              cn=printer.serial, modelId=printer.model_id, modelName=printer.model)))
 
     def do_POST(self):
         path = urlsplit(self.path)
@@ -143,7 +149,7 @@ def mqtt_text(data):
 def download(data):
     url = urlsplit(data["url"])
     assert url.hostname == HOST and url.scheme == "http" and url.path.endswith("/" + data["filename"])
-    assert data["md5"] == md5(SLICE) and data["filesize"] == len(SLICE)
+    assert data["md5"] == md5(printer.expected_slice) and data["filesize"] == len(printer.expected_slice)
     assert data["taskid"] == "-1" and data["filetype"] == 0 and data["project_type"] == 1
     if printer.scenario == "external":
         assert data["ams_settings"] == dict(use_ams=False, ams_box_mapping=[])
@@ -165,7 +171,7 @@ def download(data):
     get(404, path=url.path + "bad")
     get(404, method="HEAD")
     get(404, headers={"Range": "bytes=0-31"})
-    assert get(200) == SLICE
+    assert get(200) == printer.expected_slice
     get(403)
 
 
@@ -201,14 +207,14 @@ class Broker(socketserver.BaseRequestHandler):
                         self.stream.sendall(packet(0x20, b"\0\0"))
                     elif tag == b"\x82":
                         topic, tail = mqtt_text(data[2:])
-                        assert topic == f"{ROOT}/printer/public/{DEVICE}/#"
+                        assert topic == f"{ROOT}/printer/public/{printer.device}/#"
                         self.stream.sendall(packet(0x90, data[:2] + b"\0"))
                         self.report("info", {"state": "busy"}, retain=True)
                     elif tag == b"\x30":
                         topic, body = mqtt_text(data)
                         message = json.loads(body)
                         kind = message["type"]
-                        assert topic == f"{ROOT}/web/printer/{DEVICE}/{kind}"
+                        assert topic == f"{ROOT}/web/printer/{printer.device}/{kind}"
                         if not self.receive(kind, message):
                             return
                     else:
@@ -216,7 +222,7 @@ class Broker(socketserver.BaseRequestHandler):
                         return
 
     def report(self, kind, data, state="done", code=200, action="query", retain=False):
-        topic = f"{ROOT}/printer/public/{DEVICE}/{kind}/report".encode()
+        topic = f"{ROOT}/printer/public/{printer.device}/{kind}/report".encode()
         message = encode(dict(type=kind, data=data, state=state, code=code, action=action))
         self.stream.sendall(packet(0x31 if retain else 0x30, struct.pack(">H", len(topic)) + topic + message))
 
@@ -234,7 +240,7 @@ class Broker(socketserver.BaseRequestHandler):
                     printer.job["filename"] = "another.gcode"
                 busy = printer.job or printer.scenario == "busy" and self.infos > 1
                 stream = f"http://{HOST}:18088/stream?ticket=private" if printer.scenario == "fallback" else ""
-                self.report(kind, dict(printerName="Studio", model="Anycubic Kobra 4", version="1.2.1.3",
+                self.report(kind, dict(printerName="Studio", model="Anycubic " + printer.model, version="1.2.1.3",
                                        state="busy" if busy else "free", project=printer.job,
                                        temp=dict(curr_hotbed_temp=60, curr_nozzle_temp=210),
                                        urls=dict(fileUploadurl="secret-url", rtspUrl=stream)))
@@ -327,6 +333,9 @@ class Broker(socketserver.BaseRequestHandler):
 
 def run(scenario, commands=()):
     printer.scenario = scenario
+    printer.model_id, printer.model = ("20025", "Kobra S1") if scenario in ("external", "wrong-model") else (20028, "Kobra 4")
+    printer.expected_slice = SLICE.replace(b"Kobra 4", b"Kobra S1") if scenario == "external" else SLICE
+    slice_file.write_bytes(printer.expected_slice)
     printer.job = None
     printer.connections = printer.exchanges = 0
     printer.commands.clear()
@@ -358,7 +367,7 @@ def exercise():
     run("cancel-tls")
     run("late-cancel")
     run("lost")
-    for scenario in ("slice", "changed", "busy", "filament", "missing-ace", "missing-holder"):
+    for scenario in ("slice", "changed", "wrong-model", "busy", "filament", "missing-ace", "missing-holder"):
         run(scenario)
     for scenario in ("refused", "disconnect", "no-download", "wrong-job", "cancel-start", "changed-task"):
         run(scenario, ["start"])
@@ -384,7 +393,6 @@ def failed(*args):
 
 with tempfile.TemporaryDirectory() as folder:
     slice_file = Path(folder) / "plate.gcode"
-    slice_file.write_bytes(SLICE)
     key, cert = Path(folder)/"server.key", Path(folder)/"server.pem"
     subprocess.run([OPENSSL, "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
                     "-out", cert, "-days", "1", "-subj", "/CN=test-printer"], check=True, stderr=subprocess.PIPE)

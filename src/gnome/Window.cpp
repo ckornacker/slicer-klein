@@ -233,7 +233,8 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     gtk_window_set_focus(window(), widget("start"));
     if (!setup_error.empty())
         info(_("Saved Setup Unavailable"),
-             setup_error + "\n" + _("Review the Kobra 4 defaults before slicing. You can save a replacement setup from the main menu."));
+             setup_error + "\n" + initial.machine + "\n" +
+                 _("Review the printer defaults before slicing. You can save a replacement setup from the main menu."));
 }
 
 Window::~Window()

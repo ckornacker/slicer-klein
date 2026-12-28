@@ -12,8 +12,8 @@ The current tally is **28 available, 21 partial, 4 experimental and 4 missing**.
 - **Available** means the named task has a working GTK path in the stated scope.
 - **Partial** identifies the subset available and the specific limitation.
 - **Experimental** means the workflow uses a community protocol and has
-  simulation, loopback or offline test coverage. Physical Kobra 4, ACE and
-  camera and light operation still need supervised validation.
+  simulation, loopback or offline test coverage. Physical printers, feeders,
+  cameras and lights still need supervised validation.
 - **Missing** means there is no corresponding GTK workflow.
 
 A control may be hidden if the installed preset has no supported value.
@@ -82,7 +82,7 @@ Compare the [GTK project model](src/application/Workspace.hpp) with the
 
 | # | Workflow | GTK status | Current behavior and limits |
 | ---: | --- | --- | --- |
-| 25 | Assign colors | Available | Kobra 4 PLA supports eight editable colors, per-object, per-part and painted assignments. Match the physical feeders before printing. |
+| 25 | Assign colors | Available | PLA profiles on machines with automatic tool changes support up to eight editable colors, per-object, per-part and painted assignments. Match the physical feeders before printing. |
 | 26 | Paint a model | Partial | Triangle, brush, coplanar faces, horizontal band, connected and gap fill, erase and undo. Refine the mesh for smaller targets. The upstream split-facet encoding is unsupported. |
 | 27 | Combine materials | Partial | Compatible PLA profiles can differ per slot. Pick independent support and interface slots. Other compatible materials work for single-material jobs. Mixed material families are excluded. |
 | 28 | Control filament order | Available | Set the first layer separately and define up to 100 non-overlapping later ranges. Each order must include every active slot exactly once. |
@@ -141,9 +141,9 @@ availability in the original application varies by firmware and account.
 | ---: | --- | --- | --- |
 | 47 | Sign in and pair | Missing | No account registration, login, network plugin setup or printer pairing. [Quick start][quick-start] and [Kobra 4 manual][manual]. |
 | 48 | Connect over LAN | Experimental | Find Printers uses local SSDP discovery. Check queries up to 16 private IPv4 addresses. Printer Status (Ctrl+Shift+P) reconnects to the last selection. LAN mode disconnects cloud services. [Kobra 4 LAN guide][lan]. |
-| 49 | Send and monitor a job | Experimental | Preview → Print sends the current Kobra 4 G-code after review. Confirmation requires a complete transfer and matching active job. Live progress, temperatures, layer, remaining time and a separate camera window with native-resolution playback and fullscreen. GTK handles playback using the system’s GStreamer plugins for FLV and H.264. [Software 2.0][software]. |
+| 49 | Send and monitor a job | Experimental | Preview → Print sends the current slice to a matching [LAN model](README.md#local-network-printing) after review. Confirmation requires a complete transfer and matching active job. Live progress, temperatures, layer, remaining time and a separate camera window with native-resolution playback and fullscreen. GTK handles playback using the system’s GStreamer plugins for FLV and H.264. [Software 2.0][software]. |
 | 50 | Match loaded filament | Experimental | Import PLA colors, review and recheck matching material and color on the first ACE, or select one external spool. Physical checks still required. No second ACE dispatch. [Software 2.0][software]. |
-| 51 | Manage hardware | Experimental | Confirm pause, resume or stop in the current Kobra 4 status dialog. Control the reported camera light from status or video. No manual motion, heating, printer-side calibration or firmware updates. [Release notes][releases]. |
+| 51 | Manage hardware | Experimental | Confirm pause, resume or stop in the selected printer’s status dialog. Control the Kobra 4 camera light from status or video. No manual motion, heating, printer-side calibration or firmware updates. [Release notes][releases]. |
 | 52 | Reuse files and jobs | Missing | Print History lists local starts only. Cloud and printer file management, reprinting from history and cross-device filament sync are absent. [Software 2.0][software]. |
 | 53 | Browse an account | Missing | No embedded MakerOnline account, collections, likes or messages. [Kobra 4 manual][manual]. |
 | 54 | Run a print farm | Missing | Check several addresses and choose one printer at a time. There is no fleet grouping, queue, job assignment or coordinated control. [Farm Mode guide][farm]. |

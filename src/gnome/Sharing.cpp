@@ -165,7 +165,7 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
             auto        source     = f.choice(_("Filament source"), {_("Match ACE colors"), _("External spool")}, 0);
             const auto& project    = w.project();
             bool        supported  = w.profiles->machine(project).supports_lan_printing();
-            bool        selected   = supported && !w.last_printer.fingerprint.empty();
+            bool selected = supported && !w.last_printer.fingerprint.empty() && w.last_printer_model == w.profiles->machine(project).model;
             std::string note;
             if (!supported)
                 note = _("This printer profile does not support LAN printing.");

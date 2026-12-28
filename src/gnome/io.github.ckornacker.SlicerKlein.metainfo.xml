@@ -13,7 +13,7 @@
     <p>Prepare models, add shapes and lettering, and inspect each layer before printing.
     Slicer Klein uses the locally installed Anycubic Slicer Next engine and printer profiles.</p>
     <p>Export G-code or a sliced 3MF for USB printing. Experimental local network printing
-    is available for the Kobra 4 through LAN Mode.</p>
+    is available on compatible Anycubic printers in LAN Mode.</p>
   </description>
   <url type="homepage">https://github.com/ckornacker/slicer-klein</url>
   <launchable type="desktop-id">io.github.ckornacker.SlicerKlein.desktop</launchable>

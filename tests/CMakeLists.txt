@@ -36,6 +36,7 @@ add_ui_test(gnome-open 45 SLICER_TEST_OPEN=1)
 add_ui_test(gnome-monitor 65 SLICER_TEST_MONITOR=1)
 add_ui_test(gnome-monitor-ui 45 SLICER_TEST_MONITOR_UI=1)
 add_ui_test(gnome-plate 45 SLICER_TEST_PLATE=1)
+add_ui_test(gnome-printers 45 SLICER_TEST_PRINTERS=1)
 add_ui_test(gnome-design 90 SLICER_TEST_DESIGN=1)
 add_ui_test(gnome-locale 30 SLICER_TEST_GERMAN=1)
 
@@ -46,7 +47,7 @@ find_program(OPENSSL_TOOL openssl REQUIRED)
 add_test(NAME gnome-lan COMMAND gnome_tests "[lan]")
 add_test(NAME gnome-lan-print COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/LanPrintTests.py"
     "$<TARGET_FILE:lan_loopback>" "${OPENSSL_TOOL}")
-set_tests_properties(gnome-lan gnome-lan-print PROPERTIES TIMEOUT 125)
+set_tests_properties(gnome-lan gnome-lan-print PROPERTIES TIMEOUT 150)
 
 if(KLEIN_MCP)
     add_test(NAME mcp-stdio COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"

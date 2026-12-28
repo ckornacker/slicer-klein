@@ -71,7 +71,7 @@ private:
     void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
     void        bind_files();
     void        remember(const App::fs::path& path);
-    std::string printer_addresses, filename_pattern;
+    std::string printer_addresses, last_printer_model, filename_pattern;
     App::Lan::Device   last_printer; // Only the address is persisted. A local selection supplies the live identity.
     PrinterCoordinator printers;
     AdwDialog*         printer_dialog = nullptr;

@@ -90,7 +90,9 @@ void exercise(std::string scenario, const char* file)
         expect(report.status == (scenario == "cloud" ? Status::Cloud : Status::Unavailable), "invalid endpoint accepted");
         return;
     }
-    expect(report.status == Status::Idle && report.camera == CameraAvailability::Present && report.camera_light == false &&
+    bool s1 = scenario == "external" || scenario == "wrong-model";
+    expect(report.matches(s1 ? "Anycubic Kobra S1" : "Anycubic Kobra 4") && report.status == Status::Idle &&
+               report.camera == CameraAvailability::Present && (s1 ? !report.camera_light.has_value() : report.camera_light == false) &&
                report.name == "Studio" && report.slots == std::vector<Spool>{{0, 2, "PLA", "#FF0003"}},
            "bad initial report");
     service->select(report.device);
@@ -162,13 +164,19 @@ void exercise(std::string scenario, const char* file)
     }
     std::ifstream input(file, std::ios::binary);
     auto          bytes = std::make_shared<const std::string>(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
-    PrintRequest  request{report.device, "Anycubic Kobra 4 0.4 nozzle", bytes, slice_paints(*bytes), {report.slots.front()}};
+    PrintRequest  request{report.device,
+                          {"Anycubic Kobra 4 0.4 nozzle", "Anycubic Kobra 4", "0.4"},
+                         bytes,
+                         slice_paints(*bytes),
+                          {report.slots.front()}};
     if (scenario == "external" || scenario == "missing-holder")
         request.targets = {std::nullopt};
+    if (scenario == "external")
+        request.profile = {"Anycubic Kobra S1 0.4 nozzle", "Anycubic Kobra S1", "0.4"};
     if (scenario == "changed")
         request.device.fingerprint = "different";
     if (scenario == "slice")
-        request.machine = "Anycubic Kobra 4 0.6 nozzle";
+        request.profile.machine = "Anycubic Kobra 4 0.6 nozzle";
     int  last = 0;
     auto sent = await<Report>([&](auto done) {
         service->execute(
@@ -187,7 +195,7 @@ void exercise(std::string scenario, const char* file)
     });
     if (scenario != "success" && scenario != "external" && scenario != "camera" && scenario != "changed-task") {
         auto error    = std::get<Problem>(sent);
-        auto expected = scenario == "changed"                                                               ? Error::Changed :
+        auto expected = scenario == "changed" || scenario == "wrong-model"                                  ? Error::Changed :
                         scenario == "slice"                                                                 ? Error::Slice :
                         scenario == "refused"                                                               ? Error::Refused :
                         scenario == "filament" || scenario == "missing-ace" || scenario == "missing-holder" ? Error::Filament :

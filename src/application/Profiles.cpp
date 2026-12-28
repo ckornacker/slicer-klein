@@ -84,6 +84,40 @@ bool contains(const std::vector<std::string>& names, const std::string& value)
 {
     return std::find(names.begin(), names.end(), value) != names.end();
 }
+std::string preferred(const std::vector<std::string>& choices,
+                      const std::string&              requested,
+                      const std::string&              machine,
+                      const std::string&              fallback)
+{
+    // Some defaults refer to a different machine. Only consider exact compatible IDs.
+    if (contains(choices, requested))
+        return requested;
+    auto separator = requested.find('@');
+    if (separator != requested.npos) {
+        auto equivalent = requested.substr(0, separator + 1) + machine;
+        if (contains(choices, equivalent))
+            return equivalent;
+    }
+    return contains(choices, fallback) ? fallback : choices.front();
+}
+
+bool has_tool_change(const Json& machine)
+{
+    // Older single-spool profiles also set single_extruder_multi_material, but
+    // either have no change script or just pause for a manual swap (M600).
+    if (scalar(machine, "single_extruder_multi_material") != "1")
+        return false;
+    std::istringstream script(scalar(machine, "change_filament_gcode"));
+    std::string        line;
+    while (std::getline(script, line)) {
+        std::istringstream command(line.substr(0, line.find(';')));
+        std::string        tool;
+        if (command >> tool && (tool == "T[next_extruder]" || tool == "T{next_extruder}"))
+            return true;
+    }
+    return false;
+}
+
 void write(const fs::path& path, Json object)
 {
     object.erase("post_process");
@@ -129,16 +163,10 @@ Profiles::Profiles(const fs::path& directory) : resource_root(directory.parent_p
         item.processes = compatible(data->process, name);
         if (item.filaments.empty() || item.processes.empty())
             continue;
-        item.filament = scalar(m, "default_filament_profile");
-        item.process  = scalar(m, "default_print_profile");
-        // Some vendor defaults reference a different printer, even across machine families.
-        if (!contains(item.filaments, item.filament))
-            item.filament = "Anycubic PLA @" + name;
-        if (!contains(item.processes, item.process))
-            item.process = item.process.substr(0, item.process.find('@')) + "@" + name;
-        if (!contains(item.filaments, item.filament) || !contains(item.processes, item.process))
-            continue;
-        printers[name] = std::move(item);
+        item.filament     = preferred(item.filaments, scalar(m, "default_filament_profile"), name, "Anycubic PLA @" + name);
+        item.process      = preferred(item.processes, scalar(m, "default_print_profile"), name, "0.20mm Standard @" + name);
+        item.tool_changes = has_tool_change(m);
+        printers[name]    = std::move(item);
     }
     if (printers.empty())
         throw std::runtime_error("No compatible printer, nozzle and material profiles were found.");
@@ -149,6 +177,16 @@ const Machine& Profiles::machine(const Project& p) const
     if (!printers.count(p.machine))
         throw std::runtime_error("The exact printer and nozzle profile is missing: " + p.machine);
     return printers.at(p.machine);
+}
+
+Project Profiles::defaults() const
+{
+    // Preserve the reference setup when installed. Never substitute a different
+    // profile for a machine explicitly selected by a user or a saved project.
+    auto it = printers.find("Anycubic Kobra 4 0.4 nozzle");
+    if (it == printers.end())
+        it = std::find_if(printers.begin(), printers.end(), [](auto& entry) { return entry.second.nozzle == "0.4"; });
+    return defaults((it == printers.end() ? printers.begin() : it)->first);
 }
 
 Project Profiles::defaults(const std::string& name) const
@@ -485,20 +523,26 @@ std::vector<Field> Profiles::fields(const Project& p) const
         add(N_("Purging"), "flush_into_infill", N_("Flush into infill"), N_("Reuse purge material inside the model."));
         add(N_("Purging"), "flush_into_support", N_("Flush into supports"), N_("Reuse purge material in removable supports."));
     }
-    if (m.model == "Anycubic Kobra 4") {
-        auto& material = data->filament.at(p.filament);
-        auto  low = scalar(material, "nozzle_temperature_range_low"), high = scalar(material, "nozzle_temperature_range_high");
-        if (!low.empty() && !high.empty()) {
-            std::string suffix = scalar(data->machine.at(p.machine), "nozzle_type") == "brass" ? "_BRASS" : "_HS";
-            add(N_("Cooling"), "fan_min_speed" + suffix, N_("Minimum fan (%)"), N_("Part cooling for long layers."), 0, 100);
-            add(N_("Cooling"), "fan_max_speed" + suffix, N_("Maximum fan (%)"), N_("Part cooling for short layers."), 0, 100);
-            add(N_("Cooling"), "fan_cooling_layer_time" + suffix, N_("Cooling threshold (s)"),
-                N_("Increase cooling below this layer time."), 0, 300);
-            fields.push_back({N_("Filament"), "nozzle_temperature_initial_layer" + suffix, N_("First layer (°C)"),
-                              N_("Nozzle temperature for adhesion."), std::stod(low), std::stod(high)});
-            fields.push_back({N_("Filament"), "nozzle_temperature" + suffix, N_("Other layers (°C)"),
-                              N_("Nozzle temperature after the first layer."), std::stod(low), std::stod(high)});
-        }
+    // The engine resolves each nozzle-specific field separately. Some presets
+    // provide a specialized print temperature but a generic first layer or fan.
+    const auto& material = data->filament.at(p.filament);
+    auto        type     = scalar(data->machine.at(p.machine), "nozzle_type");
+    std::string suffix   = type == "brass" ? "_BRASS" : type == "hardened_steel" ? "_HS" : "";
+    auto        key_for  = [&](const std::string& key) {
+        auto value = scalar(material, key + suffix);
+        return value.empty() || value == "nil" ? key : key + suffix;
+    };
+    add(N_("Cooling"), key_for("fan_min_speed"), N_("Minimum fan (%)"), N_("Part cooling for long layers."), 0, 100);
+    add(N_("Cooling"), key_for("fan_max_speed"), N_("Maximum fan (%)"), N_("Part cooling for short layers."), 0, 100);
+    add(N_("Cooling"), key_for("fan_cooling_layer_time"), N_("Cooling threshold (s)"), N_("Increase cooling below this layer time."), 0,
+        300);
+    auto low  = scalar(material, key_for("nozzle_temperature_range_low"));
+    auto high = scalar(material, key_for("nozzle_temperature_range_high"));
+    if (!low.empty() && !high.empty()) {
+        add(N_("Filament"), key_for("nozzle_temperature_initial_layer"), N_("First layer (°C)"), N_("Nozzle temperature for adhesion."),
+            std::stod(low), std::stod(high));
+        add(N_("Filament"), key_for("nozzle_temperature"), N_("Other layers (°C)"), N_("Nozzle temperature after the first layer."),
+            std::stod(low), std::stod(high));
     }
     Project base;
     base.machine  = p.machine;
@@ -556,12 +600,14 @@ bool Profiles::import_settings(Project& project, const std::string& text) const
 
 bool Profiles::supports_slots(const Project& p) const
 {
-    return machine(p).model == "Anycubic Kobra 4" && scalar(data->filament.at(p.filament), "filament_type") == "PLA";
+    return machine(p).tool_changes && scalar(data->filament.at(p.filament), "filament_type") == "PLA";
 }
 
 std::vector<std::string> Profiles::compatible_slots(const Project& p) const
 {
     std::vector<std::string> choices;
+    if (!supports_slots(p))
+        return choices;
     for (auto& name : machine(p).filaments)
         if (scalar(data->filament.at(name), "filament_type") == "PLA")
             choices.push_back(name);
@@ -614,6 +660,12 @@ std::set<std::string> Profiles::adapt_settings(Project& p, const Project& previo
     filter(p.overrides, false);
     for (auto& pl : p.plates) {
         filter(pl.overrides, true);
+        if (slots && p.machine != previous.machine && (pl.tower_x >= m.bed.x() || pl.tower_y >= m.bed.y())) {
+            removed.insert(_("Prime tower position"));
+            const Plate initial{};
+            pl.tower_x = initial.tower_x;
+            pl.tower_y = initial.tower_y;
+        }
         if (!slots) {
             if (!pl.purge.empty() || !pl.first_order.empty() || !pl.layer_orders.empty())
                 removed.insert(_("Purging and filament order"));
@@ -697,6 +749,7 @@ bool Profiles::plate_field(const std::string& key)
                                                   "filament_max_volumetric_speed",
                                                   "outer_wall_jerk",
                                                   "outer_wall_acceleration",
+                                                  "nozzle_temperature",
                                                   "nozzle_temperature_BRASS",
                                                   "nozzle_temperature_HS"};
     return allowed.count(key);
@@ -747,13 +800,13 @@ void Profiles::validate(const Project& p) const
             if (key >= 64 || v > 1000 || key / 8 == key % 8)
                 throw std::runtime_error("Invalid purge volume.");
         if (count > 8 || (count > 1 && !supports_slots(p)))
-            throw std::runtime_error("Select a Kobra 4 PLA profile to use multiple slots.");
+            throw std::runtime_error(_("Multiple slots require a printer with automatic filament changes and a compatible PLA profile."));
         for (auto& [z, command] : plate.custom)
             if (!(z > 0 && z <= m.bed.z()) || plate.changes.count(z) || command.empty() || command.size() > 4096 ||
                 command.find('\0') != command.npos)
                 throw std::runtime_error("Invalid layer command.");
         for (auto& [height, slot] : plate.changes)
-            if (!(height > 0 && height <= m.bed.z()) || slot > 8)
+            if (!(height > 0 && height <= m.bed.z()) || slot > 8 || (slot && !supports_slots(p)))
                 throw std::runtime_error("Invalid layer change.");
         auto check_order = [count](std::vector<unsigned> order) {
             if (order.size() != count)
