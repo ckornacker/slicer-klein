@@ -226,7 +226,7 @@ jobs:
             `chmod +x` and start it. STEP import is included.
           EOF
           # Releases keep line breaks, so join the wrapped lines of each paragraph.
-          perl -0pi -e 's/^\n+//; s/(?<!\n)\n(?![\n*-]) *(?=.)/ /g' notes
+          perl -0pi -e 's/^\n+//; s/(?<!\n)\n(?!\n|[*-] ) *(?=.)/ /g' notes
           if gh release view "$TAG" > /dev/null 2>&1; then
               gh release upload "$TAG" release/* --clobber
           else
