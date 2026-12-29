@@ -102,7 +102,7 @@ Both packages are built together, so building always requires the Gmsh headers.
 
 The AppImage contains all libraries of Ubuntu 26.04 that Slicer Klein needs, so
 it also runs on Ubuntu 24.04. Build it on Ubuntu 26.04 with both packages
-installed. The build also needs `squashfs-tools`, `libglib2.0-dev-bin` and the
+installed. The build also needs `squashfs-tools`, `libglib2.0-bin` and the
 GStreamer plugins `gstreamer1.0-gl`, `-plugins-base`, `-plugins-good` and
 `-plugins-bad`.
 
