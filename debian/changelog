@@ -1,3 +1,9 @@
+slicer-klein (0.7.2-1) UNRELEASED; urgency=medium
+
+  * Provide an AppImage for Ubuntu 24.04 with each release.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Tue, 29 Dec 2026 13:50:34 +0100
+
 slicer-klein (0.7.1-1) UNRELEASED; urgency=medium
 
   * Provide packages for Ubuntu 26.04 and Debian testing as a GitHub release.
