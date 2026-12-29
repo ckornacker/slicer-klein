@@ -88,7 +88,8 @@ everything below the user interface.
   current value.
 - A release changes `project(VERSION)` in `CMakeLists.txt`, the first entry in
   `debian/changelog` and the newest `<release>` in the AppStream metadata.
-  `debian/build-packages` stops if they differ.
+  `debian/build-packages` stops if they differ. Pushing the tag `v<version>`
+  on `main` builds the packages and publishes a GitHub release.
 - Run `git diff --check` before a commit and keep each commit to one topic.
   Show screenshots for visual changes.
 

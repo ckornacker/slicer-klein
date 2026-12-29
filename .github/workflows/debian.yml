@@ -1,11 +1,20 @@
-name: Debian packages
+name: Release
 
+# Packages and releases are only created for version tags on main.
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
-  pull_request:
+    inputs:
+      tag:
+        description: Existing version tag to build and publish, such as v1.2.3
+        required: true
 
 permissions:
   contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   source:
@@ -13,9 +22,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: refs/tags/${{ env.TAG }}
           # The orig tarballs use the last commit that changed upstream files.
           fetch-depth: 0
           persist-credentials: false
+      - name: Check the tag
+        run: |
+          version=$(dpkg-parsechangelog -SVersion)
+          if [ "$TAG" != "v${version%-*}" ]; then
+              echo "The tag $TAG does not match the package version $version" >&2
+              exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "The tag $TAG is not on main" >&2
+              exit 1
+          fi
       - name: Prepare the Debian source package
         run: debian/build-packages -S -d -nc
       - uses: actions/upload-artifact@v7
@@ -74,3 +95,57 @@ jobs:
             !*_source.buildinfo
             !*_source.changes
           if-no-files-found: error
+
+  release:
+    needs: binary
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: slicer-klein-*
+          path: packages
+      - name: Name the packages after their distribution
+        run: |
+          mkdir release
+          collect() {
+              for deb in "packages/slicer-klein-$1"/*.deb; do
+                  cp "$deb" "release/$(basename "$deb" _amd64.deb)_$2_amd64.deb"
+              done
+          }
+          collect resolute ubuntu-26.04
+          collect forky debian-testing
+          cd release
+          sha256sum -- *.deb > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish the release
+        run: |
+          # The message of an annotated tag holds the title and the release notes.
+          read -r type sha <<< "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')"
+          if [ "$type" = tag ]; then
+              gh api "repos/$GH_REPO/git/tags/$sha" --jq .message > message
+          else
+              echo "Slicer Klein ${TAG#v}" > message
+          fi
+          title=$(head -n 1 message)
+          tail -n +2 message | sed '/^-----BEGIN/,$d' > notes
+          cat >> notes <<'EOF'
+
+          ## Installation
+
+          Slicer Klein needs [Anycubic Slicer Next](https://anycubic.com/slicerNextDownload)
+          for Linux. Download the package for Ubuntu 26.04 or Debian testing and
+          install it with `sudo apt install ./slicer-klein_….deb`. The optional
+          `slicer-klein-step` package adds STEP import.
+          EOF
+          # Releases keep line breaks, so join the wrapped lines of each paragraph.
+          perl -0pi -e 's/^\n+//; s/(?<!\n)\n(?![\n*-])(?=.)/ /g' notes
+          if gh release view "$TAG" > /dev/null 2>&1; then
+              gh release upload "$TAG" release/* --clobber
+          else
+              gh release create "$TAG" release/* --verify-tag --title "$title" --notes-file notes
+          fi

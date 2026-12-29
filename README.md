@@ -72,25 +72,22 @@ supervised.
 
 ## Installation
 
-There is no prebuilt package yet. These steps build one on Ubuntu 26.04. Older
-LTS releases don't have a recent enough libadwaita. For other distributions, see
-the [build guide](docs/building.md).
+The [releases page](https://github.com/ckornacker/slicer-klein/releases/latest)
+has packages for Ubuntu 26.04 and Debian testing, for 64-bit Intel and AMD
+computers. Older releases don't have a recent enough libadwaita.
 
 1. Install [Anycubic Slicer Next](https://wiki.anycubic.com/en/software-and-app/new-page-anycubic-slicer-beta%28orca-version%29/anycubic-slicer-next-slicing-software-quick-start-guide)
    for Linux.
-2. Build and install Slicer Klein:
+2. Download the `slicer-klein` package for the distribution and install it:
 
    ```sh
-   sudo apt install build-essential ca-certificates curl git
-   git clone https://github.com/ckornacker/slicer-klein.git
-   cd slicer-klein
-   sudo apt build-dep .
-   debian/build-packages
-   sudo apt install ./build-deb/slicer-klein_*.deb
+   sudo apt install ./slicer-klein_*.deb
    ```
 
-3. For STEP import, also install the `slicer-klein-step` package from
-   `build-deb`.
+3. For STEP import, install the `slicer-klein-step` package the same way.
+
+The [build guide](docs/building.md) covers other distributions and building from
+source.
 
 ## Usage
 
