@@ -290,24 +290,32 @@ void Window::sync_live_layer(const Lan::Report* printing)
     const char* reason = nullptr;
     if (!result || !gtk_widget_get_visible(widget("layer-bar")) || !printing)
         reason = _("Follow the selected printer’s current layer during a print.");
-    else if (!printing->matches(profiles->machine(project()).model) || (printing->total && *printing->total != result->layers.size()))
+    else if (!printing->matches(profiles->machine(project()).model) ||
+             (printing->total.value_or(0) > 0 && *printing->total != result->layers.size()))
         reason = _("The printer model or layer count differs from this preview.");
-    else if (!printing->layer || *printing->layer < 1 || *printing->layer > result->layers.size() ||
-             std::floor(*printing->layer) != *printing->layer)
-        reason = _("The printer hasn’t reported a valid layer yet.");
-    gtk_widget_set_tooltip_text(GTK_WIDGET(live),
-                                reason ? reason : _("Follow the printer’s current layer. Move the slider to stop following."));
     gtk_widget_set_sensitive(GTK_WIDGET(live), !reason);
-    if (!gtk_check_button_get_active(live))
-        return;
-    if (reason || (live_job && *live_job != printers.watch()->job_generation())) {
+    if (reason) {
+        gtk_widget_set_tooltip_text(GTK_WIDGET(live), reason);
         gtk_check_button_set_active(live, false);
         return;
     }
-    live_job = printers.watch()->job_generation();
+    const double layer = printing->layer.value_or(0);
+    const bool   ready = layer >= 1 && layer <= result->layers.size() && std::floor(layer) == layer;
+    gtk_widget_set_tooltip_text(GTK_WIDGET(live), ready ? _("Follow the printer’s current layer. Move the slider to stop following.") :
+                                                          _("Follow the next layer the printer reports."));
+    if (!gtk_check_button_get_active(live))
+        return;
+    const auto job = printers.watch()->job_generation();
+    if (live_job && *live_job != job) {
+        gtk_check_button_set_active(live, false);
+        return;
+    }
+    live_job = job;
+    if (!ready)
+        return;
     // Let the usual slider handler update the layer, height and trace without leaving Live.
     bool was_syncing = std::exchange(syncing, true);
-    gtk_range_set_value(GTK_RANGE(get("layers")), *printing->layer);
+    gtk_range_set_value(GTK_RANGE(get("layers")), layer);
     syncing = was_syncing;
 }
 

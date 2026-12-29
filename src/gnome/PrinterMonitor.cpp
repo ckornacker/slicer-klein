@@ -152,10 +152,11 @@ void PrinterMonitor::receive(const Report& data)
         return;
     if (report.camera_light != data.camera_light)
         light_error = nullptr;
-    // A cached task may disappear and return between two client reads.
-    if (report.task != data.task)
+    // The file name and task ID can arrive separately during warm-up.
+    const bool job_changed = (!report.task.empty() && report.task != data.task) || (!report.job.empty() && report.job != data.job);
+    if (job_changed)
         ++generation;
-    if (report.status != data.status || report.task != data.task || report.error != data.error)
+    if (report.status != data.status || job_changed || report.error != data.error)
         g_debug("Printer watch %u: status %d, error %d, job generation %zu", serial, int(data.status), data.error, generation);
     received = Clock::now();
     report   = data;

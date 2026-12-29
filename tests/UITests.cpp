@@ -1221,13 +1221,21 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     auto layer     = [&] { return gtk_range_get_value(layers); };
     job.layer      = 5;
     lan.publish(job);
-    require(gtk_widget_get_next_sibling(GTK_WIDGET(single)) == GTK_WIDGET(live) && !available() && !following(),
-            "Live offered for a different layer count");
-    job.total = w.preview()->layers.size();
-    lan.publish(job);
-    require(available() && !following() && layer() == *job.total, "Live changed the preview without being selected");
+    require(!available() && !following(), "Live offered for a different layer count");
+    job.total         = w.preview()->layers.size();
+    auto other_model  = job;
+    other_model.model = "Anycubic Kobra S1";
+    lan.publish(other_model);
+    require(!available() && !following(), "Live offered for a different printer model");
+    unknown_job.layer.reset();
+    unknown_job.total = 0;
+    lan.publish(unknown_job);
+    require(available() && !following(), "Cannot enable Live during warm-up");
     require(gtk_widget_grab_focus(GTK_WIDGET(live)) && gtk_widget_activate(GTK_WIDGET(live)), "Cannot activate Live from the keyboard");
-    require(following() && layer() == 5 && text("layer-text").find("Layer 5 · ") == 0, "Live missed the current layer");
+    require(following() && layer() == *job.total, "Live moved the slider before the first layer report");
+    capture(w, "printer-live-waiting");
+    lan.publish(job);
+    require(following() && layer() == 5 && text("layer-text").find("Layer 5 · ") == 0, "Live missed the first reported layer");
     capture(w, "printer-preview");
     capture(w, "toolbar-printing", 0, w.widget("monitor"));
     check_layout();
@@ -1269,18 +1277,26 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     gtk_check_button_set_active(live, true);
     lan.change_task();
     require(!following() && layer() == 8, "Live followed a replacement job");
+    unknown_job.total.reset();
+    unknown_job.layer = 7;
+    lan.publish(unknown_job);
+    gtk_check_button_set_active(live, true);
+    require(following() && layer() == 7, "Cannot follow a job without a task ID");
+    unknown_job.job   = "Next.gcode";
+    unknown_job.layer = 1;
+    lan.publish(unknown_job);
+    require(!following() && layer() == 7, "Live followed a different file without a task ID");
     job.total.reset();
     lan.publish(job);
     require(available(), "Live required an optional layer total");
+    gtk_check_button_set_active(live, true);
     for (double invalid : {0., 2.5, double(w.preview()->layers.size() + 1)}) {
-        gtk_check_button_set_active(live, true);
         auto bad  = job;
         bad.layer = invalid;
         lan.publish(bad);
-        require(!available() && !following() && layer() == 8, "Invalid layer changed the preview");
-        lan.publish(job);
+        require(available() && following() && layer() == 8, "Invalid layer interrupted Live or moved the slider");
     }
-    gtk_check_button_set_active(live, true);
+    lan.publish(job);
     adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 0);
     require(!following(), "Live left active outside Preview");
     click("monitor-camera");
@@ -1303,7 +1319,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     job.nozzle.reset();
     job.camera = CameraAvailability::Missing;
     lan.publish(job);
-    require(!available() && !following() && layer() == 8, "Live kept a stale layer reading");
+    require(available() && following() && layer() == 8, "Missing layer interrupted Live or moved the slider");
     open();
     studio = row(popup, "Studio");
     require(text("printer-state") == "Busy" && text("monitor-value") == "Paused" && !visible("monitor-bar") && !visible("monitor-time") &&
@@ -1317,8 +1333,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
             "Printer error was hidden");
     job.layer = 9;
     lan.publish(job);
-    gtk_check_button_set_active(live, true);
-    require(following() && layer() == 9, "Could not follow a paused job");
+    require(following() && layer() == 9, "Live did not resume when layer reports returned");
     lan.disconnect();
     require(!available() && !following() && layer() == 9, "Live stayed on after connection loss");
     require(!lan.watching && text("printer-state") == (visible("compact-header") ? "Offline" : "Connection Lost") &&
