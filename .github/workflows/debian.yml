@@ -76,6 +76,8 @@ jobs:
       - name: Check the desktop package without STEP
         run: |
           lintian --allow-root --fail-on error ./*.changes
+          # The Ubuntu image leaves out translations and manual pages when it installs packages.
+          rm -f /etc/dpkg/dpkg.cfg.d/excludes
           apt-get install -y ./slicer-klein_*.deb
           test ! -e /usr/bin/slicer-klein-step
           source/debian/tests/installed
@@ -143,7 +145,7 @@ jobs:
           `slicer-klein-step` package adds STEP import.
           EOF
           # Releases keep line breaks, so join the wrapped lines of each paragraph.
-          perl -0pi -e 's/^\n+//; s/(?<!\n)\n(?![\n*-])(?=.)/ /g' notes
+          perl -0pi -e 's/^\n+//; s/(?<!\n)\n(?![\n*-]) *(?=.)/ /g' notes
           if gh release view "$TAG" > /dev/null 2>&1; then
               gh release upload "$TAG" release/* --clobber
           else
