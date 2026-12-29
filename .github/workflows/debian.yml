@@ -115,7 +115,8 @@ jobs:
         run: |
           mkdir release
           collect() {
-              for deb in "packages/slicer-klein-$1"/*.deb; do
+              # Debian names debug packages .deb as well. They stay in the workflow artifacts.
+              for deb in $(find "packages/slicer-klein-$1" -name '*.deb' ! -name '*-dbgsym_*'); do
                   cp "$deb" "release/$(basename "$deb" _amd64.deb)_$2_amd64.deb"
               done
           }
