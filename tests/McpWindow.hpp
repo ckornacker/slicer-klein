@@ -28,7 +28,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     for (auto item = registered; *item; ++item)
         require(actions.count(*item) + typed.count(*item) + local.count(*item) == 1,
                 std::string("Unmapped or ambiguous window action ") + *item);
-    auto exchange = App::fs::path(g_get_user_config_dir()) / "exchange";
+    auto exchange = App::fs::path(g_get_user_config_dir()) / "Models & Parts.3d";
     App::fs::create_directories(exchange);
     App::Automation::Connection connection("");
     auto                        act = [&](const char* action) {
@@ -98,19 +98,44 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     require(std::find(instances.begin(), instances.end(), id) != instances.end() &&
                 std::find(instances.begin(), instances.end(), first) == instances.end(),
             "Stale or missing shared window");
-    auto pair = [&](bool edit_grant, bool printer_grant, bool allow_start = false, bool external = false) {
-        auto pending = invoke("instance_attach", {{"instance_id", id}});
-        // A failed dialog assertion must cancel the worker before its future joins.
-        struct CancelPending
+    // A failed dialog assertion must cancel the worker before its future joins.
+    struct CancelPending
+    {
+        std::future<Json>& pending;
+        std::atomic_bool&  stop;
+        ~CancelPending()
         {
-            std::future<Json>& pending;
-            std::atomic_bool&  stop;
-            ~CancelPending()
-            {
-                if (pending.valid())
-                    stop = true;
-            }
-        } cancel{pending, stop};
+            if (pending.valid())
+                stop = true;
+        }
+    };
+    auto picker = [] { return window_named("Choose Exchange Folder"); };
+    auto browse = [&](GtkWidget* directory) {
+        require(directory && gtk_widget_grab_focus(directory) && gtk_widget_activate(directory), "Cannot browse for an exchange folder");
+        require(wait_until([&] { return picker() && gtk_widget_get_mapped(GTK_WIDGET(picker())); }), "Missing folder chooser");
+        pump(420); // Let GTK load the initial location before navigating or dismissing it.
+    };
+    // GTK implements the in-process GtkFileDialog with a GtkFileChooser.
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    auto choose_folder = [&](GtkWidget* directory) {
+        browse(directory);
+        auto chooser            = GTK_FILE_CHOOSER(picker());
+        g_autoptr(GFile) folder = g_file_new_for_path(exchange.c_str());
+        require(gtk_file_chooser_get_action(chooser) == GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER &&
+                    gtk_file_chooser_set_current_folder(chooser, folder, nullptr),
+                "Expected a folder picker");
+        require(wait_until([&] {
+                    g_autoptr(GFile) current = gtk_file_chooser_get_current_folder(chooser);
+                    return current && g_file_equal(current, folder);
+                }),
+                "Could not navigate to the exchange folder");
+        gtk_widget_activate_default(GTK_WIDGET(picker()));
+        require(wait_until([&] { return !picker() && has_text(directory, exchange.string()); }), "Folder selection was not applied");
+    };
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    auto pair = [&](bool edit_grant, bool printer_grant, bool allow_start = false, bool external = false) {
+        auto          pending = invoke("instance_attach", {{"instance_id", id}});
+        CancelPending cancel{pending, stop};
         pump(650);
         auto dialog = visible();
         require(dialog, "Missing pairing request");
@@ -143,20 +168,28 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
             if (!external)
                 capture(w, "agent-unattended");
         }
-        if (edit_grant) {
+        auto directory = row(GTK_WIDGET(dialog), "Exchange directory (optional)");
+        require(ADW_IS_ACTION_ROW(directory) && has_text(directory, "Choose a folder…"), "New connection inherited a directory");
+        bool file_grant = edit_grant && !allow_start;
+        if (file_grant) {
             if (printer_grant && !lan.checks)
                 capture(w, "agent-permissions");
-            auto directory = row(GTK_WIDGET(dialog), "Exchange directory (optional)");
-            require(directory && GTK_IS_EDITABLE(directory), "Missing directory grant");
-            gtk_editable_set_text(GTK_EDITABLE(directory), exchange.c_str());
+            choose_folder(directory);
+            if (!printer_grant) {
+                browse(directory);
+                gtk_window_close(picker());
+                require(wait_until([&] { return !picker(); }) && has_text(directory, exchange.string()),
+                        "Cancelling changed the directory");
+                capture(w, "agent-exchange");
+            }
         }
         gtk_widget_activate(adw_dialog_get_default_widget(dialog));
         auto permissions = collect(std::move(pending));
         auto next        = permissions.at("workspace_id").get<std::string>();
         require(!next.empty() && next != workspace, "Reused a workspace ID");
         workspace = next;
-        require(permissions.at("live") && permissions.at("write") == edit_grant && permissions.at("printer_review") == printer_grant &&
-                    permissions.at("unattended_print") == allow_start,
+        require(permissions.at("live") && permissions.at("write") == edit_grant && permissions.at("files") == file_grant &&
+                    permissions.at("printer_review") == printer_grant && permissions.at("unattended_print") == allow_start,
                 "Unexpected grants");
         pump(550);
         require(call("capabilities", {{"op", "shape"}}).at("unattended_print") == allow_start,
@@ -312,14 +345,16 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         return;
     }
     // Cancelling before a grant must release both the dialog and window.
-    auto abandoned = invoke("instance_attach", {{"instance_id", id}});
+    auto          abandoned = invoke("instance_attach", {{"instance_id", id}});
+    CancelPending cancel{abandoned, stop};
     pump(650);
     require(visible(), "Missing initial approval");
+    browse(row(GTK_WIDGET(visible()), "Exchange directory (optional)"));
     stop = true;
     collect(std::move(abandoned), true);
     stop = false;
     pump(550);
-    require(!visible(), "Cancelled attachment left its approval dialog open");
+    require(!visible() && !picker(), "Cancelled attachment left a dialog open");
     pair(false, false);
     auto p              = call("project_inspect");
     auto input          = revision(p);

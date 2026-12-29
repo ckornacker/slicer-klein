@@ -79,7 +79,11 @@ private:
     // A desktop portal can answer after this window is gone. Requests hold this weakly.
     std::shared_ptr<Window*> lifetime = std::make_shared<Window*>(this);
     unsigned                 choosing = 0; // Open file dialogs. Backups wait for the answer.
-    void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
+    void        path_dialog(const char* title,
+                            std::string suggestion,
+                            std::function<void(App::fs::path)> callback,
+                            bool folder = false,
+                            GCancellable* cancellable = nullptr);
     void        bind_files();
     void        backup();
     void        remember(const App::fs::path& path);

@@ -2061,14 +2061,20 @@ msgstr "Verbinden Sie sich zuerst in diesem Fenster über „LAN-Drucker“ mit 
 msgid "Exchange directory (optional)"
 msgstr "Austauschordner (optional)"
 
+msgid "Choose a folder…"
+msgstr "Ordner auswählen…"
+
+msgid "Choose Exchange Folder"
+msgstr "Austauschordner auswählen"
+
 msgid "Use a dedicated folder. The agent can import files and save copies there."
 msgstr "Verwenden Sie einen eigenen Ordner. Der Agent kann dort Dateien importieren und Kopien speichern."
 
 msgid "Allow Access"
 msgstr "Zugriff zulassen"
 
-msgid "Choose an existing folder with an absolute path."
-msgstr "Geben Sie den absoluten Pfad eines vorhandenen Ordners an."
+msgid "Choose an existing folder."
+msgstr "Wählen Sie einen vorhandenen Ordner aus."
 
 msgid "Could not share this window."
 msgstr "Dieses Fenster konnte nicht freigegeben werden."

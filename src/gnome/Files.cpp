@@ -11,7 +11,8 @@
 
 namespace SlicerKlein::Gnome {
 using namespace App;
-void Window::path_dialog(const char* title, std::string suggestion, std::function<void(fs::path)> callback, bool folder)
+void Window::path_dialog(
+    const char* title, std::string suggestion, std::function<void(fs::path)> callback, bool folder, GCancellable* cancellable)
 {
     struct Request
     {
@@ -22,7 +23,7 @@ void Window::path_dialog(const char* title, std::string suggestion, std::functio
     };
     g_autoptr(GtkFileDialog) dialog = gtk_file_dialog_new();
     gtk_file_dialog_set_title(dialog, title);
-    auto request = new Request{lifetime, folder, fs::path(suggestion).extension().string(), std::move(callback)};
+    auto request = new Request{lifetime, folder, folder ? "" : fs::path(suggestion).extension().string(), std::move(callback)};
     auto finish  = +[](GObject* object, GAsyncResult* r, gpointer data) {
         std::unique_ptr<Request> request(static_cast<Request*>(data));
         auto                     dialog = GTK_FILE_DIALOG(object);
@@ -37,13 +38,14 @@ void Window::path_dialog(const char* title, std::string suggestion, std::functio
         --self->choosing;
         try {
             if (!file) {
-                if (error && !g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
+                if (error && !g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED) &&
+                    !g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_CANCELLED))
                     throw std::runtime_error(error->message);
                 return;
             }
             g_autofree char* path = g_file_get_path(file);
             if (!path)
-                throw std::runtime_error(_("Select a local file."));
+                throw std::runtime_error(request->folder ? _("Choose a local folder.") : _("Select a local file."));
             if (!request->ext.empty() && g_ascii_strcasecmp(fs::path(path).extension().c_str(), request->ext.c_str()))
                 throw std::runtime_error(_("Use the file extension ") + request->ext);
             if (!request->ext.empty() && !self->file.empty()) {
@@ -57,13 +59,17 @@ void Window::path_dialog(const char* title, std::string suggestion, std::functio
         }
     };
     ++choosing;
-    if (folder)
-        gtk_file_dialog_select_folder(dialog, window(), nullptr, finish, request);
-    else if (suggestion.empty())
-        gtk_file_dialog_open(dialog, window(), nullptr, finish, request);
+    if (folder) {
+        if (fs::path(suggestion).is_absolute()) {
+            g_autoptr(GFile) initial = g_file_new_for_path(suggestion.c_str());
+            gtk_file_dialog_set_initial_folder(dialog, initial);
+        }
+        gtk_file_dialog_select_folder(dialog, window(), cancellable, finish, request);
+    } else if (suggestion.empty())
+        gtk_file_dialog_open(dialog, window(), cancellable, finish, request);
     else {
         gtk_file_dialog_set_initial_name(dialog, suggestion.c_str());
-        gtk_file_dialog_save(dialog, window(), nullptr, finish, request);
+        gtk_file_dialog_save(dialog, window(), cancellable, finish, request);
     }
 }
 namespace {

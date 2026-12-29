@@ -188,25 +188,41 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                 if (!active(printer))
                     adw_switch_row_set_active(ADW_SWITCH_ROW(unattended), false);
             });
-            auto files = f.text(_("Exchange directory (optional)"), "");
+            auto files = f.detail(_("Exchange directory (optional)"), _("Choose a folder…"));
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(files), true);
+            adw_action_row_add_suffix(ADW_ACTION_ROW(files), gtk_image_new_from_icon_name("folder-open-symbolic"));
+            auto directory = std::make_shared<fs::path>();
+            auto chooser   = std::shared_ptr<GCancellable>(g_cancellable_new(), g_object_unref);
+            fired(files, "activated", [&w, files, directory, chooser, weak = weak_from_this()] {
+                w.path_dialog(
+                    _("Choose Exchange Folder"), directory->string(),
+                    [weak, files, directory](const fs::path& path) {
+                        auto client = weak.lock();
+                        if (!client || !client->authorization || client->stop)
+                            return;
+                        *directory = path;
+                        adw_action_row_set_subtitle(ADW_ACTION_ROW(files), display_name(path).c_str());
+                    },
+                    true, chooser.get());
+            });
             f.group("", _("Use a dedicated folder. The agent can import files and save copies there."));
             auto self = shared_from_this();
             watch_disconnect();
             authorization = f.dialog;
-            fired(f.dialog, "closed", [self] {
+            fired(f.dialog, "closed", [self, chooser] {
                 self->authorization = nullptr;
+                g_cancellable_cancel(chooser.get());
                 if (!self->granted)
                     self->close();
             });
-            f.show(w.window(), _("Allow Access"), [self, files, edits, printer, unattended, source, selected] {
+            f.show(w.window(), _("Allow Access"), [self, directory, edits, printer, unattended, source, selected] {
                 auto share = self->owner.lock();
                 if (!share || self->stop)
                     return;
-                auto root = content(files);
-                if (!root.empty()) {
-                    if (!fs::path(root).is_absolute() || !fs::is_directory(root))
-                        throw Error(_("Choose an existing folder with an absolute path."));
-                    self->session.files = std::make_shared<Exchange>(root);
+                if (!directory->empty()) {
+                    if (!directory->is_absolute() || !fs::is_directory(*directory))
+                        throw Error(_("Choose an existing folder."));
+                    self->session.files = std::make_shared<Exchange>(*directory);
                 }
                 self->session.writable = active(edits);
                 if (active(printer)) {

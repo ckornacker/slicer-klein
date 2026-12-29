@@ -62,6 +62,7 @@ if(KLEIN_MCP)
     add_test(NAME gnome-mcp-ipc COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"
         "$<TARGET_FILE:slicer-klein-mcp>" --ipc)
     set_tests_properties(gnome-mcp-ipc PROPERTIES TIMEOUT 25)
-    add_ui_test(gnome-mcp 100 SLICER_TEST_MCP=1)
+    # Keep the folder chooser in the test process and the isolated Wayland session.
+    add_ui_test(gnome-mcp 100 SLICER_TEST_MCP=1 GDK_DEBUG=no-portals GIO_USE_VFS=local GIO_USE_VOLUME_MONITOR=unix)
     add_ui_test(gnome-mcp-print 65 SLICER_TEST_MCP=1 SLICER_TEST_UNATTENDED=1)
 endif()

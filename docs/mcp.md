@@ -59,8 +59,10 @@ should not see each other's files need separate servers with separate folders.
 1. Select the chain-link icon in the header or **Agent Sharing** in the main
    menu. In a narrow window, the icon is in the bottom toolbar.
 2. Note the window ID, close the dialog and ask the agent to connect to that ID.
-3. Check the request in **Allow Local Agent?**, choose the permissions and
-   select **Allow Access**.
+3. Check the request in **Allow Local Agent?** and choose the permissions.
+4. For file access, select **Exchange directory** and choose a dedicated
+   local folder. Skip this step to keep file access off.
+5. Select **Allow Access**.
 
 | Permission | What it allows |
 | --- | --- |

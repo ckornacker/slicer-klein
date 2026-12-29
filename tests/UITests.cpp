@@ -143,8 +143,9 @@ void check_tooltip(Window& w, const char* id, const char* expected)
     require(!g_strcmp0(actual, expected), std::string(id) + " tooltip: expected " + expected + ", got " + (actual ? actual : "(none)"));
 }
 
+GtkWindow* window_named(const char* title);
+GtkWindow* camera_window() { return window_named("Printer Camera"); }
 #ifdef KLEIN_MCP
-GtkWindow* camera_window();
 #include "McpWindow.hpp"
 #endif
 void check_menus(Window& w)
@@ -1026,12 +1027,12 @@ void exercise_design(Window& w)
     std::cout << "CAD checks passed" << std::endl;
 }
 
-GtkWindow* camera_window()
+GtkWindow* window_named(const char* title)
 {
     auto windows = gtk_window_get_toplevels();
     for (unsigned i = 0; i < g_list_model_get_n_items(windows); ++i) {
         g_autoptr(GtkWindow) win = GTK_WINDOW(g_list_model_get_item(windows, i));
-        if (!g_strcmp0(gtk_window_get_title(win), "Printer Camera"))
+        if (!g_strcmp0(gtk_window_get_title(win), title))
             return win;
     }
     return nullptr;
@@ -2539,6 +2540,7 @@ void exercise(Window& w, Test::MockPrinter& lan)
 
 int main()
 {
+    g_set_prgname("gnome_ui_tests");
     // Never use the developer's saved setup, icon extensions or custom GTK styles.
     g_autofree char* config = g_dir_make_tmp("slicer-klein-config-XXXXXX", nullptr);
     if (!config)
