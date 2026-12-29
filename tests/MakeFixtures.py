@@ -21,7 +21,7 @@ assembly = """<model xmlns:p="http://schemas.microsoft.com/3dmanufacturing/produ
   <build><item objectid="1" printable="0"/></build>
 </model>"""
 part = """<model><resources><object id="2"><mesh>
-  <vertices><vertex x="0" y="0" z="0"/><vertex x="2" y="0" z="0"/><vertex x="0" y="4" z="1"/></vertices>
+  <vertices><vertex x="0" y="0" z="0"/><vertex x="2" y="0" z="0"/><vertex x="0" y=" +4 " z="1"/></vertices>
   <triangles><triangle v1="2" v2="0" v3="1" paint_supports="4"/></triangles>
 </mesh></object></resources><build/></model>"""
 for name, model in [
@@ -29,6 +29,7 @@ for name, model in [
     ("doctype", "<!DOCTYPE model>" + part),
     ("trailing", part + " " * 8192 + "<model/>"),
     ("bad-index", part.replace('v1="2"', 'v1="3"')),
+    ("bad-coordinate", part.replace('x="2"', 'x="invalid"')),
 ]:
     with zipfile.ZipFile(directory / f"{name}.3mf", "w", zipfile.ZIP_DEFLATED) as package:
         package.writestr("3D/3dmodel.model", assembly)

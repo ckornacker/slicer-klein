@@ -478,10 +478,11 @@ TEST_CASE("3MF components can reference a model later in the archive", "[3mf]")
 
 TEST_CASE("3MF import rejects malformed component models", "[3mf]")
 {
-    for (auto file : {"doctype.3mf", "trailing.3mf", "bad-index.3mf"}) {
-        CAPTURE(file);
-        CHECK_THROWS_AS(open_project(fs::path(FIXTURE_DIR) / file, {}), std::runtime_error);
-    }
+    const fs::path fixtures = FIXTURE_DIR;
+    CHECK_THROWS_WITH(open_project(fixtures / "doctype.3mf", {}), ContainsSubstring("3MF XML"));
+    CHECK_THROWS_WITH(open_project(fixtures / "trailing.3mf", {}), ContainsSubstring("3MF XML"));
+    CHECK_THROWS_WITH(open_project(fixtures / "bad-index.3mf", {}), ContainsSubstring("vertex index"));
+    CHECK_THROWS_WITH(open_project(fixtures / "bad-coordinate.3mf", {}), ContainsSubstring("vertex coordinate"));
 }
 
 TEST_CASE("A plate filled past its edges can be saved and reopened")

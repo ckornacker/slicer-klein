@@ -10,6 +10,7 @@
 #include <libxml/parser.h>
 #include <libxml/xmlreader.h>
 #include <nlohmann/json.hpp>
+#include <charconv>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -118,6 +119,22 @@ struct Object
 };
 using Objects = std::map<std::pair<std::string, std::string>, Object>;
 
+template<class T> bool mesh_number(xmlNode* node, const char* key, T& value)
+{
+    auto text  = attr(node, key);
+    auto first = text.data();
+    auto last  = first + text.size();
+    // XML numbers can have surrounding whitespace and a leading plus.
+    while (first != last && g_ascii_isspace(*first))
+        ++first;
+    while (last != first && g_ascii_isspace(last[-1]))
+        --last;
+    if (last - first > 1 && *first == '+' && first[1] != '-')
+        ++first;
+    auto parsed = std::from_chars(first, last, value);
+    return parsed.ec == std::errc{} && parsed.ptr == last;
+}
+
 void read_triangle(xmlNode* node, const Mesh& vertices, Object& obj)
 {
     Paint paint{};
@@ -130,8 +147,12 @@ void read_triangle(xmlNode* node, const Mesh& vertices, Object& obj)
     }
     if (paint != Paint{})
         obj.facets[obj.mesh.size() / 3] = paint;
-    for (auto key : {"v1", "v2", "v3"})
-        obj.mesh.push_back(vertices.at(std::stoul(attr(node, key))));
+    for (auto key : {"v1", "v2", "v3"}) {
+        size_t index;
+        if (!mesh_number(node, key, index) || index >= vertices.size())
+            throw std::runtime_error(_("Invalid vertex index in a 3MF triangle."));
+        obj.mesh.push_back(vertices[index]);
+    }
 }
 
 // Feed the decompressor directly to libxml. A tree with three attributes per
@@ -183,8 +204,12 @@ void read_model(archive* a, const std::string& file, size_t size, Objects& objec
         } else if (object && depth == 4 && is(node->parent, "components") && is(node, "component"))
             object->components.push_back(reference(node, file));
         else if (object && depth == 5 && is(node->parent->parent, "mesh")) {
-            if (is(node->parent, "vertices") && is(node, "vertex"))
-                vertices.emplace_back(std::stof(attr(node, "x")), std::stof(attr(node, "y")), std::stof(attr(node, "z")));
+            if (is(node->parent, "vertices") && is(node, "vertex")) {
+                Vec v;
+                if (!mesh_number(node, "x", v.x()) || !mesh_number(node, "y", v.y()) || !mesh_number(node, "z", v.z()) || !v.allFinite())
+                    throw std::runtime_error(_("Invalid vertex coordinate in the 3MF model."));
+                vertices.push_back(v);
+            }
             if (is(node->parent, "triangles") && is(node, "triangle"))
                 read_triangle(node, vertices, *object);
         }
@@ -331,9 +356,9 @@ void write_actions(std::ostream& out, const Project& project, size_t index, cons
 
 Document open_project(const fs::path& path, const Project& defaults, const Profiles* profiles)
 {
-    Files                  files;
     Objects                objects;
     std::vector<Reference> build;
+    auto                   files = read_archive(path, objects, build);
     // A mismatch discards the whole draft. The foreign import then uses only the supplied defaults and safe settings.
     auto read = [&](const Json* extras) -> std::optional<Document> {
         bool    native = extras != nullptr;
@@ -677,7 +702,6 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
         return Document{std::move(result), format};
     };
     try {
-        files = read_archive(path, objects, build);
         if (files.count(project_path)) {
             auto extras = Json::parse(files.at(project_path));
             if (extras.at("version") != 1)

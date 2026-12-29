@@ -2282,6 +2282,12 @@ msgstr "Exportiere G-Code oder eine geslicte 3MF-Datei für den Druck über USB.
 msgid "Describe a part in plain text and let an AI assistant create or change the model through the included MCP server. You approve each connection and what it may do."
 msgstr "Beschreibe ein Teil in eigenen Worten und lass einen KI-Assistenten das Modell über den enthaltenen MCP-Server erstellen oder ändern. Du bestätigst jede Verbindung und ihre Berechtigungen."
 
+msgid "Invalid vertex index in a 3MF triangle."
+msgstr "Ungültiger Eckpunktindex in einem Dreieck der 3MF-Datei."
+
+msgid "Invalid vertex coordinate in the 3MF model."
+msgstr "Ungültige Koordinate eines Eckpunkts im 3MF-Modell."
+
 msgid "Invalid 3MF project settings."
 msgstr "Ungültige 3MF-Projekteinstellungen."
 
