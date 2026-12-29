@@ -32,6 +32,7 @@ Role                  read_role(const std::string& value)
             return Role(i);
     throw std::runtime_error("Unsupported 3MF part type: " + value);
 }
+// Anycubic Slicer Next and Bambu Studio read and write painting with these names.
 constexpr const char* annotations[] = {"paint_color", "paint_supports", "paint_seam", "paint_fuzzy_skin"};
 std::string           paint_code(unsigned n)
 {
@@ -49,7 +50,8 @@ std::string xml_text(const std::string& value)
     return text;
 }
 constexpr char settings_path[] = "Metadata/project_settings.config";
-constexpr char project_path[]  = "Metadata/gnome-slicer.json";
+// Everything that standard 3MF cannot hold. Other programs ignore this file.
+constexpr char project_path[] = "Metadata/slicer-klein.json";
 
 Files read_archive(const fs::path& path)
 {
@@ -240,7 +242,7 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
     if (files.count(project_path)) {
         format        = ProjectFormat::Native;
         auto metadata = Json::parse(files.at(project_path));
-        if (metadata.at("version") != 1 && metadata.at("version") != 2 && metadata.at("version") != 3)
+        if (metadata.at("version") != 1)
             throw std::runtime_error("Unsupported project version.");
         result.machine           = metadata.at("machine");
         result.process           = metadata.at("process");
@@ -262,12 +264,8 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
             next.tower_x     = plate.value("tower_x", 15.f);
             next.tower_y     = plate.value("tower_y", 220.f);
             next.first_order = plate.value("first", std::vector<unsigned>{});
-            if (plate.contains("orders")) {
-                for (auto& range : plate.at("orders"))
-                    next.layer_orders.push_back({range.at(0), range.at(1), range.at(2).get<std::vector<unsigned>>()});
-            } else if (auto legacy = plate.value("later", std::vector<unsigned>{}); !legacy.empty()) {
-                next.layer_orders.push_back({plate.value("from", 2u), plate.value("to", 100000u), legacy});
-            }
+            for (auto& range : plate.value("orders", Json::array()))
+                next.layer_orders.push_back({range.at(0), range.at(1), range.at(2).get<std::vector<unsigned>>()});
             for (auto& command : plate.value("custom", Json::array()))
                 next.custom[command.at(0).get<double>()] = command.at(1).get<std::string>();
             for (auto& change : plate.value("changes", Json::array()))
@@ -561,7 +559,7 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
 
 void save_project(const fs::path& path, const Project& project, bool generic, const Profiles* vendor)
 {
-    Json               metadata = {{"version", 3},
+    Json               metadata = {{"version", 1},
                                    {"commands", project.commands},
                                    {"colors", project.colors},
                                    {"materials", project.materials},
@@ -582,10 +580,11 @@ void save_project(const fs::path& path, const Project& project, bool generic, co
         s->imbue(std::locale::classic());
         *s << std::setprecision(9);
     }
-    model << R"(<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021">)";
-    if (vendor)
-        model << R"(<metadata name="Application">BambuStudio-2.0.0.7</metadata><metadata name="BambuStudio:3mfVersion">1</metadata>)";
-    model << "<resources>";
+    model << R"(<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02")"
+          << (vendor ?
+                  R"( xmlns:BambuStudio="http://schemas.bambulab.com/package/2021"><metadata name="Application">BambuStudio-2.0.0.7</metadata><metadata name="BambuStudio:3mfVersion">1</metadata>)" :
+                  ">")
+          << "<resources>";
     // 3MF Core has a single build. Separate plates in XY for other readers.
     float  right = 0;
     int    id = 0, resource_id = 0;

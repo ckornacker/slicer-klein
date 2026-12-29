@@ -45,13 +45,21 @@ nothing warns you about a missing one:
 - `Project::same_slice`, if it affects the print. Otherwise the app exports a
   slice that ignores the change.
 - `Profiles::validate`.
-- The reader and the writer in `ProjectFile.cpp`. Projects saved in an older
-  format must still open, so give the field a default when it is absent.
+- The reader and the writer in `ProjectFile.cpp`. Projects saved before the field
+  existed must still open, so give it a default when it is absent.
 - A save and reopen test in `tests/WorkspaceTests.cpp`.
 
 Whatever `validate` accepts must also load again, or users save projects they
 can't reopen. `Part::check_transform` and `Part::check_volumes` run on both
 sides for this reason.
+
+## The 3MF format
+
+Saved projects are standard 3MF files, so other programs can open the models.
+Data that 3MF has no place for goes into `Metadata/slicer-klein.json`. Painting
+is stored on the triangles with the attribute names that Anycubic Slicer Next
+and Bambu Studio use. Don't rename them or add attributes of our own. The
+`mcp-project` test opens a saved project in the engine and checks the painting.
 
 ## Files from other people
 

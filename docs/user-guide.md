@@ -246,8 +246,9 @@ and layer actions. It does not include slicing results, command approvals or the
 paths of the original models. **Replace Model…** loads a new version of a model
 after reopening.
 
-**Anycubic Project…** exports for Anycubic Slicer Next, without some settings
-per plate. Generic 3MF and STL contain only the geometry.
+Anycubic Slicer Next can open saved projects as well, but only reads the models
+and their painting. **Anycubic Project…** also transfers plates, materials and
+most settings. Generic 3MF and STL contain only the geometry.
 
 Unsaved projects are backed up about every two minutes while the app is idle.
 After a crash, the copies are under **Open Recent… → Recovery copies**. They

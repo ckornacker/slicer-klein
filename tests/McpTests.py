@@ -389,6 +389,30 @@ def collect(c, job):
     raise AssertionError("slice timed out")
 
 
+def compatibility(client, root, engine):
+    """Saved projects open in Anycubic Slicer Next with their models and painting."""
+    c = Workspace(client)
+    p = c.call("project_inspect")
+    draft = c.call("edit_preview", **revision(p), operations=[
+        {"op": "shape", "kind": "box", "as": "box"}, {"op": "paint", "target": "box", "facet": 0, "mark": 1},
+        {"op": "add_plate"}, {"op": "shape", "kind": "cylinder"}])
+    p = c.call("edit_commit", **revision(p), draft_id=draft["draft_id"], operation_id=str(uuid.uuid4()))
+    c.call("project_save", **revision(p), path="native.3mf")
+    c.call("export_file", **revision(p), path="plain.3mf", format="generic")
+    for name, extra in (("native.3mf", ["Metadata/slicer-klein.json"]), ("plain.3mf", [])):
+        with zipfile.ZipFile(root / name) as package:
+            assert [n for n in package.namelist() if n.startswith("Metadata/")] == extra
+            assert b"BambuStudio" not in package.read("3D/3dmodel.model")
+    with tempfile.TemporaryDirectory() as work:
+        subprocess.run([engine, "--datadir", work, "--outputdir", work, "--export-3mf", "copy.3mf", root / "native.3mf"],
+                       cwd=work, env=dict(os.environ, TMPDIR=work), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=60, check=True)
+        with zipfile.ZipFile(Path(work) / "copy.3mf") as package:
+            models = b"".join(package.read(n) for n in package.namelist() if n.endswith(".model"))
+    assert models.count(b"<mesh>") == 2 and models.count(b'paint_supports="4"') == 1
+    c.call("workspace_close")
+
+
 def project(c, root):
     caps = c.call("capabilities")
     assert len(caps["operations"]) >= 40
@@ -625,9 +649,11 @@ if __name__ == "__main__":
             if "--ipc" in sys.argv:
                 ipc(client, root)
             elif "--protocol" not in sys.argv:
-                if not Path(os.getenv("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic")).exists() or not Path(os.getenv("ANYCUBIC_ENGINE", "/usr/bin/AnycubicSlicerNext")).exists():
+                engine = Path(os.getenv("ANYCUBIC_ENGINE", "/usr/bin/AnycubicSlicerNext"))
+                if not Path(os.getenv("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic")).exists() or not engine.exists():
                     sys.exit(77)
                 isolation(client, root)
+                compatibility(client, root, engine.absolute())
                 workspace = Workspace(client)
                 edit_coverage(workspace, *project(workspace, root))
         finally:
