@@ -112,29 +112,38 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     auto picker = [] { return window_named("Choose Exchange Folder"); };
     auto browse = [&](GtkWidget* directory) {
         require(directory && gtk_widget_grab_focus(directory) && gtk_widget_activate(directory), "Cannot browse for an exchange folder");
-        require(wait_until([&] { return picker() && gtk_widget_get_mapped(GTK_WIDGET(picker())); }), "Missing folder chooser");
-        pump(420); // Let GTK load the initial location before navigating or dismissing it.
+        require(wait_until([&] {
+                    auto window = picker();
+                    return window && gtk_widget_get_mapped(GTK_WIDGET(window));
+                }),
+                "Missing folder chooser");
     };
     // GTK implements the in-process GtkFileDialog with a GtkFileChooser.
     G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    g_autoptr(GFile) folder = g_file_new_for_path(exchange.c_str());
+    auto in_exchange        = [&] {
+        g_autoptr(GFile) current = gtk_file_chooser_get_current_folder(GTK_FILE_CHOOSER(picker()));
+        return current && g_file_equal(current, folder);
+    };
     auto choose_folder = [&](GtkWidget* directory) {
         browse(directory);
-        auto chooser            = GTK_FILE_CHOOSER(picker());
-        g_autoptr(GFile) folder = g_file_new_for_path(exchange.c_str());
+        auto chooser = GTK_FILE_CHOOSER(picker());
         require(gtk_file_chooser_get_action(chooser) == GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER &&
                     gtk_file_chooser_set_current_folder(chooser, folder, nullptr),
                 "Expected a folder picker");
-        require(wait_until([&] {
-                    g_autoptr(GFile) current = gtk_file_chooser_get_current_folder(chooser);
-                    return current && g_file_equal(current, folder);
-                }),
-                "Could not navigate to the exchange folder");
-        gtk_widget_activate_default(GTK_WIDGET(picker()));
+        require(wait_until(in_exchange), "Could not navigate to the exchange folder");
+        gtk_widget_activate_default(GTK_WIDGET(chooser));
         require(wait_until([&] { return !picker() && has_text(directory, exchange.string()); }), "Folder selection was not applied");
     };
     G_GNUC_END_IGNORE_DEPRECATIONS
-    auto pair = [&](bool edit_grant, bool printer_grant, bool allow_start = false, bool external = false) {
-        auto          pending = invoke("instance_attach", {{"instance_id", id}});
+    enum Grant { Edit, Files, Printer, StartAce, StartExternal };
+    auto pair = [&](std::set<Grant> grants) {
+        bool          edit_grant    = grants.count(Edit);
+        bool          file_grant    = grants.count(Files);
+        bool          printer_grant = grants.count(Printer);
+        bool          external      = grants.count(StartExternal);
+        bool          allow_start   = external || grants.count(StartAce);
+        auto          pending       = invoke("instance_attach", {{"instance_id", id}});
         CancelPending cancel{pending, stop};
         pump(650);
         auto dialog = visible();
@@ -170,13 +179,13 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         }
         auto directory = row(GTK_WIDGET(dialog), "Exchange directory (optional)");
         require(ADW_IS_ACTION_ROW(directory) && has_text(directory, "Choose a folder…"), "New connection inherited a directory");
-        bool file_grant = edit_grant && !allow_start;
         if (file_grant) {
             if (printer_grant && !lan.checks)
                 capture(w, "agent-permissions");
             choose_folder(directory);
             if (!printer_grant) {
                 browse(directory);
+                require(wait_until(in_exchange), "Folder chooser did not reopen in the exchange folder");
                 gtk_window_close(picker());
                 require(wait_until([&] { return !picker(); }) && has_text(directory, exchange.string()),
                         "Cancelling changed the directory");
@@ -262,7 +271,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
             print["printer_id"] = request("last").at("printers").front().at("printer_id");
             return status();
         };
-        pair(false, true, true);
+        pair({Printer, StartAce});
         lan.change_device();
         require(!connect_printer().at("can_start_unattended"), "Replaced printer inherited permission");
         call("print_start_unattended", print, true);
@@ -279,7 +288,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         require(gtk_widget_activate(replacement), "Could not activate replacement row");
         wait(w);
         require(lan.watching, "Replacement selection failed");
-        pair(false, true, true);
+        pair({Printer, StartAce});
         auto attempts              = lan.print_attempts;
         auto spools                = lan.sample();
         spools.slots.front().color = "#112233";
@@ -288,14 +297,14 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         call("print_start_unattended", print, true);
         require(lan.watching && lan.print_attempts == attempts && !visible(), "Failed preflight disturbed the printer");
         detach();
-        pair(false, true);
+        pair({Printer});
         require(!connect_printer().at("can_start_unattended"), "New connection inherited a start grant");
         call("print_start_unattended", print, true);
         detach();
 
         // The local user can explicitly authorize a single external spool. An
         // uncertain transfer consumes that grant, even after a fresh check.
-        pair(false, true, true, true);
+        pair({Printer, StartExternal});
         require(connect_printer().at("can_start_unattended"), "Approved external spool unavailable");
         auto stale                   = print;
         stale["expected_generation"] = 0;
@@ -318,7 +327,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         lan.expect_external = false;
         lan.print_error.reset();
         lan.load_color(App::Lan::slice_paints(w.preview()->gcode).front().color);
-        pair(true, true, true);
+        pair({Edit, Printer, StartAce});
         require(connect_printer().at("can_start_unattended"), "Matching ACE spool unavailable");
         open_review();
         dismiss();
@@ -353,9 +362,10 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     stop = true;
     collect(std::move(abandoned), true);
     stop = false;
-    pump(550);
-    require(!visible() && !picker(), "Cancelled attachment left a dialog open");
-    pair(false, false);
+    require(wait_until([&] { return !visible() && !picker(); }), "Cancelled attachment left a dialog open");
+    std::ofstream(exchange / "segment.gcode") << "M83\nG1 X1 Y1 Z0.2\nG1 X2 F1200 E1\n";
+    pair({Files});
+    require(call("viewer_open", {{"path", "segment.gcode"}}).at("layers") == 1, "Read-only file access failed");
     auto p              = call("project_inspect");
     auto input          = revision(p);
     input["operations"] = Json::parse(R"([{"op":"shape","kind":"key_tag"}])");
@@ -365,13 +375,15 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     require(!call("capabilities").at("printing").at("granted") && lan.checks == 0, "Printer access without a grant");
     call("workspace_close");
     pump(400);
-    pair(true, false);
+    pair({Edit});
+    auto denied = call("viewer_open", {{"path", "segment.gcode"}}, true);
+    require(denied.at("error").get<std::string>().find("File access disabled") != std::string::npos, "Expected a file permission error");
     call("printer_request", {{"action", "last"}}, true);
     call("desktop_request", {{"action", "printer-status"}}, true);
     require(!lan.checks, "Edit grant allowed a printer connection");
     call("workspace_close");
     pump(400);
-    pair(true, true);
+    pair({Edit, Printer, Files});
     auto draft = call("edit_preview", input);
     require(w.project().plate().parts.empty(), "Preview changed live state");
     auto commit            = revision(p);
@@ -444,7 +456,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     stop = false;
     pump(470);
     require(!w.working() && lan.cancellations == 1, "Disconnected search was not cancelled");
-    pair(true, true);
+    pair({Edit, Printer});
     act("printer-status");
     require(w.working(), "Expected an in-progress GTK search");
     call("workspace_close");
@@ -453,7 +465,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     act("cancel");
     require(!w.working() && lan.cancellations == 2, "User search cancellation failed");
     lan.check_delay_ms = 100;
-    pair(false, true);
+    pair({Printer});
     call("desktop_view", view, true);
 
     auto reports = request("discover");
@@ -495,7 +507,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     approve();
     require(!lan.sent && !visible() && lan.print_attempts == 0, "Revoked review sent a print");
     capture(w, "agent-review-expired");
-    pair(true, true);
+    pair({Edit, Printer, Files});
     inspect();
     print["printer_id"] = request("last").at("printers").front().at("printer_id");
     for (auto [error, expected] :
