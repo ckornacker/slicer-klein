@@ -462,6 +462,28 @@ TEST_CASE("All project fields survive two saves with installed profiles", "[inst
     project_round_trip(&profiles);
 }
 
+TEST_CASE("3MF components can reference a model later in the archive", "[3mf]")
+{
+    auto doc = open_project(fs::path(FIXTURE_DIR) / "assembly.3mf", {});
+    REQUIRE(doc.project.plate().parts.size() == 1);
+    auto& part = doc.project.plate().parts.front();
+    CHECK(part.name == "Assembly");
+    CHECK_FALSE(part.printable);
+    REQUIRE(part.mesh->size() == 3);
+    CHECK(part.mesh->at(0) == Vec(10, 24, 1));
+    CHECK(part.mesh->at(1) == Vec(10, 20, 0));
+    CHECK(part.mesh->at(2) == Vec(12, 20, 0));
+    CHECK(part.facets.at(0)[1] == 1);
+}
+
+TEST_CASE("3MF import rejects malformed component models", "[3mf]")
+{
+    for (auto file : {"doctype.3mf", "trailing.3mf", "bad-index.3mf"}) {
+        CAPTURE(file);
+        CHECK_THROWS_AS(open_project(fs::path(FIXTURE_DIR) / file, {}), std::runtime_error);
+    }
+}
+
 TEST_CASE("A plate filled past its edges can be saved and reopened")
 {
     Temp    temp;

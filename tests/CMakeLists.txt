@@ -3,11 +3,12 @@
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
-add_custom_command(OUTPUT shapes.zip saved.3mf
+set(fixtures shapes.zip saved.3mf assembly.3mf doctype.3mf trailing.3mf bad-index.3mf)
+add_custom_command(OUTPUT ${fixtures}
     COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/MakeFixtures.py" "${CMAKE_CURRENT_BINARY_DIR}"
     DEPENDS MakeFixtures.py data/20mm_cube.obj VERBATIM)
 # Keep the tests separate from bin/ to exercise imports without the optional converter.
-add_custom_target(gnome_fixtures DEPENDS shapes.zip saved.3mf)
+add_custom_target(gnome_fixtures DEPENDS ${fixtures})
 
 add_executable(gnome_tests WorkspaceTests.cpp DesignTests.cpp LanTests.cpp)
 target_link_libraries(gnome_tests PRIVATE slicer_application klein_lan)

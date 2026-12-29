@@ -8,6 +8,7 @@
 #include <archive_entry.h>
 #include <glib/gi18n.h>
 #include <libxml/parser.h>
+#include <libxml/xmlreader.h>
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <iomanip>
@@ -61,41 +62,6 @@ constexpr char settings_path[] = "Metadata/project_settings.config";
 constexpr char   project_path[] = "Metadata/slicer-klein.json";
 constexpr size_t metadata_limit = 4 * 1024 * 1024;
 constexpr size_t archive_limit  = 256 * 1024 * 1024;
-
-Files read_archive(const fs::path& path)
-{
-    std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(), archive_read_free);
-    auto                                                   a = reader.get();
-    archive_read_support_format_zip(a);
-    if (archive_read_open_filename(a, path.c_str(), 65536) != ARCHIVE_OK)
-        throw std::runtime_error("Cannot open this 3MF archive.");
-    Files          files;
-    size_t         remaining = archive_limit;
-    archive_entry* entry;
-    int            status;
-    while ((status = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
-        const char* entry_path = archive_entry_pathname(entry);
-        if (!entry_path)
-            throw std::runtime_error("Missing 3MF archive entry path.");
-        std::string name = entry_path;
-        if (name != curve_path && name != config_path && name != ranges_path && name != actions_path && name != project_path &&
-            name != settings_path && fs::path(name).extension() != ".model")
-            continue;
-        auto size = archive_entry_size(entry);
-        if (files.count(name) ||
-            ((name == project_path || name == settings_path || name == actions_path) && size > la_int64_t(metadata_limit)) || size < 0 ||
-            size_t(size) > remaining || files.size() >= 256)
-            throw std::runtime_error("3MF project is too large.");
-        remaining -= size;
-        auto& data = files[name];
-        data.resize(size);
-        if (archive_read_data(a, data.data(), size) != size)
-            throw std::runtime_error("Incomplete 3MF archive.");
-    }
-    if (status != ARCHIVE_EOF || !files.count(model_path))
-        throw std::runtime_error("Missing or unreadable 3MF model.");
-    return files;
-}
 
 void add(archive* a, const char* name, const std::string& text)
 {
@@ -152,63 +118,133 @@ struct Object
 };
 using Objects = std::map<std::pair<std::string, std::string>, Object>;
 
-void parse(const std::string& data, const std::string& file, Objects& objects, std::vector<Reference>& build)
+void read_triangle(xmlNode* node, const Mesh& vertices, Object& obj)
 {
-    std::unique_ptr<xmlDoc, decltype(&xmlFreeDoc)> doc(xmlReadMemory(data.data(), data.size(), nullptr, nullptr,
-                                                                     XML_PARSE_NONET | XML_PARSE_NOBLANKS | XML_PARSE_NOERROR |
-                                                                         XML_PARSE_NOWARNING),
-                                                       xmlFreeDoc);
-    if (!doc || doc->intSubset || doc->extSubset)
+    Paint paint{};
+    for (unsigned i = 0; i < 4; i++) {
+        auto code = attr(node, annotations[i]);
+        if (!code.empty())
+            for (unsigned j = 1; j <= (i ? 2u : 8u); ++j)
+                if (paint_code(j) == code)
+                    paint[i] = j;
+    }
+    if (paint != Paint{})
+        obj.facets[obj.mesh.size() / 3] = paint;
+    for (auto key : {"v1", "v2", "v3"})
+        obj.mesh.push_back(vertices.at(std::stoul(attr(node, key))));
+}
+
+// Feed the decompressor directly to libxml. A tree with three attributes per
+// vertex and triangle can take gigabytes even for a modest compressed model.
+void read_model(archive* a, const std::string& file, size_t size, Objects& objects, std::vector<Reference>& build)
+{
+    struct Input
+    {
+        archive* source;
+        size_t   remaining;
+    } input{a, size};
+    auto read = [](void* data, char* buffer, int length) -> int {
+        auto& in = *static_cast<Input*>(data);
+        auto  n  = archive_read_data(in.source, buffer, length);
+        if (n < 0 || size_t(n) > in.remaining)
+            return -1;
+        in.remaining -= n;
+        return int(n);
+    };
+    constexpr int options = XML_PARSE_NONET | XML_PARSE_NOBLANKS | XML_PARSE_NOERROR | XML_PARSE_NOWARNING;
+    std::unique_ptr<xmlTextReader, decltype(&xmlFreeTextReader)> reader(xmlReaderForIO(read, nullptr, &input, nullptr, nullptr, options),
+                                                                        xmlFreeTextReader);
+    if (!reader)
         throw std::runtime_error("Unsupported 3MF XML.");
-    auto root = xmlDocGetRootElement(doc.get());
-    if (!root || attr(root, "unit", "millimeter") != "millimeter")
-        throw std::runtime_error("Only millimetre 3MF projects are supported.");
-    for (auto group = root->children; group; group = group->next)
-        for (auto node = group->children; node; node = node->next) {
-            if (is(group, "build") && file == model_path && is(node, "item"))
+
+    Object* object = nullptr;
+    Mesh    vertices;
+    int     status;
+    while ((status = xmlTextReaderRead(reader.get())) == 1) {
+        auto type = xmlTextReaderNodeType(reader.get());
+        if (type == XML_READER_TYPE_DOCUMENT_TYPE)
+            throw std::runtime_error("Unsupported 3MF XML.");
+        if (type != XML_READER_TYPE_ELEMENT)
+            continue;
+        // The current node and its ancestors are borrowed until the next read.
+        auto node  = xmlTextReaderCurrentNode(reader.get());
+        auto depth = xmlTextReaderDepth(reader.get());
+        if (depth == 0 && attr(node, "unit", "millimeter") != "millimeter")
+            throw std::runtime_error("Only millimetre 3MF projects are supported.");
+        if (depth == 2) {
+            object = nullptr;
+            if (is(node->parent, "build") && file == model_path && is(node, "item"))
                 build.push_back(reference(node, file));
-            if (!is(group, "resources") || !is(node, "object"))
-                continue;
-            auto& obj = objects[{file, attr(node, "id")}];
-            obj.name  = attr(node, "name");
-            Mesh vertices;
-            for (auto part = node->children; part; part = part->next) {
-                if (is(part, "components"))
-                    for (auto n = part->children; n; n = n->next)
-                        if (is(n, "component"))
-                            obj.components.push_back(reference(n, file));
-                if (!is(part, "mesh"))
-                    continue;
-                for (auto section = part->children; section; section = section->next)
-                    for (auto n = section->children; n; n = n->next) {
-                        if (is(n, "vertex"))
-                            vertices.emplace_back(std::stof(attr(n, "x")), std::stof(attr(n, "y")), std::stof(attr(n, "z")));
-                        if (is(n, "triangle")) {
-                            Paint paint{};
-                            for (unsigned i = 0; i < 4; i++) {
-                                auto code = attr(n, annotations[i]);
-                                if (!code.empty())
-                                    for (unsigned j = 1; j <= (i ? 2u : 8u); ++j)
-                                        if (paint_code(j) == code)
-                                            paint[i] = j;
-                            }
-                            if (paint != Paint{})
-                                obj.facets[obj.mesh.size() / 3] = paint;
-                            for (auto key : {"v1", "v2", "v3"})
-                                obj.mesh.push_back(vertices.at(std::stoul(attr(n, key))));
-                        }
-                    }
+            if (is(node->parent, "resources") && is(node, "object")) {
+                object       = &objects[{file, attr(node, "id")}];
+                object->name = attr(node, "name");
+                vertices.clear();
             }
+        } else if (object && depth == 4 && is(node->parent, "components") && is(node, "component"))
+            object->components.push_back(reference(node, file));
+        else if (object && depth == 5 && is(node->parent->parent, "mesh")) {
+            if (is(node->parent, "vertices") && is(node, "vertex"))
+                vertices.emplace_back(std::stof(attr(node, "x")), std::stof(attr(node, "y")), std::stof(attr(node, "z")));
+            if (is(node->parent, "triangles") && is(node, "triangle"))
+                read_triangle(node, vertices, *object);
         }
+    }
+    if (status < 0 || input.remaining)
+        throw std::runtime_error("Unsupported 3MF XML.");
+}
+
+Files read_archive(const fs::path& path, Objects& objects, std::vector<Reference>& build)
+{
+    std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(), archive_read_free);
+    auto                                                   a = reader.get();
+    archive_read_support_format_zip(a);
+    if (archive_read_open_filename(a, path.c_str(), 65536) != ARCHIVE_OK)
+        throw std::runtime_error("Cannot open this 3MF archive.");
+    Files          files;
+    size_t         remaining = archive_limit;
+    archive_entry* entry;
+    int            status;
+    while ((status = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
+        const char* entry_path = archive_entry_pathname(entry);
+        if (!entry_path)
+            throw std::runtime_error("Missing 3MF archive entry path.");
+        std::string name  = entry_path;
+        bool        model = fs::path(name).extension() == ".model";
+        if (name != curve_path && name != config_path && name != ranges_path && name != actions_path && name != project_path &&
+            name != settings_path && !model)
+            continue;
+        auto size = archive_entry_size(entry);
+        if (files.count(name) ||
+            ((name == project_path || name == settings_path || name == actions_path) && size > la_int64_t(metadata_limit)) || size < 0 ||
+            size_t(size) > remaining || files.size() >= 256)
+            throw std::runtime_error("3MF project is too large.");
+        remaining -= size;
+        // Keep the entry name for duplicate and count checks, but only buffer metadata.
+        auto& data = files[name];
+        if (model) {
+            read_model(a, name, size, objects, build);
+            continue;
+        }
+        data.resize(size);
+        if (archive_read_data(a, data.data(), size) != size)
+            throw std::runtime_error("Incomplete 3MF archive.");
+    }
+    if (status != ARCHIVE_EOF || !files.count(model_path))
+        throw std::runtime_error("Missing or unreadable 3MF model.");
+    return files;
 }
 
 void append_mesh(const Object& obj, const Eigen::Affine3f& transform, Mesh& mesh, std::map<unsigned, Paint>& paint)
 {
+    if (obj.mesh.size() > 15000000 - mesh.size())
+        throw std::runtime_error("Invalid or oversized 3MF mesh.");
+    if (mesh.empty())
+        mesh.reserve(obj.mesh.size());
     for (auto& [face, s] : obj.facets)
         paint[mesh.size() / 3 + face] = s;
     for (auto& v : obj.mesh) {
         Vec point = transform * v;
-        if (!point.allFinite() || point.cwiseAbs().maxCoeff() > 1e7 || mesh.size() >= 15000000)
+        if (!point.allFinite() || point.cwiseAbs().maxCoeff() > 1e7)
             throw std::runtime_error("Invalid or oversized 3MF mesh.");
         mesh.push_back(point);
     }
@@ -295,7 +331,7 @@ void write_actions(std::ostream& out, const Project& project, size_t index, cons
 
 Document open_project(const fs::path& path, const Project& defaults, const Profiles* profiles)
 {
-    auto                   files = read_archive(path);
+    Files                  files;
     Objects                objects;
     std::vector<Reference> build;
     // A mismatch discards the whole draft. The foreign import then uses only the supplied defaults and safe settings.
@@ -640,12 +676,9 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
             read_actions(result, files.at(actions_path));
         return Document{std::move(result), format};
     };
-    const bool has_extras = files.count(project_path);
     try {
-        for (auto& [name, data] : files)
-            if (fs::path(name).extension() == ".model")
-                parse(data, name, objects, build);
-        if (has_extras) {
+        files = read_archive(path, objects, build);
+        if (files.count(project_path)) {
             auto extras = Json::parse(files.at(project_path));
             if (extras.at("version") != 1)
                 throw std::runtime_error(_("Unsupported project version."));
@@ -655,8 +688,6 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
     } catch (const Json::exception&) {
         throw std::runtime_error(_("Cannot read the Slicer Klein project data."));
     } catch (const std::logic_error&) {
-        if (!has_extras)
-            throw;
         throw std::runtime_error(_("Cannot read the Slicer Klein project data."));
     }
     // Foreign projects and builds changed by another editor use the same import rules.
