@@ -6,6 +6,10 @@
 
 namespace SlicerKlein::App::Anycubic {
 // Resolve overrides before the slicer switches to a private job directory.
+#ifdef __APPLE__
+std::filesystem::path engine();
+std::filesystem::path profiles();
+#else
 inline constexpr char        DEFAULT_ENGINE[] = "/usr/bin/AnycubicSlicerNext";
 inline std::filesystem::path location(const char* variable, const char* fallback)
 {
@@ -17,4 +21,5 @@ inline std::filesystem::path profiles()
 {
     return location("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic");
 }
+#endif
 } // namespace SlicerKlein::App::Anycubic

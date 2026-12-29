@@ -6,6 +6,7 @@
 #include "mcp/Connection.hpp"
 #include <gio/gunixsocketaddress.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 
 namespace SlicerKlein::Gnome {
 using namespace App;
@@ -396,7 +397,7 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
     void start()
     {
         path = fs::path(runtime()) / id;
-        require(path.string().size() < 108, "Runtime path too long.");
+        require(path.native().size() < sizeof(sockaddr_un::sun_path), "Runtime path too long.");
         g_autoptr(GSocketAddress) address = g_unix_socket_address_new(path.c_str());
         if (!g_socket_listener_add_address(G_SOCKET_LISTENER(service), address, G_SOCKET_TYPE_STREAM, G_SOCKET_PROTOCOL_DEFAULT, nullptr,
                                            nullptr, nullptr))

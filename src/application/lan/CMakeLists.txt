@@ -5,6 +5,11 @@ find_package(Threads REQUIRED)
 add_library(klein_lan STATIC PrinterService.cpp Protocol.cpp Network.cpp Print.cpp Monitor.cpp)
 target_include_directories(klein_lan PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(klein_lan PUBLIC PkgConfig::LAN Threads::Threads nlohmann_json::nlohmann_json)
+if(APPLE AND KLEIN_HOMEBREW)
+    # Homebrew's mosquitto.h includes cjson/cJSON.h without exporting its include path.
+    pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
+    target_link_libraries(klein_lan PUBLIC PkgConfig::CJSON)
+endif()
 target_compile_options(klein_lan PRIVATE -Wall -Wextra)
 
 # A local SDK may provide libmosquitto only inside the build tree.

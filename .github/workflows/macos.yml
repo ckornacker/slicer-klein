@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: macOS
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install build and runtime dependencies
+        run: brew bundle install --no-upgrade
+      - name: Build the application and MCP server
+        run: |
+          cmake --preset macos
+          cmake --build --preset macos --parallel 3
+      - name: Test without a vendor installation or a printer
+        run: |
+          ctest --preset macos --no-tests=error --parallel 2 \
+            --output-junit "$RUNNER_TEMP/klein-tests.xml" \
+            -R '^gnome-(workspace|engine|smoke|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
+          # A missing GTK display must not silently skip the viewport check.
+          if grep -q '<skipped' "$RUNNER_TEMP/klein-tests.xml"; then
+            echo "A required macOS test was skipped."
+            exit 1
+          fi
+      - name: Check the installed bundle
+        run: |
+          cmake --install build-macos --prefix "$RUNNER_TEMP/klein"
+          contents="$RUNNER_TEMP/klein/Slicer Klein.app/Contents"
+          plutil -lint "$contents/Info.plist"
+          executable=$(plutil -extract CFBundleExecutable raw "$contents/Info.plist")
+          test -x "$contents/MacOS/$executable"
+          test -s "$contents/Resources/Klein.icns"
+          test -s "$contents/Resources/locale/de/LC_MESSAGES/slicer-klein.mo"
+          test -x "$RUNNER_TEMP/klein/bin/slicer-klein-mcp"
+          test ! -e "$RUNNER_TEMP/klein/bin/slicer-klein-step"
+          "$contents/MacOS/$executable" --help

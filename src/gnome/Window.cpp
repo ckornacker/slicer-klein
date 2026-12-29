@@ -886,10 +886,12 @@ void Window::choose(FileAction operation, Action after)
                                               _("Models, projects, ZIP and G-code files"));
     gtk_file_filter_add_suffix(types, gcode ? "gcode" : "3mf");
     if (!saving) {
-        gtk_file_filter_add_suffix(types, "stl");
-        for (auto suffix : {"obj", "stp", "step", "amf", "svg", "zip"})
+        for (auto suffix : {"stl", "obj", "amf", "svg", "zip", "gcode"})
             gtk_file_filter_add_suffix(types, suffix);
-        gtk_file_filter_add_suffix(types, "gcode");
+#ifndef KLEIN_NO_STEP
+        gtk_file_filter_add_suffix(types, "stp");
+        gtk_file_filter_add_suffix(types, "step");
+#endif
     }
     g_autoptr(GListStore) filters = g_list_store_new(GTK_TYPE_FILE_FILTER);
     g_list_store_append(filters, types);

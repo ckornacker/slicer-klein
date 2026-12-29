@@ -50,14 +50,16 @@ size_t      find_part(const Plate& plate, const std::string& id);
 // Expose a single directory of named files. Stage input/output under private names.
 class File
 {
+    int      root;
     fs::path directory;
 
 public:
     fs::path path;
-    File(const fs::path& root, const std::string& name, bool reading);
+    File(int root, const std::string& name, bool reading);
     File(const File&) = delete;
     ~File();
-    void publish(const fs::path& root, bool overwrite);
+    bool exists() const;
+    void publish(bool overwrite);
 };
 struct Draft
 {
@@ -67,7 +69,7 @@ struct Draft
     Clock::time_point                  created = Clock::now();
     std::vector<std::string>           warnings;
     std::map<std::string, std::string> aliases;
-    void apply(const Json& operations, const Profiles& profiles, const fs::path& root, const std::atomic_bool& stop);
+    void                               apply(const Json& operations, const Profiles& profiles, int root, const std::atomic_bool& stop);
 };
 struct Frame
 {
@@ -101,9 +103,6 @@ struct Exchange
     Exchange(const Exchange&)            = delete;
     Exchange& operator=(const Exchange&) = delete;
     ~Exchange();
-    fs::path root;
-
-private:
     int directory_fd;
 };
 struct Session

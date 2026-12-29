@@ -5,9 +5,15 @@ the printer, filament and process profiles that come with it. This page records
 where the engine or the profiles behave in ways the code has to handle, and how
 to check a new version.
 
-By default the engine is `/usr/bin/AnycubicSlicerNext` and the profiles are in
+On Linux the default engine is `/usr/bin/AnycubicSlicerNext` and the profiles are in
 `/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic`. Set
 `ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES` to use another installation.
+
+On [macOS](building.md#build-on-macos), Klein reads the executable name
+and profiles from the Anycubic app bundle. If the engine omits its job
+report (`result.json`), a successful exit, matching settings and identical
+G-code in the sliced 3MF are required. The preview carries a warning that
+blocks unattended printing. Malformed reports fail the slice on both systems.
 
 ## Test coverage
 

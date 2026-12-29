@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A single, deterministic slice. The executable's name selects the failure mode."""
+import json
+from pathlib import Path
+import sys
+import zipfile
+
+mode = Path(sys.argv[0]).name
+if "--debug" in sys.argv:
+    print("default_status_callback: percent=42, message=Test slice, message_type=0", flush=True)
+assert Path("part-1.stl").is_file() and Path("data").is_dir()
+assert sys.argv[sys.argv.index("--export-3mf") + 1] == "job.3mf"
+assert sys.argv[sys.argv.index("--load-settings") + 1] == "machine.json;process.json"
+ids = [json.loads(Path(kind + ".json").read_text())["name"] for kind in ("machine", "process", "filament")]
+nozzle = "0.8" if mode == "wrong-nozzle" else "0.4"
+code = (f"M83\nG1 X1 Y2 Z0.2\nG1 X5 F1200 E1\n; nozzle_diameter = {nozzle}\n"
+        f"; printer_settings_id = {ids[0]}\n; print_settings_id = {ids[1]}\n"
+        f'; filament_settings_id = "{ids[2]}"\n')
+Path("plate_1.gcode").write_text(code)
+if mode != "missing-package":
+    with zipfile.ZipFile("job.3mf", "w") as archive:
+        archive.writestr("Metadata/plate_1.gcode", code + ("G1 X3\n" if mode == "mismatch" else ""))
+        if mode == "duplicate":
+            archive.writestr("Metadata/plate_1.gcode", code + "G1 X3\n")
+if mode == "failed":
+    sys.exit(1)
+if mode == "incomplete":
+    Path("result.json").write_text(json.dumps({"return_code": 0, "sliced_plates": [{}]}))
+if mode == "corrupt":
+    Path("result.json").write_text("{")
+if mode in ("Test Engine", "rejected"):
+    Path("result.json").write_text(json.dumps({
+        "return_code": int(mode == "rejected"),
+        "sliced_plates": [{"warning_message": "test warning"}],
+    }))

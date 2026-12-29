@@ -524,6 +524,11 @@ TEST_CASE("Model names from non-UTF-8 file names can be saved")
 {
     Temp temp;
     auto source = temp.path / "Geh\xe4use.stl";
+#ifdef __APPLE__
+    // APFS rejects invalid UTF-8 on creation. Exercise the same conversion
+    // used for model names before writing the fixture.
+    source = temp.path / display_name(source.filename());
+#endif
     write_stl(source, sample_part());
     Project p;
     p.plate().parts = import_models(source);
@@ -561,6 +566,60 @@ TEST_CASE("Replacing a file is atomic and keeps its permissions")
     for (auto& entry : fs::directory_iterator(temp.path))
         files.push_back(entry.path());
     CHECK(files.size() == 2); // No abandoned temporary files.
+}
+
+TEST_CASE("The installed CLI must return trustworthy toolpaths and warning status", "[.][engine]")
+{
+    Temp       temp;
+    const auto contents = fs::path(FIXTURE_DIR) / "Test Slicer.app" / "Contents";
+    REQUIRE(fs::equivalent(engine, contents / "MacOS/Test Engine"));
+    REQUIRE(fs::equivalent(vendor, contents / "Resources/profiles/Anycubic"));
+    Profiles profiles(vendor);
+    auto     p      = profiles.defaults();
+    p.plate().parts = {load_mesh(cube)};
+    p.plate().parts.front().place(80, 50);
+    std::vector<int> stages;
+    auto             result = slice(profiles, p, engine, false, [&](int n, auto) { stages.push_back(n); });
+    CHECK(stages == std::vector<int>{42, 100});
+    CHECK(result.warning == "test warning");
+    auto invoke = [&](const char* mode) {
+        auto executable = temp.path / mode;
+        fs::copy_file(engine, executable);
+        return slice(profiles, p, executable, false);
+    };
+    for (auto mode : {"rejected", "failed", "corrupt", "incomplete", "missing-package", "mismatch", "duplicate", "wrong-nozzle"}) {
+        INFO(mode);
+        CHECK_THROWS(invoke(mode));
+    }
+#ifdef KLEIN_OPTIONAL_SLICE_REPORT
+    auto missing = invoke("no-report");
+    CHECK_FALSE(missing.warning.empty());
+    CHECK(missing.gcode == result.gcode);
+    export_package(temp.path / "export.3mf", missing);
+    CHECK(read_package(temp.path / "export.3mf", 1, false).gcode == missing.gcode);
+#else
+    CHECK_THROWS(invoke("no-report"));
+#endif
+#ifdef KLEIN_NO_STEP
+    std::ofstream(temp.path / "unsupported.STP") << "STEP";
+    CHECK_THROWS_WITH(import_models(temp.path / "unsupported.STP"), ContainsSubstring("STEP import is unavailable"));
+    CHECK_THROWS_WITH(import_models(fs::path(FIXTURE_DIR) / "mixed.zip"), ContainsSubstring("STEP import is unavailable"));
+#endif
+}
+
+TEST_CASE("G-code numbers stop at axis letters, comments and line endings")
+{
+    auto result = parse_gcode("M83\r\n;Z:2e-1\r\n;WIDTH:.45\nG1 X1 Y2\nM104 S205; ignored\nG1 X-3.5Y4 F1.2e3 E.2;X1\nG1 Y0X10 E.2\n", false);
+    REQUIRE(result.paths.size() == 2);
+    CHECK(result.paths.back().end.y() == 0.f);
+    CHECK(result.paths.back().end.x() == 10.f);
+    auto& path = result.paths.front();
+    CHECK(path.end.x() == -3.5f);
+    CHECK(path.end.y() == 4.f);
+    CHECK(path.speed == 20.f);
+    CHECK(path.temperature == 205.f);
+    CHECK(path.width == .45f);
+    CHECK(result.layers.front().z == .2f);
 }
 
 TEST_CASE("Preview distinguishes travel, retraction, extrusion and arcs")

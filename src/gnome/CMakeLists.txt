@@ -34,6 +34,10 @@ target_compile_definitions(gnome_ui PRIVATE G_LOG_DOMAIN="${GETTEXT_PACKAGE}")
 target_include_directories(gnome_ui PRIVATE "${PROJECT_BINARY_DIR}")
 target_include_directories(slicer-klein PRIVATE "${PROJECT_BINARY_DIR}")
 add_dependencies(gnome_ui translations)
-# Packages build only this target, then install its desktop entry and metadata.
-add_dependencies(slicer-klein desktop-integration)
-install(TARGETS slicer-klein RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(APPLE)
+    include(MacBundle.cmake)
+else()
+    # Packages build only this target, then install its desktop entry and metadata.
+    add_dependencies(slicer-klein desktop-integration)
+    install(TARGETS slicer-klein RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()

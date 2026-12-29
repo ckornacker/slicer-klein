@@ -3,15 +3,20 @@
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
-set(fixtures shapes.zip saved.3mf assembly.3mf doctype.3mf trailing.3mf bad-index.3mf bad-coordinate.3mf)
+set(mock_app "${CMAKE_CURRENT_BINARY_DIR}/Test Slicer.app")
+set(mock_engine "${mock_app}/Contents/MacOS/Test Engine")
+set(mock_profiles "${mock_app}/Contents/Resources/profiles/Anycubic")
+set(fixtures shapes.zip mixed.zip saved.3mf assembly.3mf doctype.3mf trailing.3mf bad-index.3mf bad-coordinate.3mf
+    "${mock_engine}" "${mock_app}/Contents/Info.plist"
+    "${mock_profiles}/machine/test.json" "${mock_profiles}/process/test.json" "${mock_profiles}/filament/test.json")
 add_custom_command(OUTPUT ${fixtures}
     COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/MakeFixtures.py" "${CMAKE_CURRENT_BINARY_DIR}"
-    DEPENDS MakeFixtures.py data/20mm_cube.obj VERBATIM)
+    DEPENDS MakeFixtures.py MockEngine.py data/20mm_cube.obj VERBATIM)
 # Keep the tests separate from bin/ to exercise imports without the optional converter.
 add_custom_target(gnome_fixtures DEPENDS ${fixtures})
 
 add_executable(gnome_tests WorkspaceTests.cpp DesignTests.cpp LanTests.cpp)
-target_link_libraries(gnome_tests PRIVATE slicer_application klein_lan)
+target_link_libraries(gnome_tests PRIVATE slicer_application klein_lan PkgConfig::ARCHIVE)
 if(KLEIN_USE_SYSTEM_DEPS)
     find_package(Catch2 3 CONFIG REQUIRED)
     target_link_libraries(gnome_tests PRIVATE Catch2::Catch2)
@@ -21,19 +26,33 @@ else()
 endif()
 target_compile_definitions(gnome_tests PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data" FIXTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(gnome_tests gnome_fixtures)
-add_test(NAME gnome-workspace COMMAND gnome_tests "~[installed]~[lan]")
+add_test(NAME gnome-workspace COMMAND gnome_tests "~[installed]~[lan]~[engine]")
+if(APPLE)
+    set(mock_install "ANYCUBIC_ENGINE=${mock_app};ANYCUBIC_PROFILES=")
+else()
+    set(mock_install "ANYCUBIC_ENGINE=${mock_engine};ANYCUBIC_PROFILES=${mock_profiles}")
+endif()
+add_test(NAME gnome-engine COMMAND gnome_tests "[engine]")
+set_tests_properties(gnome-engine PROPERTIES ENVIRONMENT "${mock_install}" TIMEOUT 30)
 add_test(NAME gnome-kobra COMMAND gnome_tests "[installed]")
 set_tests_properties(gnome-kobra PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)
 
 add_executable(gnome_ui_tests UITests.cpp MockPrinter.cpp)
 target_link_libraries(gnome_ui_tests PRIVATE gnome_ui)
+add_dependencies(gnome_ui_tests gnome_fixtures)
 target_compile_definitions(gnome_ui_tests PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 function(add_ui_test name timeout)
     add_test(NAME ${name} COMMAND gnome_ui_tests)
+    if(APPLE)
+        set_tests_properties(${name} PROPERTIES TIMEOUT ${timeout} SKIP_RETURN_CODE 77 RESOURCE_LOCK macos_display
+            ENVIRONMENT "GSETTINGS_BACKEND=memory;GDK_BACKEND=macos;LC_ALL=en_US.UTF-8;LANGUAGE=en;${ARGN}")
+        return()
+    endif()
     # Weston kiosk mode only renders the foreground window on each display.
     set_tests_properties(${name} PROPERTIES TIMEOUT ${timeout} SKIP_RETURN_CODE 77 RESOURCE_LOCK wayland_display
         ENVIRONMENT "GSETTINGS_BACKEND=memory;GDK_BACKEND=wayland;LC_ALL=C.UTF-8;LANGUAGE=en;${ARGN}")
 endfunction()
+add_ui_test(gnome-smoke 45 SLICER_TEST_SMOKE=1 ${mock_install})
 add_ui_test(gnome-ui 300)
 add_ui_test(gnome-open 45 SLICER_TEST_OPEN=1)
 add_ui_test(gnome-lifecycle 45 SLICER_TEST_LIFECYCLE=1)
@@ -56,6 +75,9 @@ set_tests_properties(gnome-lan gnome-lan-print PROPERTIES TIMEOUT 150)
 if(KLEIN_MCP)
     add_test(NAME mcp-stdio COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"
         "$<TARGET_FILE:slicer-klein-mcp>" --protocol)
+    add_test(NAME mcp-files COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"
+        "$<TARGET_FILE:slicer-klein-mcp>" --files)
+    set_tests_properties(mcp-files PROPERTIES ENVIRONMENT "${mock_install}" TIMEOUT 30)
     add_test(NAME mcp-project COMMAND "${Python3_EXECUTABLE}" -IB "${CMAKE_CURRENT_SOURCE_DIR}/McpTests.py"
         "$<TARGET_FILE:slicer-klein-mcp>")
     set_tests_properties(mcp-stdio mcp-project PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77)

@@ -1837,8 +1837,12 @@ void exercise_open(GtkApplication* app)
     current->open({mesh, step});
     wait(*current);
     require(before.same_slice(current->project(), 0), "Failed STEP import left a partial import");
+#ifdef KLEIN_NO_STEP
+    const auto expected = "STEP import is unavailable";
+#else
     const auto helper   = App::program_directory() / "slicer-klein-step";
     const auto expected = App::fs::exists(helper) ? "Could not convert this STEP file" : "Install the slicer-klein-step package";
+#endif
     require(g_strstr_len(adw_alert_dialog_get_body(dialog()), -1, expected), "Incorrect STEP import guidance");
     capture(*current, "optional-step");
     respond("close");
@@ -2568,8 +2572,8 @@ int main()
         std::ofstream(folder / "language") << "de";
     }
     Gnome::setup_language();
-    if (!g_getenv("WAYLAND_DISPLAY") || !gtk_init_check()) {
-        std::cerr << "No Wayland display. Run scripts/test-gnome-wayland.sh for headless testing.\n";
+    if (!gtk_init_check()) {
+        std::cerr << "No GTK display available. On Linux use scripts/test-gnome-wayland.sh.\n";
         return 77;
     }
     if (!App::fs::exists(App::Anycubic::profiles()) || !App::fs::exists(App::Anycubic::engine()))
@@ -2600,7 +2604,18 @@ int main()
         w.present();
         pump(450);
         require(g_str_has_suffix(gtk_window_get_title(w.window()), " — Slicer Klein"), "Incorrect window title");
-        if (g_getenv("SLICER_TEST_GERMAN")) {
+        if (g_getenv("SLICER_TEST_SMOKE")) {
+            auto actions = G_ACTION_GROUP(w.window());
+            g_action_group_activate_action(actions, "sample", nullptr);
+            require(wait_until([&] { return gtk_widget_get_mapped(w.widget("canvas")); }), "Missing build plate");
+            capture(w, "smoke-plate");
+            require(gtk_gl_area_get_context(GTK_GL_AREA(w.get("canvas"))), "Missing OpenGL context");
+            g_action_group_activate_action(actions, "slice", nullptr);
+            wait(w);
+            require(w.preview() && w.preview()->warning == "test warning", "Missing test slice");
+            require(adw_banner_get_revealed(ADW_BANNER(w.get("notice"))), "Missing engine warning");
+            capture(w, "smoke-preview");
+        } else if (g_getenv("SLICER_TEST_GERMAN")) {
             require(row(w.widget("setup"), "Druckermodell"), "Missing German C++ translation");
             require(g_strcmp0(adw_toggle_get_label(ADW_TOGGLE(w.get("preview-toggle"))), "Vorschau") == 0,
                     "Missing German builder translation");

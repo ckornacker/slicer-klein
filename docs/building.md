@@ -1,20 +1,20 @@
 # Build and install from source
 
-At runtime Slicer Klein needs Anycubic Slicer Next for Linux, which supplies
+At runtime Slicer Klein needs Anycubic Slicer Next for your platform. It supplies
 the slicing executable, printer presets and matching plate artwork.
 The [engine notes](engine.md) describe how Slicer Klein uses it.
+See [Build on macOS](#build-on-macos) for the experimental Mac build.
 
 ## Required tools and libraries
 
 - Build tools: CMake 3.23+, Make, pkg-config, gettext and a C++17 compiler
-  with floating point `from_chars`
 - Interface: GTK 4.14+, libadwaita 1.8+, GLib 2.78+ with GIO Unix and GLib
   tools, epoxy and Pango/Cairo
-- Files and STEP import: libarchive, libxml2, Gmsh headers and shared library
-- LAN printing: libsoup 3, libmosquitto 2 and OpenSSL 3
+- Files: libarchive and libxml2. STEP import on Linux also needs Gmsh headers and its shared library.
+- LAN printing: libsoup 3, libmosquitto 2 and OpenSSL 3 or newer
 
-Tests use Python 3 and the OpenSSL command-line tool, and the UI tests run in
-Weston. The camera test also uses the [video playback dependencies](lan-printing.md#video-plugins).
+Tests use Python 3 and the OpenSSL command-line tool, and Linux UI tests run
+in Weston. The camera test also uses the [video playback dependencies](lan-printing.md#video-plugins).
 The default build uses bundled Eigen, NanoSVG, JSON and Catch2 headers.
 CMake fetches the Manifold and cxxmcp source archives from their upstream
 GitHub tags and verifies their SHA-256 checksums. The `FetchContent_Declare`
@@ -22,7 +22,61 @@ calls in `src/application/CMakeLists.txt` and `src/mcp/CMakeLists.txt` set the
 versions.
 At runtime, use the Adwaita icon theme and a driver with desktop OpenGL 3.3.
 
-## Build and run with the CMake preset
+## Build on macOS
+
+This experimental build uses Apple Clang, GTK's macOS backend and a local
+Homebrew installation. Install the Xcode Command Line Tools and Homebrew.
+From the checkout, run these commands to build the app and its MCP server.
+
+```sh
+brew bundle install
+cmake --preset macos
+cmake --build --preset macos --parallel 3
+```
+
+Install Anycubic Slicer Next as `/Applications/AnycubicSlicerNext.app`
+or `/Applications/Anycubic Slicer Next.app`. Klein reads the executable
+name from the bundle and uses `Contents/Resources/profiles/Anycubic`.
+Launch the build with `open "build-macos/bin/Slicer Klein.app"`. You can
+also copy the app to `~/Applications`. Keep the Homebrew libraries, icon
+themes and GNU coreutils installed on the same Mac. The build produces a
+local app bundle without a signed, self-contained installer.
+
+For a different trusted installation, run the executable from Terminal so
+it inherits your overrides. `ANYCUBIC_ENGINE` accepts a bundle or its
+executable. Set `ANYCUBIC_PROFILES` only if you need to specify a different
+location for the matching profiles.
+
+```sh
+export ANYCUBIC_ENGINE="$HOME/Applications/AnycubicSlicerNext.app"
+"build-macos/bin/Slicer Klein.app/Contents/MacOS/Slicer Klein"
+```
+
+- STEP and STP import are disabled. Convert those parts before opening a
+  ZIP containing them. A mixed archive fails as a whole.
+- The engine may omit `result.json`, its job status and warning report.
+  Klein then requires a successful exit, matching settings in the G-code
+  and identical G-code in the sliced 3MF. Review the preview before printing.
+  Unattended starts are blocked for these slices. A malformed report fails
+  the job. Linux still requires the report.
+- Homebrew's GTK 4 build disables GStreamer playback. Expect the printer
+  camera to be unavailable with that build. The LAN client works independently
+  of video playback.
+- The [MCP server](mcp.md) is in `build-macos/bin/slicer-klein-mcp`.
+  It remains separate from the desktop bundle.
+
+Run the following checks without a printer. The first command uses a test
+engine, temporary files and loopback sockets. The smoke test needs a
+graphical session and checks the OpenGL viewport and slice preview.
+The second command uses your installed engine and profiles. Check for
+skips when the display or vendor installation is missing.
+
+```sh
+ctest --preset macos -R '^gnome-(workspace|engine|smoke|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
+ctest --preset macos -R '^gnome-(kobra|open|locale)$|^mcp-project$'
+```
+
+## Build and run on Linux
 
 ```sh
 cmake --preset gnome
@@ -53,7 +107,7 @@ expects the system MQTT client library (`libmosquitto1` on Ubuntu). For a
 local SDK with no system copy, use `-DGNOME_BUNDLE_MOSQUITTO=ON` to install
 the library privately alongside Gmsh.
 
-## Install to your home directory
+## Install to your home directory on Linux
 
 ```sh
 cmake --install build-gnome --prefix "$HOME/.local"

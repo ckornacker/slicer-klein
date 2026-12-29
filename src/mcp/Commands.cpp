@@ -10,25 +10,28 @@
 namespace SlicerKlein::App::Automation {
 Exchange::Exchange(const fs::path& directory)
 {
+#ifdef O_PATH
     directory_fd = open(directory.c_str(), O_DIRECTORY | O_CLOEXEC | O_PATH);
+#else
+    directory_fd = open(directory.c_str(), O_DIRECTORY | O_CLOEXEC | O_RDONLY);
+#endif
     require(directory_fd >= 0, "Choose an accessible exchange directory.");
-    root = fs::path("/proc/self/fd") / std::to_string(directory_fd);
 }
 Exchange::~Exchange() { close(directory_fd); }
 
-File::File(const fs::path& root, const std::string& name, bool reading)
+File::File(int root, const std::string& name, bool reading) : root(root)
 {
-    require(!root.empty(), "File access disabled. Configure a dedicated exchange directory.");
+    require(root >= 0, "File access disabled. Configure a dedicated exchange directory.");
     require(!name.empty() && name.front() != '.' && name.find('/') == name.npos && name.find('\0') == name.npos,
             "Use a single non-hidden filename in the exchange directory.");
-    auto pattern = ((reading ? fs::temp_directory_path() : root) / ".klein-XXXXXX").string();
+    auto pattern = (fs::temp_directory_path() / ".klein-XXXXXX").string();
     require(mkdtemp(pattern.data()) != nullptr, "Cannot stage file.");
     directory = pattern;
     path      = directory / name;
     if (!reading)
         return;
     try {
-        int fd = open((root / name).c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+        int fd = openat(root, name.c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
         require(fd >= 0, "Cannot open file. Check its name and avoid symbolic links.");
         struct Close
         {
@@ -62,16 +65,67 @@ File::~File()
     std::error_code ec;
     fs::remove_all(directory, ec);
 }
-void File::publish(const fs::path& root, bool overwrite)
+bool File::exists() const
 {
-    auto destination = root / path.filename();
+    struct stat status{};
+    if (fstatat(root, path.filename().c_str(), &status, AT_SYMLINK_NOFOLLOW) != 0) {
+        require(errno == ENOENT, "Cannot check the output file.");
+        return false;
+    }
+    require(S_ISREG(status.st_mode), "Refusing to overwrite a link or special file.");
+    return true;
+}
+
+void File::publish(bool overwrite)
+{
+    // Never re-resolve the granted path, even if the directory has moved.
+    auto name       = path.filename();
+    auto publish_at = [&](int source, const char* file) {
+        if (overwrite) {
+            exists();
+            return renameat(source, file, root, name.c_str());
+        }
+        return linkat(source, file, root, name.c_str(), 0);
+    };
     require(chmod(path.c_str(), 0600) == 0, "Cannot protect output.");
-    if (overwrite) {
-        auto status = fs::symlink_status(destination);
-        require(!fs::exists(status) || fs::is_regular_file(status), "Refusing to overwrite a link or special file.");
-        fs::rename(path, destination);
-    } else
-        require(link(path.c_str(), destination.c_str()) == 0, "Choose a new filename in a writable directory.");
+    if (publish_at(AT_FDCWD, path.c_str()) == 0)
+        return;
+    require(errno == EXDEV, "Choose a new filename in a writable directory.");
+
+    // External volumes need a private copy on the destination filesystem
+    // before the same atomic publication. Never expose a partial export.
+    auto temporary = ".klein-" + session_id();
+    int  fd        = openat(root, temporary.c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
+    require(fd >= 0, "Cannot stage output.");
+    struct Cleanup
+    {
+        int         root, fd;
+        const char* name;
+        ~Cleanup()
+        {
+            if (fd >= 0)
+                close(fd);
+            if (name)
+                unlinkat(root, name, 0);
+        }
+    } cleanup{root, fd, temporary.c_str()};
+    std::ifstream input(path, std::ios::binary);
+    char          bytes[65536];
+    while (input) {
+        input.read(bytes, sizeof bytes);
+        for (auto left = input.gcount(); left > 0;) {
+            auto n = write(fd, bytes + (input.gcount() - left), left);
+            if (n < 0 && errno == EINTR)
+                continue;
+            require(n > 0, "Cannot write output.");
+            left -= n;
+        }
+    }
+    require(input.eof() && !input.bad() && fsync(fd) == 0, "Cannot finish output.");
+    cleanup.fd = -1;
+    require(close(fd) == 0 && publish_at(root, temporary.c_str()) == 0, "Cannot publish output.");
+    if (overwrite)
+        cleanup.name = nullptr;
 }
 size_t find_plate(const Project& p, const std::string& id)
 {
@@ -150,7 +204,7 @@ void bounds(const Project& p)
     require(total <= 4096 && faces <= 10000000, "Edit exceeds the automation geometry budget.");
 }
 } // namespace
-void Draft::apply(const Json& operations, const Profiles& profiles, const fs::path& root, const std::atomic_bool& stop)
+void Draft::apply(const Json& operations, const Profiles& profiles, int root, const std::atomic_bool& stop)
 {
     auto& p       = project;
     auto  resolve = [&](std::string id) { return aliases.count(id) ? aliases.at(id) : id; };

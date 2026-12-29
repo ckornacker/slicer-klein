@@ -7,6 +7,7 @@ import json
 import math
 import os
 from pathlib import Path
+import plistlib
 import socket
 import subprocess
 import sys
@@ -345,6 +346,10 @@ def isolation(client, root):
     a.call("workspace_close", discard=True, **revision(restored))
     a.call("workspace_close", True)
     client.call("workspace_create", True, machine="unknown")
+    pinned_directory(client, root)
+
+
+def pinned_directory(client, root):
     # New workspaces must use the original pinned exchange directory.
     original = root.with_name("original")
     root.rename(original)
@@ -355,6 +360,10 @@ def isolation(client, root):
         p = extra[0].call("project_inspect")
         extra[0].call("project_save", **revision(p), path="pinned.3mf")
         assert (original / "pinned.3mf").is_file() and not (root / "pinned.3mf").exists()
+        extra[0].call("project_save", True, **revision(p), path="pinned.3mf")
+        extra[0].call("project_save", **revision(p), path="pinned.3mf", overwrite=True)
+        assert [f.name for f in original.iterdir() if f.name.startswith(".klein-")] == []
+        assert (original / "pinned.3mf").stat().st_mode & 0o777 == 0o600
         for w in extra:
             w.call("workspace_close")
     finally:
@@ -719,8 +728,29 @@ def edit_coverage(c, p, original, sid):
     assert checked == set(c.call("capabilities")["operations"]), checked ^ set(c.call("capabilities")["operations"])
 
 
+def installed_engine():
+    engine = os.getenv("ANYCUBIC_ENGINE")
+    profiles = os.getenv("ANYCUBIC_PROFILES")
+    if sys.platform == "darwin":
+        apps = [Path("/Applications") / name for name in ("AnycubicSlicerNext.app", "Anycubic Slicer Next.app")]
+        path = Path(engine) if engine else next((app for app in apps if app.exists()), apps[0])
+        if path.suffix == ".app":
+            if not path.exists():
+                return None
+            with (path / "Contents/Info.plist").open("rb") as info:
+                path = path / "Contents/MacOS" / plistlib.load(info)["CFBundleExecutable"]
+        profiles = profiles or path.parent.parent / "Resources/profiles/Anycubic"
+    else:
+        path = Path(engine or "/usr/bin/AnycubicSlicerNext")
+        profiles = profiles or "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic"
+    return path.absolute() if path.is_file() and Path(profiles).is_dir() else None
+
+
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as folder:
+    # Keep socket paths short. Test file grants in the build tree so they
+    # also exercise publication across volumes when TMPDIR is a separate mount.
+    parent = "/tmp" if "--ipc" in sys.argv else Path.cwd() if "--files" in sys.argv else None
+    with tempfile.TemporaryDirectory(dir=parent) as folder:
         root = Path(folder) / "exchange"
         root.mkdir(mode=0o700)
         client = Client(sys.argv[1], root)
@@ -728,12 +758,14 @@ if __name__ == "__main__":
             protocol(client)
             if "--ipc" in sys.argv:
                 ipc(client, root)
+            elif "--files" in sys.argv:
+                pinned_directory(client, root)
             elif "--protocol" not in sys.argv:
-                engine = Path(os.getenv("ANYCUBIC_ENGINE", "/usr/bin/AnycubicSlicerNext"))
-                if not Path(os.getenv("ANYCUBIC_PROFILES", "/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic")).exists() or not engine.exists():
+                engine = installed_engine()
+                if not engine:
                     sys.exit(77)
                 isolation(client, root)
-                compatibility(client, root, engine.absolute())
+                compatibility(client, root, engine)
                 workspace = Workspace(client)
                 edit_coverage(workspace, *project(workspace, root))
         finally:

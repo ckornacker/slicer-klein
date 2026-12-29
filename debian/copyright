@@ -19,6 +19,11 @@ Files: data/*.metainfo.xml.in
 Copyright: 2026 Slicer Klein contributors
 License: CC0-1.0
 
+Files: LICENSES/cjson-MIT.txt
+Copyright: 2009-2017 Dave Gamble and cJSON contributors
+License: Expat
+Comment: cJSON is a dependency of the Homebrew build of Mosquitto.
+
 Files: src/application/lan/*
 Copyright: 2026 Christian Kornacker and Slicer Klein contributors
            2026 Nino Bondonno

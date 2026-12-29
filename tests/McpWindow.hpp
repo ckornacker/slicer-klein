@@ -305,6 +305,16 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         // The local user can explicitly authorize a single external spool. An
         // uncertain transfer consumes that grant, even after a fresh check.
         pair({Printer, StartExternal});
+#ifdef KLEIN_OPTIONAL_SLICE_REPORT
+        if (!w.preview()->warning.empty()) {
+            capture(w, "missing-report");
+            require(!connect_printer().at("can_start_unattended"), "Slice warning allowed an unattended start");
+            call("print_start_unattended", print, true);
+            require(lan.print_attempts == attempts && !visible(), "Unreviewed slice reached the printer");
+            detach();
+            return;
+        }
+#endif
         require(connect_printer().at("can_start_unattended"), "Approved external spool unavailable");
         auto stale                   = print;
         stale["expected_generation"] = 0;

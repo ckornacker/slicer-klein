@@ -29,7 +29,7 @@ agents. Through the included MCP server, an agent can design, slice and inspect
 models, either on its own or in the same window as the user.
 
 > [!IMPORTANT]
-> Slicer Klein requires **Anycubic Slicer Next for Linux** and uses its slicing
+> Slicer Klein requires **Anycubic Slicer Next** and uses its slicing
 > engine and printer profiles. It does not work without them.
 
 > [!WARNING]
@@ -47,8 +47,9 @@ models, either on its own or in the same window as the user.
   surface, along with supports and seams.
 - **Preview:** inspect toolpaths by feature, speed, flow or filament, and insert
   pauses or filament changes at a layer.
-- **Files:** open STL, OBJ, AMF, SVG, STEP and 3MF. Export G-code, sliced 3MF
-  and STL. Projects are saved in a 3MF layout that Anycubic Slicer Next can open.
+- **Files:** open STL, OBJ, AMF, SVG, STEP (Linux) and 3MF. Export G-code,
+  sliced 3MF and STL. Projects are saved in a 3MF layout that Anycubic Slicer
+  Next can open.
 - **Network printing (experimental):** send prints and follow them with status
   and camera.
 - **MCP server:** let AI agents work on private projects or in a shared window.
@@ -71,6 +72,9 @@ behavior can differ between models and firmware versions, so prints should be
 supervised.
 
 ## Installation
+
+For the experimental [macOS build](docs/building.md#build-on-macos), install
+Anycubic Slicer Next for Mac and follow the build guide.
 
 The [releases page](https://github.com/ckornacker/slicer-klein/releases/latest)
 has packages and an AppImage for 64-bit Intel and AMD computers.

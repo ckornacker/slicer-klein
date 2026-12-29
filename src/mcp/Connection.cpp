@@ -7,7 +7,12 @@
 #include <glib.h>
 #include <mutex>
 #include <poll.h>
+#ifdef __APPLE__
+#include <fcntl.h>
+#include <stdlib.h>
+#else
 #include <sys/random.h>
+#endif
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -23,9 +28,26 @@ std::string catalog_version()
     }();
     return version;
 }
-std::string runtime()
+static const char* runtime_directory()
 {
     auto path = g_getenv("XDG_RUNTIME_DIR");
+#ifdef __APPLE__
+    // Finder and MCP clients may inherit different TMPDIR values. Use the
+    // same private OS directory even when the client strips the environment.
+    if (!path || !*path) {
+        static const std::string directory = [] {
+            char buffer[sizeof(sockaddr_un::sun_path)];
+            auto size = confstr(_CS_DARWIN_USER_TEMP_DIR, buffer, sizeof buffer);
+            return size && size <= sizeof buffer ? std::string(buffer) : std::string{};
+        }();
+        return directory.empty() ? nullptr : directory.c_str();
+    }
+#endif
+    return path;
+}
+std::string runtime()
+{
+    auto path = runtime_directory();
     require(path && fs::path(path).is_absolute(), "No private desktop runtime.");
     auto check = [](const fs::path& path) {
         struct stat st{};
@@ -40,9 +62,17 @@ std::string runtime()
 }
 int peer_pid(int socket)
 {
+#ifdef __APPLE__
+    uid_t     uid;
+    gid_t     gid;
+    pid_t     pid;
+    socklen_t n = sizeof pid;
+    return getpeereid(socket, &uid, &gid) == 0 && uid == getuid() && getsockopt(socket, SOL_LOCAL, LOCAL_PEERPID, &pid, &n) == 0 ? pid : -1;
+#else
     ucred     credentials{};
     socklen_t n = sizeof credentials;
     return getsockopt(socket, SOL_SOCKET, SO_PEERCRED, &credentials, &n) == 0 && credentials.uid == getuid() ? credentials.pid : -1;
+#endif
 }
 namespace {
 // A stdio client may multiplex unrelated conversations. A workspace ID
@@ -50,11 +80,15 @@ namespace {
 std::string workspace_id()
 {
     unsigned char bytes[workspace_id_size / 2];
-    ssize_t       count;
+#ifdef __APPLE__
+    arc4random_buf(bytes, sizeof bytes);
+#else
+    ssize_t count;
     do {
         count = getrandom(bytes, sizeof bytes, 0);
     } while (count < 0 && errno == EINTR);
     require(count == sizeof bytes, "Cannot allocate a workspace ID.");
+#endif
     constexpr char digits[] = "0123456789abcdef";
     std::string    id;
     for (auto byte : bytes) {
@@ -83,7 +117,13 @@ struct Workspace
         address.sun_family = AF_UNIX;
         require(path.size() < sizeof address.sun_path, "Runtime path too long.");
         memcpy(address.sun_path, path.c_str(), path.size() + 1);
+#ifdef __APPLE__
+        address.sun_len = sizeof address;
+        fd              = socket(AF_UNIX, SOCK_STREAM, 0);
+        require(fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && fcntl(fd, F_SETFL, O_NONBLOCK) == 0, "Cannot open the local connection.");
+#else
         fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+#endif
         require(fd >= 0 && !connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof address) && peer_pid(fd) > 0,
                 "Shared window unavailable.");
     }
@@ -195,7 +235,7 @@ struct Connection::State
         auto  name = call.at("name").get<std::string>();
         if (name == "instances_list") {
             Json out = {{"instances", Json::array()}};
-            if (g_getenv("XDG_RUNTIME_DIR"))
+            if (runtime_directory())
                 for (auto& file : fs::directory_iterator(runtime())) {
                     auto id = file.path().filename().string();
                     if (g_uuid_string_is_valid(id.c_str()) && fs::is_socket(file.symlink_status()))

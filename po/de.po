@@ -2193,6 +2193,9 @@ msgstr "Nicht alle Druckplatten wurden vollständig geslict."
 msgid "Slice inputs changed. Slice again."
 msgstr "Die Eingaben haben sich geändert. Slicen Sie erneut."
 
+msgid "STEP import is unavailable on this platform. Choose an STL, OBJ or 3MF file."
+msgstr "Auf dieser Plattform ist kein STEP-Import möglich. Wähle eine STL-, OBJ- oder 3MF-Datei."
+
 msgid "Install the slicer-klein-step package to import STEP and STP files."
 msgstr "Installieren Sie das Paket slicer-klein-step, um STEP- und STP-Dateien zu importieren."
 
@@ -2260,6 +2263,12 @@ msgstr "Die Datei konnte nicht fertig geschrieben werden. Die vorherige Version 
 
 msgid "A model has an invalid position, rotation or scale. Check its values in Transform."
 msgstr "Ein Modell hat eine ungültige Position, Drehung oder Skalierung. Prüfe die Werte unter Transformieren."
+
+msgid "The sliced 3MF does not contain the previewed G-code."
+msgstr "Die geslicte 3MF-Datei enthält nicht den G-Code aus der Vorschau."
+
+msgid "The slicing engine did not provide a warning report. Review the preview before printing."
+msgstr "Die Slicing-Engine hat keinen Warnbericht ausgegeben. Prüfe vor dem Drucken die Vorschau."
 
 msgid "The slicing engine stopped unexpectedly. Try again or check its installation."
 msgstr "Die Slicing-Engine wurde unerwartet beendet. Versuche es erneut oder prüfe die Installation."

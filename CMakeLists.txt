@@ -8,6 +8,16 @@ project(SlicerKlein
 
 include(GNUInstallDirs)
 include(CTest)
+if(APPLE AND KLEIN_HOMEBREW)
+    # Find the active Homebrew installation, including keg-only libraries.
+    find_program(BREW brew REQUIRED)
+    execute_process(COMMAND "${BREW}" --prefix OUTPUT_VARIABLE brew_prefix
+        OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${BREW}" --prefix openssl OUTPUT_VARIABLE brew_openssl
+        OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    list(PREPEND CMAKE_PREFIX_PATH "${brew_prefix}/opt/gettext" "${brew_prefix}/opt/libarchive"
+        "${brew_prefix}/opt/libxml2" "${brew_openssl}" "${brew_prefix}")
+endif()
 find_package(PkgConfig REQUIRED)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -22,7 +32,8 @@ find_program(MSGFMT msgfmt REQUIRED)
 configure_file(src/config.h.in config.h @ONLY)
 
 option(KLEIN_MCP "Build the local MCP server and desktop sharing" ON)
-option(KLEIN_STEP "Build the STEP converter, which needs Gmsh" ON)
+include(CMakeDependentOption)
+cmake_dependent_option(KLEIN_STEP "Build the STEP converter, which needs Gmsh" ON "NOT APPLE;NOT WIN32" OFF)
 option(KLEIN_USE_SYSTEM_DEPS "Use installed libraries instead of bundled headers" OFF)
 if(KLEIN_USE_SYSTEM_DEPS)
     find_package(Eigen3 CONFIG REQUIRED)
@@ -41,7 +52,9 @@ else()
     endforeach()
 endif()
 
-add_subdirectory(data)
+if(NOT APPLE)
+    add_subdirectory(data)
+endif()
 add_subdirectory(po)
 add_subdirectory(src/application)
 add_subdirectory(src/gnome)

@@ -13,6 +13,11 @@ The server is installed together with Slicer Klein. In a source build it is
 `build-gnome/bin/slicer-klein-mcp`. It needs the same engine and profiles as the
 app.
 
+For the [macOS build](building.md#build-on-macos), use the absolute path to
+`build-macos/bin/slicer-klein-mcp`. Leave `XDG_RUNTIME_DIR` unset for both
+processes to use the same per-user temporary directory. STEP import is
+unavailable. A slice without an engine report requires manual review.
+
 The agent must support local MCP servers and the protocol version shown in the
 [example request](#protocol). Clients that rely on the older `initialize`
 handshake can't connect.
@@ -21,7 +26,7 @@ handshake can't connect.
 | --- | --- |
 | Command | Absolute path of the server, `/usr/bin/slicer-klein-mcp` for the package, or of the AppImage |
 | Arguments | For the AppImage, `--mcp` comes first. `--root` and an existing folder for opening and saving files. Without it, private projects have no file access. |
-| Environment | `XDG_RUNTIME_DIR` for shared windows. `ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES` if Anycubic Slicer Next is not in the default location. |
+| Environment | `XDG_RUNTIME_DIR` for shared windows on Linux. `ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES` if Anycubic Slicer Next is not in the default location. |
 | Timeout | More than two minutes per call, because some calls wait for approval in the app |
 
 For Codex, add this to `~/.codex/config.toml`:

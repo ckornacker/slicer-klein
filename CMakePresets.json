@@ -12,6 +12,14 @@
       }
     },
     {
+      "name": "macos",
+      "displayName": "Slicer Klein (macOS, Homebrew)",
+      "inherits": "gnome",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "binaryDir": "${sourceDir}/build-macos",
+      "cacheVariables": { "KLEIN_HOMEBREW": "ON", "KLEIN_STEP": "OFF" }
+    },
+    {
       "name": "debug",
       "displayName": "Slicer Klein (debug symbols, no optimization)",
       "inherits": "gnome",
@@ -21,6 +29,7 @@
   ],
   "buildPresets": [
     { "name": "gnome", "configurePreset": "gnome" },
+    { "name": "macos", "configurePreset": "macos" },
     { "name": "debug", "configurePreset": "debug" }
   ],
   "testPresets": [
@@ -29,6 +38,7 @@
       "configurePreset": "gnome",
       "output": { "outputOnFailure": true }
     },
+    { "name": "macos", "inherits": "gnome", "configurePreset": "macos" },
     { "name": "debug", "inherits": "gnome", "configurePreset": "debug" }
   ]
 }

@@ -17,6 +17,11 @@ std::string preferred_language()
 
 void setup_language()
 {
+#ifdef KLEIN_HOMEBREW_SHARE
+    // Finder launches without a shell environment. GTK needs the installed
+    // icon themes and GSettings schemas before it initializes.
+    g_setenv("XDG_DATA_DIRS", KLEIN_HOMEBREW_SHARE ":/usr/local/share:/usr/share", false);
+#endif
     gtk_disable_setlocale();
     auto choice = preferred_language();
     if (!choice.empty())
@@ -32,9 +37,12 @@ void setup_language()
     // Resolve the installed prefix at launch, including staged installs and the build tree.
     std::error_code ec;
     App::fs::path   locale = LOCALEDIR;
-    auto            path   = App::program_directory().parent_path() / "share/locale";
-    if (App::fs::exists(path / "de/LC_MESSAGES/" GETTEXT_PACKAGE ".mo", ec))
-        locale = path;
+    auto bin = App::program_directory();
+    if (!bin.empty()) {
+        auto path = bin.parent_path() / (bin.filename() == "MacOS" ? "Resources/locale" : "share/locale");
+        if (App::fs::exists(path / "de/LC_MESSAGES/" GETTEXT_PACKAGE ".mo", ec))
+            locale = path;
+    }
     bindtextdomain(GETTEXT_PACKAGE, locale.c_str());
     bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
     textdomain(GETTEXT_PACKAGE);

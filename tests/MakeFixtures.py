@@ -1,7 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Generate small local ZIP and sliced 3MF inputs without a printer."""
+import json
 from pathlib import Path
+import plistlib
+import shutil
 import sys
 import zipfile
 
@@ -10,6 +13,9 @@ with zipfile.ZipFile(directory / "shapes.zip", "w", zipfile.ZIP_DEFLATED) as mod
     models.write(Path(__file__).parent / "data/20mm_cube.obj", "../../cube.obj")
     models.writestr("folder/one.stl", "solid\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendsolid\n")
     models.writestr("folder/ignore.txt", "unused")
+with zipfile.ZipFile(directory / "mixed.zip", "w", zipfile.ZIP_DEFLATED) as models:
+    models.write(Path(__file__).parent / "data/20mm_cube.obj", "cube.obj")
+    models.writestr("folder/part.STEP", "ISO-10303-21;")
 with zipfile.ZipFile(directory / "saved.3mf", "w", zipfile.ZIP_DEFLATED) as plates:
     for plate in (2, 4):
         plates.writestr(f"Metadata/plate_{plate}.gcode", f"M83\nG1 X1 Y1 Z0.2\nG1 X{plate} F1200 E1\n")
@@ -34,3 +40,25 @@ for name, model in [
     with zipfile.ZipFile(directory / f"{name}.3mf", "w", zipfile.ZIP_DEFLATED) as package:
         package.writestr("3D/3dmodel.model", assembly)
         package.writestr("3D/Objects/part.model", model)
+
+# The bundle and executable have different names to exercise CFBundleExecutable.
+contents = directory / "Test Slicer.app" / "Contents"
+binary = contents / "MacOS" / "Test Engine"
+binary.parent.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(Path(__file__).with_name("MockEngine.py"), binary)
+binary.chmod(0o755)
+(contents / "Info.plist").write_bytes(plistlib.dumps({
+    "CFBundlePackageType": "APPL", "CFBundleIdentifier": "org.example.TestSlicer",
+    "CFBundleExecutable": binary.name,
+}, fmt=plistlib.FMT_BINARY))
+machine = "Anycubic Kobra 4 0.4 nozzle"
+for kind, profile in {
+    "machine": dict(name=machine, printer_model="Anycubic Kobra 4", nozzle_diameter=["0.4"],
+                    printable_area=["0x0", "260x0", "260x260", "0x260"], printable_height="260",
+                    min_layer_height=["0.05"], max_layer_height=["0.3"]),
+    "process": dict(name="Normal", compatible_printers=[machine], layer_height="0.2", sparse_infill_density="15%"),
+    "filament": dict(name="Test PLA", compatible_printers=[machine], filament_type=["PLA"]),
+}.items():
+    folder = contents / "Resources" / "profiles" / "Anycubic" / kind
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "test.json").write_text(json.dumps(dict(profile, instantiation="true")))

@@ -15,8 +15,11 @@ namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
 // Consult only APT's local index. No downloads or changes to the installation.
-std::pair<std::string, std::string> package_versions()
+std::pair<std::string, std::string> package_versions(const fs::path& engine)
 {
+#ifdef __linux__
+    if (engine != Anycubic::DEFAULT_ENGINE)
+        return {};
     g_autoptr(GSubprocessLauncher)
         launcher = system_launcher(GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE));
     g_subprocess_launcher_setenv(launcher, "LC_ALL", "C", true);
@@ -34,6 +37,10 @@ std::pair<std::string, std::string> package_versions()
             input >> candidate;
     }
     return {installed, candidate};
+#else
+    (void) engine;
+    return {};
+#endif
 }
 std::string order_text(const std::vector<unsigned>& order)
 {
@@ -117,11 +124,11 @@ void Window::bind_profiles()
     });
     action("versions", nullptr, [this] {
         job(_("Reading installed versions…"), [this] {
-            auto          versions = package_versions();
-            auto          path     = profiles->resources() / "profiles" / "Anycubic.json";
+            auto          path = profiles->resources() / "profiles" / "Anycubic.json";
             std::ifstream input(path);
-            auto          data   = nlohmann::json::parse(input, nullptr, false);
-            std::string   bundle = data.is_object() ? data.value("version", "") : "";
+            auto          data     = nlohmann::json::parse(input, nullptr, false);
+            std::string   bundle   = data.is_object() ? data.value("version", "") : "";
+            auto          versions = package_versions(engine);
             return [this, versions, bundle] {
                 Form f(_("Installation and Updates"), 525);
                 f.group(_("Slicing engine"),
@@ -129,7 +136,7 @@ void Window::bind_profiles()
                 f.detail(_("Executable"), engine.string());
                 f.detail(_("Profile bundle"), bundle.empty() ? _("Unknown version") : bundle);
                 auto& [installed, candidate] = versions;
-                if (engine == Anycubic::DEFAULT_ENGINE && !installed.empty() && !candidate.empty() && candidate != "(none)") {
+                if (!installed.empty() && !candidate.empty() && candidate != "(none)") {
                     f.group(_("Local package index"),
                             _("The index may be out of date. Use the system software updater to refresh it and install updates."));
                     f.detail(_("Installed package"), installed);

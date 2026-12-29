@@ -147,7 +147,12 @@ Json operations()
     add("shape", "Create a solid at bed center. See geometry for defaults. Key tags are 60 × 18 × 3 with a 5 mm hole.",
         plus(geometry, create), {"kind"});
     add("text", "Freestanding lettering. Height is glyph height, depth is extrusion.", plus(lettering, create), {"text"});
-    add("import", "Import STL, OBJ, AMF, SVG or ZIP and arrange. STEP/STP requires slicer-klein-step. Alias names first part.",
+    add("import",
+        "Import STL, OBJ, AMF, SVG or ZIP and arrange. "
+#ifndef KLEIN_NO_STEP
+        "STEP/STP requires slicer-klein-step. "
+#endif
+        "Alias names first part.",
         {{"path", filename}, {"as", alias}, {"depth_mm", describe(dim, "SVG extrusion only.")}}, {"path"});
     part("replace", "Reload geometry from a named file and preserve transform.", {{"path", filename}}, {"path"});
     for (auto key : {"emboss", "engrave"})

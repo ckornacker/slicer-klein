@@ -301,15 +301,15 @@ Json Session::execute(const Json& call, History& history, Results& results, cons
 Json Session::run(const Json& call, History& h, Results& results, const std::atomic_bool& stop)
 {
     require(!stop, "Cancelled");
-    const auto root = files ? files->root : fs::path{};
-    auto       name = call.at("name").get<std::string>();
-    auto&      a    = call.at("arguments");
-    auto&      p    = h.project;
+    const int root = files ? files->directory_fd : -1;
+    auto      name = call.at("name").get<std::string>();
+    auto&     a    = call.at("arguments");
+    auto&     p    = h.project;
     if (name == "capabilities") {
         auto out                = capabilities(a);
         out["live"]             = live;
         out["write"]            = writable;
-        out["files"]            = !root.empty();
+        out["files"]            = root >= 0;
         out["printer_review"]   = printers;
         out["unattended_print"] = false; // Only the desktop can authorize a start.
         if (!a.contains("op"))
@@ -493,14 +493,14 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
                 export_package(output.path, *r);
         }
         bool overwrite = a.value("overwrite", false);
-        if (overwrite && fs::exists(root / output.path.filename())) {
+        if (overwrite && output.exists()) {
             File input(root, a.at("path"), true);
             require(open_project(input.path, profiles->defaults(), profiles.get()).format == ProjectFormat::Native,
                     "Keep the original foreign project. Save a copy.");
         }
         require(!stop, "Cancelled");
         auto bytes = fs::file_size(output.path);
-        output.publish(root, overwrite);
+        output.publish(overwrite);
         if (format == "native" && !live)
             h.mark_saved();
         return {{"path", a.at("path")}, {"bytes", bytes}, {"copy", live || format != "native"}};

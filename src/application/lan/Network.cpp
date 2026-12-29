@@ -205,7 +205,7 @@ Session::Session(const std::string& address, GCancellable* stop)
     check(mosquitto_int_option(m, MOSQ_OPT_PROTOCOL_VERSION, MQTT_PROTOCOL_V311));
     // The local broker has a per-printer self-signed certificate. Bind its
     // fingerprint to the reviewed device for this session only.
-    check(mosquitto_tls_set(m, nullptr, "/etc/ssl/certs", nullptr, nullptr, nullptr));
+    check(mosquitto_tls_set(m, nullptr, X509_get_default_cert_dir(), nullptr, nullptr, nullptr));
     check(mosquitto_tls_opts_set(m, SSL_VERIFY_NONE, "tlsv1.2", nullptr));
     // A disconnected session is terminal. Stop libmosquitto's automatic reconnect
     // loop before it can establish a new, unreviewed connection.

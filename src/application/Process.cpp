@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Process.hpp"
 #include <string>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 namespace SlicerKlein::App {
 namespace {
@@ -11,10 +14,19 @@ constexpr char programs[] = "SLICER_KLEIN_PROGRAMS";
 
 std::filesystem::path program_directory()
 {
+    std::error_code ec;
+#ifdef __APPLE__
+    uint32_t length = 0;
+    _NSGetExecutablePath(nullptr, &length);
+    std::string name(length, '\0');
+    if (_NSGetExecutablePath(name.data(), &length) != 0)
+        return {};
+    return std::filesystem::canonical(name.c_str(), ec).parent_path();
+#else
     if (auto folder = g_getenv(programs); folder && g_path_is_absolute(folder))
         return folder;
-    std::error_code ec;
     return std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
+#endif
 }
 
 GSubprocessLauncher* system_launcher(GSubprocessFlags flags)

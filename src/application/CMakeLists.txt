@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 find_package(LibXml2 REQUIRED)
-pkg_check_modules(ARCHIVE REQUIRED IMPORTED_TARGET libarchive)
+find_package(Intl REQUIRED)
+pkg_check_modules(ARCHIVE REQUIRED IMPORTED_TARGET GLOBAL libarchive)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET pangocairo)
 
@@ -52,7 +53,31 @@ target_include_directories(slicer_application PUBLIC ${PROJECT_SOURCE_DIR}/src)
 if(NOT KLEIN_USE_SYSTEM_DEPS)
     set_source_files_properties(Geometry.cpp PROPERTIES COMPILE_DEFINITIONS NANOSVG_IMPLEMENTATION)
 endif()
-target_link_libraries(slicer_application PUBLIC Eigen3::Eigen
+# Some Apple libc++ versions only implement integer from_chars.
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles([=[
+    #include <charconv>
+    int main() {
+        const char text[] = "0.4";
+        float value;
+        return std::from_chars(text, text + 3, value).ptr != text + 3;
+    }
+]=] KLEIN_FLOAT_FROM_CHARS)
+if(NOT KLEIN_FLOAT_FROM_CHARS)
+    target_compile_definitions(slicer_application PRIVATE KLEIN_USE_ASCII_STRTOD)
+endif()
+if(APPLE)
+    find_program(KLEIN_TIMEOUT gtimeout REQUIRED)
+    target_sources(slicer_application PRIVATE AnycubicMac.cpp)
+    target_link_libraries(slicer_application PRIVATE "-framework CoreFoundation")
+    target_compile_definitions(slicer_application PRIVATE KLEIN_TIMEOUT="${KLEIN_TIMEOUT}" PUBLIC KLEIN_OPTIONAL_SLICE_REPORT)
+else()
+    target_compile_definitions(slicer_application PRIVATE KLEIN_TIMEOUT="/usr/bin/timeout")
+endif()
+if(APPLE OR WIN32)
+    target_compile_definitions(slicer_application PUBLIC KLEIN_NO_STEP)
+endif()
+target_link_libraries(slicer_application PUBLIC Eigen3::Eigen Intl::Intl
     PRIVATE LibXml2::LibXml2 PkgConfig::ARCHIVE PkgConfig::GIO PkgConfig::CAIRO
             NanoSVG::nanosvg nlohmann_json::nlohmann_json manifold)
 target_compile_options(slicer_application PRIVATE -Wall -Wextra)

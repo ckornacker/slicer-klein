@@ -11,9 +11,12 @@
 #include <array>
 #include <string_view>
 #include <nlohmann/json.hpp>
+#include <cerrno>
 #include <charconv>
 #include <cstring>
 #include <iomanip>
+#include <limits>
+#include <optional>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -44,10 +47,12 @@ bool contains_gcode(std::string_view package, std::string_view gcode)
     if (archive_read_open_memory(a, package.data(), package.size()) != ARCHIVE_OK)
         return false;
     archive_entry* entry;
-    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+    bool           found = false;
+    int            status;
+    while ((status = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
         if (g_strcmp0(archive_entry_pathname(entry), "Metadata/plate_1.gcode") != 0)
             continue;
-        if (archive_entry_size(entry) != static_cast<la_int64_t>(gcode.size()))
+        if (found || archive_entry_size(entry) != static_cast<la_int64_t>(gcode.size()))
             return false;
         std::array<char, 65536> chunk;
         while (!gcode.empty()) {
@@ -56,9 +61,11 @@ bool contains_gcode(std::string_view package, std::string_view gcode)
                 return false;
             gcode.remove_prefix(n);
         }
-        return true;
+        if (archive_read_data(a, chunk.data(), chunk.size()) != 0)
+            return false;
+        found = true;
     }
-    return false;
+    return found && status == ARCHIVE_EOF;
 }
 
 struct Directory
@@ -84,10 +91,10 @@ void check(const std::atomic_bool& cancel)
         throw std::runtime_error("Slicing cancelled.");
 }
 
-void run(const std::vector<std::string>&              args,
-         const fs::path&                              dir,
-         const std::atomic_bool&                      cancel,
-         const std::function<void(int, std::string)>& progress)
+std::optional<std::string> run(const std::vector<std::string>&              args,
+                               const fs::path&                              dir,
+                               const std::atomic_bool&                      cancel,
+                               const std::function<void(int, std::string)>& progress)
 {
     std::vector<const char*> argv;
     for (auto& s : args)
@@ -115,13 +122,23 @@ void run(const std::vector<std::string>&              args,
             *static_cast<bool*>(data) = true;
         },
         &done);
-    std::ifstream log(dir / "stdout");
-    int           percent = 0;
+    std::ifstream  log(dir / "stdout", std::ios::binary);
+    std::streamoff offset  = 0;
+    int            percent = 0;
     while (!done) {
+        if (cancel.load())
+            g_subprocess_force_exit(child);
+        g_main_context_iteration(context, false);
         if (progress) {
+            // libc++ keeps the underlying file at EOF after clear(). Resume
+            // after the last complete line and drain once after the child exits.
             log.clear();
+            log.seekg(offset);
             std::string line;
             while (std::getline(log, line)) {
+                if (log.eof() && !done)
+                    break;
+                offset += line.size() + 1;
                 auto i = line.find("default_status_callback: percent=");
                 auto j = line.find(", message=");
                 if (i == line.npos || j == line.npos)
@@ -133,9 +150,6 @@ void run(const std::vector<std::string>&              args,
                 progress(percent, line.substr(j + 10, line.find(", message_type=", j) - j - 10));
             }
         }
-        if (cancel.load())
-            g_subprocess_force_exit(child);
-        g_main_context_iteration(context, false);
         if (!done)
             g_usleep(30000);
     }
@@ -144,7 +158,14 @@ void run(const std::vector<std::string>&              args,
     g_debug("Engine finished after %.1f s with %s %d%s", (g_get_monotonic_time() - started) / 1e6, crashed ? "signal" : "exit status",
             crashed ? g_subprocess_get_term_sig(child) : g_subprocess_get_exit_status(child), cancel.load() ? " (cancelled)" : "");
     check(cancel);
-    auto report = nlohmann::json::parse(std::ifstream(dir / "result.json"), nullptr, false);
+    auto file = dir / "result.json";
+#ifdef KLEIN_OPTIONAL_SLICE_REPORT
+    // Anycubic compiles the JSON report writer only on Linux. Only a
+    // genuinely absent report allows the stricter package check below.
+    if (g_subprocess_get_successful(child) && fs::symlink_status(file).type() == fs::file_type::not_found)
+        return std::nullopt;
+#endif
+    auto report = nlohmann::json::parse(std::ifstream(file), nullptr, false);
     if (!g_subprocess_get_successful(child) || !report.is_object() || report.value("return_code", -1) != 0) {
         if (report.is_object() && report.value("return_code", 0) != 0)
             throw std::runtime_error(report.value("error_string", "Slicing failed."));
@@ -159,6 +180,41 @@ void run(const std::vector<std::string>&              args,
                                      std::string(" (") + g_strsignal(g_subprocess_get_term_sig(child)) + ")");
         throw std::runtime_error("Slicing failed. " + last.substr(0, 320));
     }
+    const auto& plates = report.at("sliced_plates");
+    if (!plates.is_array() || plates.empty())
+        throw std::runtime_error("Invalid slicing report.");
+    std::string warning;
+    for (const auto& info : plates)
+        warning += info.at("warning_message").get<std::string>();
+    return warning;
+}
+
+// Each field ends at a comment, a line break or the terminating NUL of
+// result.gcode. Reject leading whitespace so strtod cannot enter another line.
+std::from_chars_result gcode_float(const char* first, const char* last, float& value)
+{
+#ifdef KLEIN_USE_ASCII_STRTOD
+    if (first == last || *first == '+' || g_ascii_isspace(*first))
+        return {first, std::errc::invalid_argument};
+    // In a move like Y0X10 the X starts a new axis. strtod accepts hex.
+    auto digits = first + (*first == '-');
+    if (last - digits >= 2 && digits[0] == '0' && (digits[1] == 'X' || digits[1] == 'x')) {
+        value = 0;
+        return {digits + 1, {}};
+    }
+    char* end   = nullptr;
+    errno       = 0;
+    auto parsed = g_ascii_strtod(first, &end);
+    if (end == first || end > last)
+        return {first, std::errc::invalid_argument};
+    if (errno == ERANGE || !std::isfinite(parsed) || std::abs(parsed) > std::numeric_limits<float>::max() ||
+        (parsed != 0 && float(parsed) == 0))
+        return {end, std::errc::result_out_of_range};
+    value = float(parsed);
+    return {end, {}};
+#else
+    return std::from_chars(first, last, value);
+#endif
 }
 
 Feature classify(std::string_view type)
@@ -230,7 +286,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
             if (!starts(prefix))
                 return;
             float parsed = 0;
-            auto  status = std::from_chars(line.data() + prefix.size(), line.data() + line.size(), parsed);
+            auto  status = gcode_float(line.data() + prefix.size(), line.data() + line.size(), parsed);
             if (status.ec == std::errc{} && parsed > 0 && parsed < 10)
                 value = parsed;
         };
@@ -238,7 +294,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
         dimension(";HEIGHT:", thickness);
         if (starts(";Z:")) {
             float height = 0;
-            auto  parsed = std::from_chars(line.data() + 3, line.data() + line.size(), height);
+            auto  parsed = gcode_float(line.data() + 3, line.data() + line.size(), height);
             if (result.layers.size() > 100000)
                 throw std::runtime_error("Too many G-code layers.");
             if (parsed.ec == std::errc{} && std::isfinite(height))
@@ -268,7 +324,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
             auto key = line.find("extruderTemp=");
             if (key != line.npos) {
                 float v = 0;
-                if (std::from_chars(line.data() + key + 13, line.data() + line.size(), v).ec == std::errc{} && std::isfinite(v))
+                if (gcode_float(line.data() + key + 13, line.data() + line.size(), v).ec == std::errc{} && std::isfinite(v))
                     temperature = v;
             }
         }
@@ -282,7 +338,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
                 continue;
             }
             float v = 0;
-            if (std::from_chars(line.data() + s + 1, line.data() + line.size(), v).ec == std::errc{} && std::isfinite(v)) {
+            if (gcode_float(line.data() + s + 1, line.data() + line.size(), v).ec == std::errc{} && std::isfinite(v)) {
                 if (command == "M106")
                     fan = std::clamp(v * 100 / 255, 0.f, 100.f);
                 else
@@ -301,7 +357,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
             if (key == ' ' || key == '\t')
                 continue;
             float v      = 0;
-            auto  parsed = std::from_chars(cursor, end, v);
+            auto  parsed = gcode_float(cursor, end, v);
             if (parsed.ec != std::errc{} || !std::isfinite(v))
                 continue;
             cursor = parsed.ptr;
@@ -432,8 +488,8 @@ Result post_process(const Result& original, const fs::path& program)
     auto flags                              = GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
     g_autoptr(GSubprocessLauncher) launcher = system_launcher(flags);
     g_subprocess_launcher_set_cwd(launcher, temp.path.c_str());
-    g_autoptr(GSubprocess) child = g_subprocess_launcher_spawn(launcher, &error, "/usr/bin/timeout", "--kill-after=5", "120",
-                                                               program.c_str(), file.c_str(), nullptr);
+    g_autoptr(GSubprocess) child = g_subprocess_launcher_spawn(launcher, &error, KLEIN_TIMEOUT, "--kill-after=5", "120", program.c_str(),
+                                                               file.c_str(), nullptr);
     if (!child || !g_subprocess_wait_check(child, nullptr, &error))
         throw std::runtime_error(error->message);
     if (!fs::is_regular_file(fs::symlink_status(file)))
@@ -526,7 +582,7 @@ void export_gcode(const fs::path& path, const Result& result)
 void export_package(const fs::path& path, const Result& result)
 {
     if (!result.package || !contains_gcode(result.package->bytes(), result.gcode))
-        throw std::runtime_error("The sliced 3MF does not contain the previewed G-code.");
+        throw std::runtime_error(_("The sliced 3MF does not contain the previewed G-code."));
     write_output(path, result.package->bytes());
 }
 
@@ -631,7 +687,7 @@ Result slice(const Profiles&                       profiles,
     check(cancel);
     if (progress)
         args.insert(args.begin() + 1, {"--debug", "4"});
-    run(args, job.path, cancel, progress);
+    auto warning = run(args, job.path, cancel, progress);
     if (progress)
         progress(100, "Reading toolpaths");
     auto result  = read_gcode(job.path / "plate_1.gcode", cancel);
@@ -652,9 +708,14 @@ Result slice(const Profiles&                       profiles,
     if (!matches("printer_settings_id", snapshot.machine) || !matches("nozzle_diameter", profiles.machine(snapshot).nozzle) ||
         !matches("print_settings_id", snapshot.process) || !matches("filament_settings_id", materials))
         throw std::runtime_error("The engine output does not match the selected printer, nozzle, material or print profile.");
-    auto report = nlohmann::json::parse(std::ifstream(job.path / "result.json"));
-    for (auto& info : report.at("sliced_plates"))
-        result.warning += info.value("warning_message", "");
+    if (warning)
+        result.warning = std::move(*warning);
+    else {
+        if (!result.package || !contains_gcode(result.package->bytes(), result.gcode))
+            throw std::runtime_error(_("The sliced 3MF does not contain the previewed G-code."));
+        // A nonempty warning also prevents an unattended start.
+        result.warning = _("The slicing engine did not provide a warning report. Review the preview before printing.");
+    }
     return result;
 }
 } // namespace SlicerKlein::App

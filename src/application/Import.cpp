@@ -112,6 +112,9 @@ std::vector<Part> import_models(const fs::path& path)
     }
     Temp temp;
     if (ext == ".step" || ext == ".stp") {
+#ifdef KLEIN_NO_STEP
+        throw std::runtime_error(_("STEP import is unavailable on this platform. Choose an STL, OBJ or 3MF file."));
+#else
         auto output = temp.path / "mesh.stl";
         auto helper = program_directory() / "slicer-klein-step";
         if (!g_file_test(helper.c_str(), G_FILE_TEST_IS_EXECUTABLE))
@@ -125,6 +128,7 @@ std::vector<Part> import_models(const fs::path& path)
         p.source = path;
         p.name   = display_name(path.filename());
         return {p};
+#endif
     }
     if (ext != ".zip")
         throw std::runtime_error("Choose a supported model, 3MF project or G-code file.");
