@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.21)
 project(SlicerKlein
-    VERSION 0.7.0
+    VERSION 0.7.1
     DESCRIPTION "A native GNOME slicer for Anycubic 3D printers"
     LANGUAGES C CXX)
 

@@ -1,3 +1,9 @@
+slicer-klein (0.7.1-1) UNRELEASED; urgency=medium
+
+  * Provide packages for Ubuntu 26.04 and Debian testing as a GitHub release.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Tue, 29 Dec 2026 12:50:59 +0100
+
 slicer-klein (0.7.0-1) UNRELEASED; urgency=medium
 
   * Save projects in the 3MF layout of Anycubic Slicer Next, which can open
