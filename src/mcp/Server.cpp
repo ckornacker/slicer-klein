@@ -3,6 +3,9 @@
 // Use the SDK wire types without its stateful initialize gate. July 2026 clients
 // can call methods directly and send capabilities on every request.
 #include "Connection.hpp"
+#ifdef __APPLE__
+#include "application/MacBundle.hpp"
+#endif
 #include <cxxmcp/protocol/serialization.hpp>
 #include <glib.h>
 #include <algorithm>
@@ -393,6 +396,9 @@ public:
 } // namespace
 int main(int argc, char** argv)
 {
+#ifdef __APPLE__
+    SlicerKlein::App::MacBundle::setup();
+#endif
     if (argc != 1 && (argc != 3 || std::string(argv[1]) != "--root")) {
         std::cerr << "Usage: slicer-klein-mcp [--root DIRECTORY]\n";
         return 2;

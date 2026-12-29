@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build a Finder-launchable application linked to the local Homebrew installation.
+# Keep the linker output separate. Rewriting it in place breaks incremental builds.
 set_target_properties(slicer-klein PROPERTIES
     MACOSX_BUNDLE TRUE
     OUTPUT_NAME "Slicer Klein"
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in")
 
 if(KLEIN_HOMEBREW)
-    target_compile_definitions(gnome_ui PRIVATE KLEIN_HOMEBREW_SHARE="${brew_prefix}/share")
+    set_target_properties(slicer-klein PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
 find_program(RSVG_CONVERT rsvg-convert REQUIRED)
@@ -37,4 +37,6 @@ foreach(language IN LISTS languages)
     set_source_files_properties("${catalog}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/${folder}")
     target_sources(slicer-klein PRIVATE "${catalog}")
 endforeach()
-install(TARGETS slicer-klein BUNDLE DESTINATION .)
+if(NOT KLEIN_HOMEBREW)
+    install(TARGETS slicer-klein BUNDLE DESTINATION .)
+endif()

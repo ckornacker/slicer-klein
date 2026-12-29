@@ -3,6 +3,7 @@
 #include "Process.hpp"
 #include <string>
 #ifdef __APPLE__
+#include "MacBundle.hpp"
 #include <mach-o/dyld.h>
 #endif
 
@@ -31,7 +32,11 @@ std::filesystem::path program_directory()
 
 char** system_environment()
 {
-    auto env    = g_get_environ();
+#ifdef __APPLE__
+    auto env = MacBundle::child_environment();
+#else
+    auto env = g_get_environ();
+#endif
     auto bundle = g_getenv("APPDIR");
     if (!g_getenv(programs) || !bundle || !*bundle)
         return env;

@@ -5,7 +5,8 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key><string>Slicer Klein</string>
-    <key>CFBundleExecutable</key><string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
+    <key>CFBundleExecutable</key>
+    <string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
     <key>CFBundleIdentifier</key><string>${APP_ID}</string>
     <key>CFBundleIconFile</key><string>Klein.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>

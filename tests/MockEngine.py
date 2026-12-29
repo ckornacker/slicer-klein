@@ -3,11 +3,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A single, deterministic slice. The executable's name selects the failure mode."""
 import json
+import os
 from pathlib import Path
 import sys
 import zipfile
 
 mode = Path(sys.argv[0]).name
+if "SLICER_TEST_BUNDLE" in os.environ:
+    assert os.environ["XDG_DATA_DIRS"] == "/usr/share"
+    assert not {"GSETTINGS_SCHEMA_DIR", "GIO_MODULE_DIR", "GDK_PIXBUF_MODULE_FILE", "FONTCONFIG_FILE"} & os.environ.keys()
 if "--debug" in sys.argv:
     print("default_status_callback: percent=42, message=Test slice, message_type=0", flush=True)
 assert Path("part-1.stl").is_file() and Path("data").is_dir()

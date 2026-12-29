@@ -13,8 +13,9 @@ The server is installed together with Slicer Klein. In a source build it is
 `build-gnome/bin/slicer-klein-mcp`. It needs the same engine and profiles as the
 app.
 
-For the [macOS build](building.md#build-on-macos), use the absolute path to
-`build-macos/bin/slicer-klein-mcp`. Leave `XDG_RUNTIME_DIR` unset for both
+For the [macOS build](building.md#build-on-macos), set the command to
+`/Applications/Slicer Klein.app/Contents/MacOS/slicer-klein-mcp`. If you
+move the app, update the path in your client. Leave `XDG_RUNTIME_DIR` unset for both
 processes to use the same per-user temporary directory. STEP import is
 unavailable. A slice without an engine report requires manual review.
 

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Install build and runtime dependencies
+      - name: Install build dependencies
         run: brew bundle install --no-upgrade
       - name: Build the application and MCP server
         run: |
@@ -32,15 +32,10 @@ jobs:
             echo "A required macOS test was skipped."
             exit 1
           fi
-      - name: Check the installed bundle
-        run: |
-          cmake --install build-macos --prefix "$RUNNER_TEMP/klein"
-          contents="$RUNNER_TEMP/klein/Slicer Klein.app/Contents"
-          plutil -lint "$contents/Info.plist"
-          executable=$(plutil -extract CFBundleExecutable raw "$contents/Info.plist")
-          test -x "$contents/MacOS/$executable"
-          test -s "$contents/Resources/Klein.icns"
-          test -s "$contents/Resources/locale/de/LC_MESSAGES/slicer-klein.mo"
-          test -x "$RUNNER_TEMP/klein/bin/slicer-klein-mcp"
-          test ! -e "$RUNNER_TEMP/klein/bin/slicer-klein-step"
-          "$contents/MacOS/$executable" --help
+      - name: Test the relocated app and bundled MCP server
+        run: bash tests/MacBundle.sh build-macos "$RUNNER_TEMP/Slicer-Klein.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Slicer-Klein-macOS
+          path: ${{ runner.temp }}/Slicer-Klein.zip
+          if-no-files-found: error

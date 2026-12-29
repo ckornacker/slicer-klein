@@ -205,7 +205,12 @@ Session::Session(const std::string& address, GCancellable* stop)
     check(mosquitto_int_option(m, MOSQ_OPT_PROTOCOL_VERSION, MQTT_PROTOCOL_V311));
     // The local broker has a per-printer self-signed certificate. Bind its
     // fingerprint to the reviewed device for this session only.
+#ifdef __APPLE__
+    // The OpenSSL build prefix need not exist on the user's Mac.
+    check(mosquitto_tls_set(m, "/etc/ssl/cert.pem", nullptr, nullptr, nullptr, nullptr));
+#else
     check(mosquitto_tls_set(m, nullptr, X509_get_default_cert_dir(), nullptr, nullptr, nullptr));
+#endif
     check(mosquitto_tls_opts_set(m, SSL_VERIFY_NONE, "tlsv1.2", nullptr));
     // A disconnected session is terminal. Stop libmosquitto's automatic reconnect
     // loop before it can establish a new, unreviewed connection.

@@ -24,6 +24,25 @@ void require(bool ok, const std::string& message)
         throw std::runtime_error(message);
 }
 
+void check_bundle(const App::fs::path& contents)
+{
+    auto resources = contents / "Resources";
+    require(g_strcmp0(g_getenv("XDG_DATA_DIRS"), resources.c_str()) == 0, "Incorrect bundle data directory");
+    require(g_strcmp0(g_getenv("GIO_MODULE_DIR"), (contents / "PlugIns").c_str()) == 0, "Incorrect GIO module directory");
+    require(g_tls_backend_supports_tls(g_tls_backend_get_default()), "Missing TLS module");
+    auto source = g_settings_schema_source_get_default();
+    require(source, "Missing settings schemas");
+    g_autoptr(GSettingsSchema) schema = g_settings_schema_source_lookup(source, "org.gtk.gtk4.Settings.FileChooser", true);
+    require(schema, "Missing file chooser schema");
+    auto theme = gtk_icon_theme_get_for_display(gdk_display_get_default());
+    require(gtk_icon_theme_has_icon(theme, "document-open-symbolic"), "Missing Adwaita icon");
+    g_autoptr(GError) error = nullptr;
+    g_autoptr(GdkPixbuf)
+        icon = gdk_pixbuf_new_from_resource("/io/github/ckornacker/SlicerKlein/icons/scalable/apps/io.github.ckornacker.SlicerKlein.svg",
+                                            &error);
+    require(icon, error ? error->message : "Cannot load SVG icon");
+}
+
 void pump(int ms)
 {
     auto end = g_get_monotonic_time() + ms * 1000;
@@ -2585,6 +2604,8 @@ int main()
     g_object_set(gtk_settings_get_default(), "gtk-icon-theme-name", "Adwaita", "gtk-decoration-layout", ":minimize,maximize,close", nullptr);
     adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_LIGHT);
     try {
+        if (auto bundle = g_getenv("SLICER_TEST_BUNDLE"))
+            check_bundle(bundle);
         if (g_getenv("SLICER_TEST_OPEN")) {
             exercise_open(GTK_APPLICATION(app));
             App::fs::remove_all(config);

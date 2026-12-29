@@ -35,5 +35,7 @@ if(KLEIN_STEP)
 endif()
 # A targeted desktop build must also produce its installed companion.
 add_dependencies(slicer-klein slicer-klein-mcp)
-install(TARGETS slicer-klein-mcp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(NOT (APPLE AND KLEIN_HOMEBREW))
+    install(TARGETS slicer-klein-mcp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 install(FILES "${PROJECT_SOURCE_DIR}/docs/mcp.md" DESTINATION ${CMAKE_INSTALL_DOCDIR})

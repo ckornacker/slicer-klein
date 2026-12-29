@@ -46,6 +46,10 @@ function(add_ui_test name timeout)
     if(APPLE)
         set_tests_properties(${name} PROPERTIES TIMEOUT ${timeout} SKIP_RETURN_CODE 77 RESOURCE_LOCK macos_display
             ENVIRONMENT "GSETTINGS_BACKEND=memory;GDK_BACKEND=macos;LC_ALL=en_US.UTF-8;LANGUAGE=en;${ARGN}")
+        if(KLEIN_HOMEBREW)
+            # CTest runs the unbundled driver. MacBundle.sh checks the packaged resources.
+            set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_DIRS=${brew_prefix}/share")
+        endif()
         return()
     endif()
     # Weston kiosk mode only renders the foreground window on each display.

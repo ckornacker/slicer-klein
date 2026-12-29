@@ -61,6 +61,21 @@ add_subdirectory(src/gnome)
 if(KLEIN_MCP)
     add_subdirectory(src/mcp)
 endif()
+if(APPLE AND KLEIN_HOMEBREW)
+    # Package after both executables have linked. The in-tree binaries stay
+    # available to CTest even when the app has been copied to another Mac.
+    set(mac_app "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Slicer Klein.app")
+    set(companion)
+    if(KLEIN_MCP)
+        set(companion "-Dserver=$<TARGET_FILE:slicer-klein-mcp>")
+    endif()
+    add_custom_target(macos-bundle ALL
+        COMMAND "${CMAKE_COMMAND}" "-Dsource=$<TARGET_BUNDLE_DIR:slicer-klein>"
+            "-Dapp=${mac_app}" "-Dprefix=${brew_prefix}" ${companion}
+            -P "${PROJECT_SOURCE_DIR}/scripts/MacBundle.cmake"
+        DEPENDS slicer-klein VERBATIM)
+    install(DIRECTORY "${mac_app}" DESTINATION . USE_SOURCE_PERMISSIONS)
+endif()
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

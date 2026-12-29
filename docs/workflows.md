@@ -139,7 +139,7 @@ Generic print hosts and upload queues are not supported.
 
 | # | Workflow | Status | Current behavior and limits |
 | ---: | --- | --- | --- |
-| 55 | Install and update | Partial | On Linux, CMake installs the GTK executable, MCP server, optional STEP helper, desktop entry, AppStream metadata, icon and translations. The experimental [macOS build](building.md#build-on-macos) produces an app bundle and an MCP server. Installation and Updates compares the Anycubic engine versions in APT. System tools handle downloads. No plugin or independent profile updater. |
+| 55 | Install and update | Partial | On Linux, CMake installs the GTK executable, MCP server, optional STEP helper, desktop entry, AppStream metadata, icon and translations. The experimental [macOS build](building.md#build-on-macos) includes the libraries and MCP server inside the app. Installation and Updates compares the Anycubic engine versions in APT. System tools handle downloads. No plugin or independent profile updater. |
 | 56 | Customize the interface | Partial | System styling, shortcuts, zoom, mouse buttons, perspective and language preferences. English plus partial German coverage. No other languages. |
 | 57 | Get help and diagnose issues | Available | Help and Diagnostics lists a daily tip, first-print instructions, network availability and installed resources. Calibration gives per-test guidance. Preferences opens the configuration folder. LAN queries are explicit. |
 

@@ -24,9 +24,10 @@ At runtime, use the Adwaita icon theme and a driver with desktop OpenGL 3.3.
 
 ## Build on macOS
 
-This experimental build uses Apple Clang, GTK's macOS backend and a local
-Homebrew installation. Install the Xcode Command Line Tools and Homebrew.
-From the checkout, run these commands to build the app and its MCP server.
+The experimental macOS build includes the [MCP server](mcp.md), GTK and its
+libraries, icon themes and translations in `Slicer Klein.app`. The app runs
+without Homebrew. To build it, install Homebrew and the Xcode Command Line
+Tools, then run these commands from the checkout.
 
 ```sh
 brew bundle install
@@ -34,13 +35,14 @@ cmake --preset macos
 cmake --build --preset macos --parallel 3
 ```
 
-Install Anycubic Slicer Next as `/Applications/AnycubicSlicerNext.app`
+Open `build-macos/bin/Slicer Klein.app` or drag it to Applications. Keep the
+whole app together when moving it to a compatible Mac. The build uses an
+ad hoc signature for testing. Public distribution requires Developer ID
+signing and notarization.
+
+Install Anycubic Slicer Next separately as `/Applications/AnycubicSlicerNext.app`
 or `/Applications/Anycubic Slicer Next.app`. Klein reads the executable
 name from the bundle and uses `Contents/Resources/profiles/Anycubic`.
-Launch the build with `open "build-macos/bin/Slicer Klein.app"`. You can
-also copy the app to `~/Applications`. Keep the Homebrew libraries, icon
-themes and GNU coreutils installed on the same Mac. The build produces a
-local app bundle without a signed, self-contained installer.
 
 For a different trusted installation, run the executable from Terminal so
 it inherits your overrides. `ANYCUBIC_ENGINE` accepts a bundle or its
@@ -62,17 +64,17 @@ export ANYCUBIC_ENGINE="$HOME/Applications/AnycubicSlicerNext.app"
 - Homebrew's GTK 4 build disables GStreamer playback. Expect the printer
   camera to be unavailable with that build. The LAN client works independently
   of video playback.
-- The [MCP server](mcp.md) is in `build-macos/bin/slicer-klein-mcp`.
-  It remains separate from the desktop bundle.
 
-Run the following checks without a printer. The first command uses a test
-engine, temporary files and loopback sockets. The smoke test needs a
-graphical session and checks the OpenGL viewport and slice preview.
-The second command uses your installed engine and profiles. Check for
-skips when the display or vendor installation is missing.
+The first two checks use a test engine, temporary files and loopback sockets.
+The smoke test needs a graphical session and checks the OpenGL viewport and
+slice preview. The bundle test creates a ZIP, verifies the extracted app and
+tests the server and GTK modules after relocation. The last command uses your
+installed engine and profiles. Check for skips when the display or vendor
+installation is missing.
 
 ```sh
 ctest --preset macos -R '^gnome-(workspace|engine|smoke|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
+bash tests/MacBundle.sh build-macos build-macos/Slicer-Klein.zip
 ctest --preset macos -R '^gnome-(kobra|open|locale)$|^mcp-project$'
 ```
 
