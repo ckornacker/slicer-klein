@@ -28,6 +28,15 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.0" date="2026-12-29">
+      <description translate="no">
+        <p>In Preview, turn on Live to follow the printer’s current layer, even during warm-up.
+        Live waits for the first layer and resumes automatically after gaps in reporting.</p>
+        <p>Use the folder picker to choose which directory to share with an MCP client.</p>
+        <p>Slicer Klein reads 3MF model data directly from the archive and avoids rewriting
+        the recovery copy when the project is unchanged.</p>
+      </description>
+    </release>
     <release version="0.7.2" date="2026-12-29">
       <description translate="no">
         <p>An AppImage for Ubuntu 24.04 is available for download.</p>
