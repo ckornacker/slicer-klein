@@ -621,7 +621,7 @@ std::vector<std::string> Profiles::compatible_slots(const Project& p) const
     return choices;
 }
 
-unsigned Profiles::slot_count(const Project& p) const
+unsigned Profiles::slot_count(const Project& p)
 {
     unsigned count = p.plate().slots();
     for (auto key : {"support_filament", "support_interface_filament"})
@@ -918,26 +918,64 @@ void Profiles::prepare(const Project& p, const fs::path& dir) const
     }
 }
 
-std::string Profiles::vendor_settings(const Project& p) const
+std::string Profiles::vendor_settings(const Project& p, ProjectFormat format, const Profiles* profiles)
 {
-    validate(p);
-    Json settings = data->machine.at(p.machine);
-    settings.update(data->process.at(p.process));
-    settings.update(data->filament.at(p.filament));
+    const bool native = format == ProjectFormat::Native;
+    if (!native) {
+        if (!profiles)
+            throw std::runtime_error(_("Exporting an Anycubic project requires installed profiles."));
+        profiles->validate(p);
+        if (!p.commands_approved && !p.commands.empty())
+            throw std::runtime_error("Review custom printer commands before sharing.");
+    }
+
+    // Saving a document does not require the profiles to be installed.
+    const auto* data  = profiles ? profiles->data.get() : nullptr;
+    unsigned    slots = slot_count(p);
+    for (auto& plate : p.plates)
+        slots = std::max(slots, plate.slots(native));
+    if (native) {
+        for (auto& [slot, color] : p.colors)
+            slots = std::max(slots, slot);
+        for (auto& [slot, material] : p.materials)
+            slots = std::max(slots, slot);
+    }
+    if (slots > 8)
+        throw std::runtime_error(_("Invalid 3MF project settings."));
+    // A partial array would put settings for a later filament in the wrong slot.
+    bool have_materials = data && data->filament.count(p.filament);
+    for (unsigned i = 2; i <= slots && have_materials; ++i)
+        have_materials = data->filament.count(p.material(i));
+
+    Json settings = Json::object();
+    if (profiles && profiles->printers.count(p.machine))
+        settings = data->machine.at(p.machine);
+    if (data && data->process.count(p.process))
+        settings.update(data->process.at(p.process));
+    if (have_materials)
+        settings.update(data->filament.at(p.filament));
     settings.erase("post_process");
-    if (!p.commands_approved && !p.commands.empty())
-        throw std::runtime_error("Review custom printer commands before sharing.");
-    for (auto& [key, v] : p.commands)
-        settings[key] = v;
+    // Missing commands can trigger generic vendor defaults. Keep the printer's stock code until approval.
+    if (p.commands_approved)
+        for (auto& [key, v] : p.commands)
+            settings[key] = v;
     apply(settings, p.overrides);
-    apply(settings, p.plate().overrides);
-    settings["curr_bed_type"]        = p.plate().bed_type;
+    if (!native) {
+        apply(settings, p.plate().overrides);
+        settings["curr_bed_type"] = p.plate().bed_type;
+    }
     settings["filament_settings_id"] = Json::array();
     settings["filament_colour"]      = Json::array();
-    unsigned slots                   = slot_count(p);
-    for (auto& pl : p.plates)
-        slots = std::max(slots, pl.slots());
-    if (slots > 1) {
+    if (native) {
+        settings["printer_settings_id"] = p.machine;
+        settings["print_settings_id"]   = p.process;
+        settings["wipe_tower_x"]        = Json::array();
+        settings["wipe_tower_y"]        = Json::array();
+        for (auto& plate : p.plates) {
+            settings["wipe_tower_x"].push_back(Json(plate.tower_x).dump());
+            settings["wipe_tower_y"].push_back(Json(plate.tower_y).dump());
+        }
+    } else if (slots > 1) {
         settings["wipe_tower_x"]         = Json::array({decimal(p.plate().tower_x)});
         settings["wipe_tower_y"]         = Json::array({decimal(p.plate().tower_y)});
         settings["flush_volumes_matrix"] = Json::array();
@@ -950,10 +988,11 @@ std::string Profiles::vendor_settings(const Project& p) const
             }
     }
     for (unsigned i = 1; i <= slots; ++i) {
-        auto material = data->filament.at(p.material(i));
+        auto material = have_materials ? data->filament.at(p.material(i)) : Json::object();
         if (p.material(i) == p.filament) {
             apply(material, p.overrides);
-            apply(material, p.plate().overrides);
+            if (!native)
+                apply(material, p.plate().overrides);
         }
         for (auto& [key, v] : material.items()) {
             if (key == "compatible_printers" || key == "filament_settings_id" || !v.is_array() || v.size() != 1)
@@ -965,6 +1004,85 @@ std::string Profiles::vendor_settings(const Project& p) const
         settings["filament_settings_id"].push_back(p.material(i));
         settings["filament_colour"].push_back(slot_color(p, i));
     }
+
+    if (native) {
+        // PresetBundle orders the semicolon-separated lists by process, filament slots, then printer.
+        std::vector<std::string> changed(slots + 2);
+        auto                     mark = [&](unsigned index, const std::string& key) {
+            auto& list = changed[index];
+            if (!list.empty())
+                list += ';';
+            list += key;
+        };
+        for (auto& [key, value] : p.overrides) {
+            bool printer = key.rfind("machine_", 0) == 0;
+            if (material_field(key)) {
+                if (!settings.contains(key))
+                    settings[key] = std::vector<std::string>(slots, value);
+                for (unsigned i = 1; i <= slots; ++i)
+                    if (p.material(i) == p.filament)
+                        mark(i, key);
+            } else {
+                if (!settings.contains(key)) {
+                    if (printer)
+                        settings[key] = Json::array({value});
+                    else
+                        settings[key] = value + (key == "sparse_infill_density" || key == "ironing_flow" ? "%" : "");
+                }
+                mark(printer ? slots + 1 : 0, key);
+            }
+        }
+        // Dense vendor arrays also contain defaults. Mark explicit selections even when they equal the default.
+        for (auto& [slot, color] : p.colors)
+            mark(slot, "filament_colour");
+        for (auto& [slot, material] : p.materials)
+            mark(slot, "filament_settings_id");
+        if (p.commands_approved)
+            for (auto& [key, command] : p.commands)
+                mark(slots + 1, key);
+        settings["different_settings_to_system"] = changed;
+    }
     return settings.dump();
+}
+
+Vec Profiles::restore_settings(Project& p, const std::string& text)
+{
+    auto settings         = Json::parse(text);
+    p.machine             = settings.at("printer_settings_id");
+    p.process             = settings.at("print_settings_id");
+    const auto& materials = settings.at("filament_settings_id");
+    const auto& colors    = settings.at("filament_colour");
+    const auto& changed   = settings.at("different_settings_to_system");
+    if (!materials.is_array() || materials.empty() || materials.size() > 8 || !colors.is_array() || colors.size() != materials.size() ||
+        !changed.is_array() || changed.size() != materials.size() + 2)
+        throw std::runtime_error(_("Invalid 3MF project settings."));
+    p.filament = materials.at(0);
+    for (size_t i = 0; i < changed.size(); ++i) {
+        std::istringstream keys(changed.at(i).get<std::string>());
+        std::string        key;
+        while (std::getline(keys, key, ';')) {
+            if (key == "filament_colour")
+                p.colors[i] = colors.at(i - 1).get<std::string>();
+            else if (key == "filament_settings_id")
+                p.materials[i] = materials.at(i - 1).get<std::string>();
+            else if (!key.empty() && !command_keys.count(key) && key != "post_process") {
+                if (!settings.contains(key))
+                    throw std::runtime_error(_("Invalid 3MF project settings."));
+                auto value = scalar(settings, key);
+                if (!value.empty() && value.back() == '%')
+                    value.pop_back();
+                p.overrides[key] = value;
+            }
+        }
+    }
+    for (size_t i = 0; i < p.plates.size(); ++i) {
+        p.plates[i].tower_x = std::stof(settings.at("wipe_tower_x").at(i).get<std::string>());
+        p.plates[i].tower_y = std::stof(settings.at("wipe_tower_y").at(i).get<std::string>());
+    }
+    // Plate offsets must follow the saved bed, even if the installed printer has changed.
+    if (!settings.contains("printable_area"))
+        return Vec::Zero();
+    auto corner = settings.at("printable_area").at(2).get<std::string>();
+    return {std::stof(corner), std::stof(corner.substr(corner.find('x') + 1)), 0};
 }
 } // namespace SlicerKlein::App

@@ -52,9 +52,10 @@ public:
     bool                                  supports_slots(const Project& project) const;
     std::set<std::string>                 adapt_settings(Project& next, const Project& previous) const;
     void                                  validate(const Project& project) const;
-    std::string                           vendor_settings(const Project& p) const;
+    static std::string                    vendor_settings(const Project& p, ProjectFormat format, const Profiles* profiles);
+    static Vec                            restore_settings(Project& project, const std::string& text);
     std::vector<std::string>              compatible_slots(const Project& p) const;
-    unsigned                              slot_count(const Project& p) const;
+    static unsigned                       slot_count(const Project& p);
     void                                  prepare(const Project& project, const fs::path& dir) const;
 
 private:

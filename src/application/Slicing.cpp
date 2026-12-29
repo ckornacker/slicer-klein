@@ -616,7 +616,7 @@ Result slice(const Profiles&                       profiles,
         }
     }
     if (scoped) {
-        save_project(job.path / "input.3mf", input, false, &profiles);
+        save_project(job.path / "input.3mf", input, ProjectFormat::Presets, &profiles);
         args.push_back("input.3mf");
     } else {
         size_t index = 0;

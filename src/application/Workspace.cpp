@@ -287,11 +287,11 @@ void Project::distribute(const Vec& bed, float gap, bool rotate)
         plates[target].choose(0);
     }
 }
-unsigned Plate::slots() const
+unsigned Plate::slots(bool include_disabled) const
 {
     unsigned count = 1;
     for (auto& part : parts)
-        if (part.printable) {
+        if (include_disabled || part.printable) {
             count = std::max(count, part.slot);
             for (auto& v : part.volumes)
                 count = std::max(count, v.slot);

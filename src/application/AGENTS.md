@@ -55,11 +55,34 @@ sides for this reason.
 
 ## The 3MF format
 
-Saved projects are standard 3MF files, so other programs can open the models.
-Data that 3MF has no place for goes into `Metadata/slicer-klein.json`. Painting
-is stored on the triangles with the attribute names that Anycubic Slicer Next
-and Bambu Studio use. Don't rename them or add attributes of our own. The
-`mcp-project` test opens a saved project in the engine and checks the painting.
+Saved projects use the 3MF layout of Anycubic Slicer Next and Bambu Studio, so
+that those programs can open them with plates and settings:
+
+| File in the 3MF | Content |
+| --- | --- |
+| `3D/3dmodel.model` | Meshes and placement. Painting is stored on the triangles with the attribute names those programs use. |
+| `Metadata/project_settings.config` | Printer, process, filaments, colors, global settings and tower positions |
+| `Metadata/model_settings.config` | Plates, models, parts and their settings |
+| `Metadata/custom_gcode_per_layer.xml` | Pauses, filament changes and approved layer code |
+| `Metadata/slicer-klein.json` | What the other files can't hold: the active plate, plate names, further settings and purge volumes per plate, exact rotation, scale and position, and all custom commands |
+
+- `different_settings_to_system` lists the settings the user has changed.
+  Overrides are restored from that list and not by comparing with the installed
+  preset, which may have changed since.
+- Commands that are not approved belong only in `slicer-klein.json`. Another
+  program would run them without asking. The vendor file then contains the
+  printer's stock commands. Leaving a command out is not safe either, because
+  the vendor program replaces a missing start sequence with a generic one.
+- If plate count, model IDs or placement no longer match `slicer-klein.json`,
+  another program has changed the file. It is then imported like any foreign
+  project.
+- `plater_name` stays empty because the vendor command line crashes on plate
+  names.
+- The engine can't slice models stacked on each other as separate objects. The
+  engine input and **Anycubic Project…** merge them, saved projects don't.
+
+`mcp-project` loads a saved project into the engine, exports it again and
+compares the result.
 
 ## Files from other people
 

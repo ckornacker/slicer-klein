@@ -468,7 +468,11 @@ Json Session::run(const Json& call, History& h, Results& results, const std::ato
         auto ext    = format == "native" ? ".3mf" : export_extensions.at(format).get<std::string>();
         require(extension(output.path) == ext, "Expected extension " + ext);
         if (format == "native" || format == "generic" || format == "vendor")
-            save_project(output.path, p, format == "generic", format == "vendor" ? profiles.get() : nullptr);
+            save_project(output.path, p,
+                         format == "generic" ? ProjectFormat::Geometry :
+                         format == "vendor"  ? ProjectFormat::Presets :
+                                               ProjectFormat::Native,
+                         profiles.get());
         else if (format == "setup")
             profiles->save_setup(p, output.path);
         else if (format == "stl") {

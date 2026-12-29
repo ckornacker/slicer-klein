@@ -14,8 +14,12 @@ static auto ContainsSubstring(const std::string& value) { return Catch::Matchers
 #endif
 #include "application/Anycubic.hpp"
 #include "application/Controller.hpp"
+#include "application/Geometry.hpp"
 #include "application/lan/Protocol.hpp"
 #include "application/Slicing.hpp"
+#include <archive.h>
+#include <archive_entry.h>
+#include <nlohmann/json.hpp>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -200,6 +204,221 @@ TEST_CASE("Round trip two plates and transforms through 3MF and binary STL")
     write_stl(temp.path / "test.stl", part);
     auto loaded = load_mesh(temp.path / "test.stl");
     REQUIRE(loaded.bounds().sizes().isApprox(part.bounds().sizes()));
+}
+
+namespace {
+using Json = nlohmann::json;
+
+std::map<std::string, std::string> package_files(const fs::path& path)
+{
+    std::map<std::string, std::string>                     files;
+    std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(), archive_read_free);
+    archive_read_support_format_zip(reader.get());
+    REQUIRE(archive_read_open_filename(reader.get(), path.c_str(), 65536) == ARCHIVE_OK);
+    archive_entry* entry;
+    while (archive_read_next_header(reader.get(), &entry) == ARCHIVE_OK) {
+        auto& text = files[archive_entry_pathname(entry)];
+        text.resize(archive_entry_size(entry));
+        REQUIRE(archive_read_data(reader.get(), text.data(), text.size()) == ssize_t(text.size()));
+    }
+    return files;
+}
+
+void check_project(const Project& actual, const Project& expected)
+{
+    CHECK(actual.machine == expected.machine);
+    CHECK(actual.process == expected.process);
+    CHECK(actual.filament == expected.filament);
+    CHECK(actual.colors == expected.colors);
+    CHECK(actual.materials == expected.materials);
+    CHECK(actual.overrides == expected.overrides);
+    CHECK(actual.commands == expected.commands);
+    CHECK_FALSE(actual.commands_approved);
+    CHECK(actual.active == expected.active);
+    REQUIRE(actual.plates.size() == expected.plates.size());
+    for (size_t i = 0; i < expected.plates.size(); ++i) {
+        CAPTURE(i);
+        auto& a = actual.plates[i];
+        auto& b = expected.plates[i];
+        CHECK(a.name == b.name);
+        CHECK(a.locked == b.locked);
+        CHECK(a.bed_type == b.bed_type);
+        CHECK(a.overrides == b.overrides);
+        CHECK(a.changes == b.changes);
+        CHECK(a.custom == b.custom);
+        CHECK(a.first_order == b.first_order);
+        CHECK(a.layer_orders == b.layer_orders);
+        CHECK(a.purge == b.purge);
+        CHECK(a.tower_x == b.tower_x);
+        CHECK(a.tower_y == b.tower_y);
+        REQUIRE(a.parts.size() == b.parts.size());
+        for (size_t j = 0; j < b.parts.size(); ++j) {
+            CAPTURE(j);
+            auto& x = a.parts[j];
+            auto& y = b.parts[j];
+            CHECK(x.name == y.name);
+            CHECK(x.source.empty());
+            CHECK(*x.mesh == *y.mesh);
+            CHECK(x.rotation == y.rotation);
+            CHECK(x.position == y.position);
+            CHECK(x.scale == y.scale);
+            CHECK(x.slot == y.slot);
+            CHECK(x.printable == y.printable);
+            CHECK(x.overrides == y.overrides);
+            CHECK(x.facets == y.facets);
+            CHECK(x.curve == y.curve);
+            REQUIRE(x.ranges.size() == y.ranges.size());
+            for (size_t k = 0; k < y.ranges.size(); ++k) {
+                CHECK(x.ranges[k].low == y.ranges[k].low);
+                CHECK(x.ranges[k].high == y.ranges[k].high);
+                CHECK(x.ranges[k].settings == y.ranges[k].settings);
+            }
+            REQUIRE(x.volumes.size() == y.volumes.size());
+            for (size_t k = 0; k < y.volumes.size(); ++k) {
+                CHECK(x.volumes[k].name == y.volumes[k].name);
+                CHECK(x.volumes[k].triangles == y.volumes[k].triangles);
+                CHECK(x.volumes[k].slot == y.volumes[k].slot);
+                CHECK(x.volumes[k].role == y.volumes[k].role);
+                CHECK(x.volumes[k].overrides == y.volumes[k].overrides);
+            }
+        }
+    }
+}
+
+void project_round_trip(const Profiles* profiles)
+{
+    Project p;
+    if (profiles)
+        p = profiles->defaults();
+    p.colors[2]         = slot_color(p, 2);
+    p.materials[2]      = profiles ? profiles->compatible_slots(p).back() : "PLA & rot";
+    p.materials[3]      = p.filament;
+    p.overrides         = {{"wall_loops", profiles ? profiles->value(p, "wall_loops") : "3"},
+                           {"sparse_infill_density", "28"},
+                           {"filament_flow_ratio", "0.95"},
+                           {"machine_max_speed_x", "80"}};
+    p.commands          = {{"machine_start_gcode", "; KLEIN-START"}, {"machine_end_gcode", "; KLEIN-END"}};
+    p.commands_approved = true;
+    auto single         = load_mesh(cube);
+    single.place(35, 40);
+    single.volumes = {{"Einzelteil <ä>", single.mesh->size() / 3, Role::Solid, 2, {{"wall_loops", "3"}}}};
+    auto copy      = single;
+    copy.position  = Vec(35, 40, 20);
+    copy.volumes.clear();
+    p.plate().parts = {single, copy};
+    p.plates.push_back({"Leer", {}, -1});
+    p.plates.push_back({"Platte & \"Öl\"", {}, -1});
+    p.active           = 2;
+    auto& plate        = p.plate();
+    plate.locked       = true;
+    plate.bed_type     = "High Temp Plate";
+    plate.overrides    = {{"wall_loops", "7"}, {"filament_flow_ratio", "1.02"}, {"spiral_mode", "1"}, {"print_sequence", "by object"}};
+    plate.changes      = {{.412345678901, 0}, {3.8, 2}};
+    plate.custom       = {{2.25, "; KLEIN-CUSTOM & <test>\nG4 P1"}};
+    plate.first_order  = {2, 1};
+    plate.layer_orders = {{3, 12, {1, 2}}, {16, 21, {2, 1}}};
+    plate.purge        = {{1, 237}, {8, 205}};
+    plate.tower_x      = 18.123456f;
+    plate.tower_y      = 150.67891f;
+
+    auto part                 = assemble({primitive(Shape::Box, 12, 12), primitive(Shape::Box, 6, 6)});
+    part.name                 = "Körper <A> & \"B\"";
+    part.position             = Vec(420.25f, -24, 5);
+    part.rotation             = Vec(31, -42, 315);
+    part.scale                = 1.125f;
+    part.slot                 = 2;
+    part.printable            = false;
+    part.overrides            = {{"sparse_infill_density", "19"}};
+    part.facets               = {{0, {2, 1, 2, 1}}, {13, {1, 2, 1, 2}}};
+    part.volumes[0].name      = "Boden & Wand";
+    part.volumes[0].slot      = 1;
+    part.volumes[1].role      = Role::Modifier;
+    part.volumes[1].overrides = {{"wall_loops", "5"}};
+    part.ranges               = {{1.1234567f, 4.234567f, {{"sparse_infill_density", "34"}}}, {5, 6, {{"layer_height", "0.15"}}}};
+    part.curve                = {{0, .2}, {.372338777719, .123456789012}, {1, .15}};
+    plate.parts               = {part};
+    if (profiles)
+        REQUIRE_NOTHROW(profiles->validate(p));
+
+    Temp    temp;
+    auto    path    = temp.path / "full.3mf";
+    Project current = p;
+    for (bool approved : {true, false}) {
+        CAPTURE(approved);
+        save_project(path, current, ProjectFormat::Native, profiles);
+        auto files  = package_files(path);
+        auto extras = Json::parse(files.at("Metadata/slicer-klein.json"));
+        auto keys   = [](const Json& object) {
+            std::set<std::string> names;
+            for (auto& item : object.items())
+                names.insert(item.key());
+            return names;
+        };
+        CHECK(keys(extras) == std::set<std::string>{"version", "active", "commands", "plates"});
+        CHECK(extras.at("version") == 1);
+        for (auto& info : extras.at("plates")) {
+            CHECK(keys(info) == std::set<std::string>{"name", "overrides", "purge", "custom", "parts"});
+            CHECK_FALSE(info.at("overrides").contains("print_sequence"));
+            CHECK_FALSE(info.at("overrides").contains("spiral_mode"));
+            for (auto& model : info.at("parts"))
+                CHECK(keys(model) == std::set<std::string>{"id", "position", "rotation", "scale"});
+        }
+        auto settings = Json::parse(files.at("Metadata/project_settings.config"));
+        CHECK(settings.at("wall_loops") == p.overrides.at("wall_loops"));
+        CHECK(settings.at("filament_flow_ratio").at(0) == "0.95");
+        CHECK(settings.at("sparse_infill_density") == "28%");
+        auto& changed = settings.at("different_settings_to_system");
+        REQUIRE(changed.size() == 5);
+        CHECK(changed.at(0) == "sparse_infill_density;wall_loops");
+        CHECK(changed.at(1) == "filament_flow_ratio");
+        CHECK(changed.at(4) == (approved ? "machine_max_speed_x;machine_end_gcode;machine_start_gcode" : "machine_max_speed_x"));
+        CHECK(files.at("Metadata/model_settings.config").find("Platte") == std::string::npos);
+        auto& actions = files.at("Metadata/custom_gcode_per_layer.xml");
+        CHECK((actions.find("KLEIN-CUSTOM") != std::string::npos) == approved);
+        for (auto& [key, command] : p.commands) {
+            if (approved)
+                CHECK(settings.at(key) == command);
+            else if (profiles)
+                CHECK(settings.at(key) == profiles->value(p, key));
+            else
+                CHECK_FALSE(settings.contains(key));
+        }
+        if (!approved)
+            for (auto& [name, text] : files)
+                if (name != "Metadata/slicer-klein.json")
+                    CHECK(text.find("KLEIN-") == std::string::npos);
+        auto doc = open_project(path, {}, profiles);
+        REQUIRE(doc.format == ProjectFormat::Native);
+        check_project(doc.project, p);
+        current = std::move(doc.project);
+    }
+    if (profiles) {
+        check_project(open_project(path, {}).project, p);
+        REQUIRE_THROWS_WITH(save_project(path, current, ProjectFormat::Presets, profiles),
+                            ContainsSubstring("Review custom printer commands"));
+        current.machine = "Unavailable printer";
+        save_project(path, current, ProjectFormat::Native, profiles);
+        auto settings = Json::parse(package_files(path).at("Metadata/project_settings.config"));
+        CHECK_FALSE(settings.contains("machine_start_gcode"));
+        check_project(open_project(path, {}, profiles).project, current);
+    }
+}
+} // namespace
+
+TEST_CASE("All project fields survive two saves without a profile", "[3mf]")
+{
+    project_round_trip(nullptr);
+    Temp    temp;
+    Project empty;
+    empty.plates.push_back({"Also empty", {}, -1});
+    save_project(temp.path / "empty.3mf", empty);
+    check_project(open_project(temp.path / "empty.3mf", {}).project, empty);
+}
+
+TEST_CASE("All project fields survive two saves with installed profiles", "[installed][3mf]")
+{
+    Profiles profiles(vendor);
+    project_round_trip(&profiles);
 }
 
 TEST_CASE("A plate filled past its edges can be saved and reopened")
@@ -523,7 +742,11 @@ TEST_CASE("A stack of independent models keeps its height through 3MF and slicin
     top.position    = Vec(133, 130, 20);
     p.plate().parts = {top, base};
     Temp temp;
-    save_project(temp.path / "stack.3mf", p);
+    save_project(temp.path / "export.3mf", p, ProjectFormat::Presets, &profiles);
+    auto exported = open_project(temp.path / "export.3mf", {}, &profiles);
+    REQUIRE(exported.format == ProjectFormat::Presets);
+    REQUIRE(exported.project.plate().parts.size() == 1);
+    save_project(temp.path / "stack.3mf", p, ProjectFormat::Native, &profiles);
     auto copy = open_project(temp.path / "stack.3mf", {}).project;
     REQUIRE(copy.plate().parts.size() == 2);
     REQUIRE(copy.plate().parts.front().position == top.position);
@@ -699,7 +922,7 @@ TEST_CASE("Selection toggles and overflow are stable through a native project")
     REQUIRE(restored_part.facets == part.facets);
     REQUIRE(restored_part.overrides == part.overrides);
     REQUIRE(restored_part.ranges.at(0).settings == part.ranges.at(0).settings);
-    save_project(temp.path / "generic.3mf", p, true);
+    save_project(temp.path / "generic.3mf", p, ProjectFormat::Geometry);
     REQUIRE(open_project(temp.path / "generic.3mf", {}).format == ProjectFormat::Geometry);
 }
 
@@ -769,7 +992,7 @@ TEST_CASE("Paint and PLA slot settings survive 3MF and reach G-code", "[installe
     p.plate().locked       = true;
     p.plate().overrides    = {{"print_sequence", "by layer"}, {"spiral_mode", "0"}};
     Temp temp;
-    save_project(temp.path / "editable.3mf", p, false, &profiles);
+    save_project(temp.path / "editable.3mf", p, ProjectFormat::Presets, &profiles);
     auto doc = open_project(temp.path / "editable.3mf", {}, &profiles);
     REQUIRE(doc.project.plate().parts.front().facets == a.facets);
     REQUIRE(doc.project.materials == p.materials);
@@ -862,7 +1085,7 @@ TEST_CASE("Multipart roles, plate placement and local heights survive interchang
     Temp temp;
     for (bool native : {true, false}) {
         auto path = temp.path / "assembly.3mf";
-        save_project(path, p, false, native ? nullptr : &profiles);
+        save_project(path, p, native ? ProjectFormat::Native : ProjectFormat::Presets, &profiles);
         auto  doc     = open_project(path, {}, &profiles);
         auto& project = doc.project;
         profiles.validate(project);
@@ -879,7 +1102,7 @@ TEST_CASE("Multipart roles, plate placement and local heights survive interchang
         REQUIRE(parts[1].position.x() == Approx(82));
         REQUIRE_FALSE(parts[1].printable);
     }
-    REQUIRE_THROWS(save_project(temp.path / "generic.3mf", p, true));
+    REQUIRE_THROWS(save_project(temp.path / "generic.3mf", p, ProjectFormat::Geometry));
     auto r = slice(profiles, p, engine, false);
     REQUIRE(r.layers.size() == 80);
     // All extrusion endpoints in the middle layers should avoid the central hole.

@@ -155,11 +155,11 @@ void Window::bind_files()
             if (!self->busy && !self->choosing && self->history.dirty() &&
                 !adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(self->window()))) {
                 auto path = self->recovery;
-                self->job(_("Saving backup…"), [path, p = self->project()] {
+                self->job(_("Saving backup…"), [path, p = self->project(), catalog = self->profiles] {
                     // Backups can contain unpublished work. Keep them private.
                     if (g_mkdir_with_parents(path.parent_path().c_str(), 0700) != 0)
                         throw std::runtime_error(_("Cannot create the configuration folder."));
-                    save_project(path, p);
+                    save_project(path, p, ProjectFormat::Native, catalog.get());
                     fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write);
                     return [] {};
                 });
@@ -214,7 +214,7 @@ void Window::bind_files()
     auto share = [this](bool vendor) {
         path_dialog(_("Export 3MF"), vendor ? "anycubic.3mf" : "geometry.3mf", [this, vendor](auto path) {
             job(_("Exporting project…"), [this, vendor, path, p = project()] {
-                save_project(path, p, !vendor, vendor ? profiles.get() : nullptr);
+                save_project(path, p, vendor ? ProjectFormat::Presets : ProjectFormat::Geometry, profiles.get());
                 return [this] { toast(_("3MF exported")); };
             });
         });

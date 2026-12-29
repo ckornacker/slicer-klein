@@ -48,7 +48,7 @@ models, either on its own or in the same window as the user.
 - **Preview:** inspect toolpaths by feature, speed, flow or filament, and insert
   pauses or filament changes at a layer.
 - **Files:** open STL, OBJ, AMF, SVG, STEP and 3MF. Export G-code, sliced 3MF
-  and STL.
+  and STL. Projects are saved in a 3MF layout that Anycubic Slicer Next can open.
 - **Network printing (experimental):** send prints and follow them with status
   and camera.
 - **MCP server:** let AI agents work on private projects or in a shared window.

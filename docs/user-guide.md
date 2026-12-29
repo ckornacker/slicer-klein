@@ -242,13 +242,22 @@ to be sliced again after adding an action.
 ## Saving, settings and recovery
 
 **Save Project** writes a 3MF file with all plates, models, settings, painting
-and layer actions. It does not include slicing results, command approvals or the
-paths of the original models. **Replace Model…** loads a new version of a model
-after reopening.
+and layer actions. Slicing results and the paths of the original models are not
+included. **Replace Model…** loads a new version of a model after reopening.
 
-Anycubic Slicer Next can open saved projects as well, but only reads the models
-and their painting. **Anycubic Project…** also transfers plates, materials and
-most settings. Generic 3MF and STL contain only the geometry.
+Saved projects use the same layout as Anycubic Slicer Next and Bambu Studio. Two
+things differ when a project is opened there:
+
+- Plate names, purge volumes and some settings per plate are missing.
+- Custom printer commands and layer code are only included if they were approved
+  in **Output Settings…** before saving. They have to be approved again after
+  reopening in Slicer Klein.
+
+Models stacked on each other can't be sliced there as separate models.
+**Export → Anycubic Project…** merges each stack for this purpose.
+
+A project that was changed in another program opens as a copy. Generic 3MF and
+STL contain only the geometry.
 
 Unsaved projects are backed up about every two minutes while the app is idle.
 After a crash, the copies are under **Open Recent… → Recovery copies**. They

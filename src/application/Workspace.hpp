@@ -109,7 +109,7 @@ struct Plate
     void                             move_selection(Vec delta);
     std::vector<std::vector<size_t>> placement_groups(size_t first_added = 0) const;
     void                             arrange(const Vec& bed, float gap = 6, bool rotate = false, size_t first_added = 0);
-    unsigned                         slots() const;
+    unsigned                         slots(bool include_disabled = false) const;
     std::string                      issue(const Vec& bed) const;
 };
 
@@ -164,9 +164,12 @@ Part              sample_part();
 void write_stl(const fs::path& file, const Part& part, const std::atomic_bool* cancel = nullptr);
 void export_stl(const fs::path& file, const Part& part, const std::atomic_bool* cancel = nullptr);
 class Profiles;
-void        save_project(const fs::path& path, const Project& project, bool generic = false, const Profiles* vendor = nullptr);
 std::string slot_color(const Project& p, unsigned slot);
 enum class ProjectFormat { Native, Presets, Geometry };
+void save_project(const fs::path& path,
+                  const Project&  project,
+                  ProjectFormat   format   = ProjectFormat::Native,
+                  const Profiles* profiles = nullptr);
 struct Document
 {
     Project       project;

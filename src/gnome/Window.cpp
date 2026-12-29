@@ -855,8 +855,8 @@ void Window::save(fs::path path, Action after)
         info(_("Check the File Name"), _("Use the .3mf extension for projects."));
         return;
     }
-    job(_("Saving project…"), [this, path, after, snapshot = project()] {
-        save_project(path, snapshot);
+    job(_("Saving project…"), [this, path, after, snapshot = project(), catalog = profiles] {
+        save_project(path, snapshot, ProjectFormat::Native, catalog.get());
         return [this, path, after] {
             file = path;
             remember(path);

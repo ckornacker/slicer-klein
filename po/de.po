@@ -2263,3 +2263,18 @@ msgstr "Exportiere G-Code oder eine geslicte 3MF-Datei für den Druck über USB.
 
 msgid "Describe a part in plain text and let an AI assistant create or change the model through the included MCP server. You approve each connection and what it may do."
 msgstr "Beschreibe ein Teil in eigenen Worten und lass einen KI-Assistenten das Modell über den enthaltenen MCP-Server erstellen oder ändern. Du bestätigst jede Verbindung und ihre Berechtigungen."
+
+msgid "Invalid 3MF project settings."
+msgstr "Ungültige 3MF-Projekteinstellungen."
+
+msgid "Invalid 3MF layer actions."
+msgstr "Ungültige Schichtaktionen in der 3MF-Datei."
+
+msgid "Exporting an Anycubic project requires installed profiles."
+msgstr "Zum Exportieren eines Anycubic-Projekts müssen Profile installiert sein."
+
+msgid "Unsupported project version."
+msgstr "Nicht unterstützte Projektversion."
+
+msgid "Cannot read the Slicer Klein project data."
+msgstr "Die Projektdaten von Slicer Klein können nicht gelesen werden."

@@ -24,11 +24,11 @@ shows whether the part comes out right.
   and disables the prime tower. The option is left out for those jobs, and the
   generated 3MF carries the filament settings.
 - A 3MF with a nonempty `plater_name` crashes the import. The name stays empty
-  in 3MF files for the engine, and only native projects keep it.
+  in the vendor metadata. Slicer Klein stores plate names in its own file.
 - Transform matrices in the 3MF must not end with a space.
 - The engine puts every object on the bed. Models stacked on each other are
-  therefore merged into one object in the generated 3MF. The user's project
-  keeps them separate.
+  merged for slicing and for **Anycubic Project…**. **Save Project** keeps
+  them separate at their original heights.
 - Orientation and arrangement are switched off, because the plate should print
   as the user laid it out.
 - The G-code counts tools from 0, so slot 8 appears as `T7`.

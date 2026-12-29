@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import uuid
+import xml.etree.ElementTree as ET
 import zipfile
 
 PREFIX = "io.modelcontextprotocol/"
@@ -390,27 +391,106 @@ def collect(c, job):
 
 
 def compatibility(client, root, engine):
-    """Saved projects open in Anycubic Slicer Next with their models and painting."""
+    """Check what the installed engine keeps when it loads and exports a saved project."""
     c = Workspace(client)
     p = c.call("project_inspect")
+    settings_path = "Metadata/project_settings.config"
+    extras_path = "Metadata/slicer-klein.json"
+    c.call("project_save", **revision(p), path="stock.3mf")
+    with zipfile.ZipFile(root / "stock.3mf") as package:
+        stock_start = json.loads(package.read(settings_path))["machine_start_gcode"]
+    unapproved = "; KLEIN-UNAPPROVED-START"
     draft = c.call("edit_preview", **revision(p), operations=[
-        {"op": "shape", "kind": "box", "as": "box"}, {"op": "paint", "target": "box", "facet": 0, "mark": 1},
-        {"op": "add_plate"}, {"op": "shape", "kind": "cylinder"}])
+        {"op": "settings", "scope": "global", "values": {"sparse_infill_density": "37"}},
+        {"op": "commands", "values": {"machine_start_gcode": unapproved}},
+        {"op": "material", "slot": 2, "color": "#2080FF"},
+        {"op": "shape", "kind": "box", "as": "box", "name": "First box"},
+        {"op": "settings", "scope": "object", "target": "box", "values": {"wall_loops": "5"}},
+        {"op": "paint", "target": "box", "facet": 0, "mark": 1},
+        {"op": "layer_action", "z_mm": 1.2, "slot": 0},
+        {"op": "add_plate", "name": "Other"}, {"op": "shape", "kind": "cylinder", "name": "Second cylinder", "slot": 2}])
     p = c.call("edit_commit", **revision(p), draft_id=draft["draft_id"], operation_id=str(uuid.uuid4()))
     c.call("project_save", **revision(p), path="native.3mf")
     c.call("export_file", **revision(p), path="plain.3mf", format="generic")
-    for name, extra in (("native.3mf", ["Metadata/slicer-klein.json"]), ("plain.3mf", [])):
-        with zipfile.ZipFile(root / name) as package:
-            assert [n for n in package.namelist() if n.startswith("Metadata/")] == extra
-            assert b"BambuStudio" not in package.read("3D/3dmodel.model")
+    with zipfile.ZipFile(root / "plain.3mf") as package:
+        assert not any(n.startswith("Metadata/") for n in package.namelist())
+        model = package.read("3D/3dmodel.model")
+        assert b"BambuStudio" not in model and b"paint_supports" not in model
+    with zipfile.ZipFile(root / "native.3mf") as package:
+        assert b"BambuStudio" in package.read("3D/3dmodel.model")
+        saved = {name: package.read(name) for name in package.namelist()}
+    assert stock_start and json.loads(saved[settings_path])["machine_start_gcode"] == stock_start
+    assert json.loads(saved[extras_path])["commands"]["machine_start_gcode"] == unapproved
+
+    def metadata(node):
+        return {m.get("key"): m.get("value") for m in node.findall("metadata")}
+
     with tempfile.TemporaryDirectory() as work:
         subprocess.run([engine, "--datadir", work, "--outputdir", work, "--export-3mf", "copy.3mf", root / "native.3mf"],
                        cwd=work, env=dict(os.environ, TMPDIR=work), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        timeout=60, check=True)
         with zipfile.ZipFile(Path(work) / "copy.3mf") as package:
             models = b"".join(package.read(n) for n in package.namelist() if n.endswith(".model"))
+            config = ET.fromstring(package.read("Metadata/model_settings.config"))
+            settings = json.loads(package.read(settings_path))
+            actions = ET.fromstring(package.read("Metadata/custom_gcode_per_layer.xml"))
     assert models.count(b"<mesh>") == 2 and models.count(b'paint_supports="4"') == 1
-    c.call("workspace_close")
+    objects = {o.get("id"): metadata(o) for o in config.findall("object")}
+    plates = [[objects[metadata(i)["object_id"]] for i in plate.findall("model_instance")] for plate in config.findall("plate")]
+    assert [[o["name"] for o in plate] for plate in plates] == [["First box"], ["Second cylinder"]], plates
+    assert plates[0][0]["wall_loops"] == "5" and plates[1][0]["extruder"] == "2"
+    assert settings["sparse_infill_density"] == "37%" and settings["filament_colour"][1] == "#2080FF"
+    assert settings["machine_start_gcode"] == stock_start and unapproved not in json.dumps(settings)
+    assert any(plate.find("plate_info").get("id") == "1" and
+               any(layer.get("type") == "1" and float(layer.get("top_z")) == 1.2 for layer in plate.findall("layer"))
+               for plate in actions.findall("plate"))
+
+    # Stale extras make the document a foreign copy. Damaged data must leave the current document intact.
+    for change in ("version", "unreadable", "missing", "number", "preset", "plates", "id", "position", "matrix"):
+        extras = json.loads(saved[extras_path])
+        extras["commands"] = {"machine_end_gcode": "; review me"}
+        extras["plates"][0]["custom"] = [[2.3, "; layer to review"]]
+        first = extras["plates"][0]["parts"][0]
+        if change == "version":
+            extras["version"] = 2
+        elif change == "missing":
+            del first["rotation"]
+        elif change == "plates":
+            extras["plates"].pop()
+        elif change == "id":
+            first["id"] += 123
+        elif change == "position":
+            first["position"][0] += 1
+        with zipfile.ZipFile(root / "edited.3mf", "w") as archive:
+            for name, data in saved.items():
+                if name == extras_path:
+                    data = "{" if change == "unreadable" else json.dumps(extras)
+                elif change == "matrix" and name == "3D/3dmodel.model":
+                    data = data.replace(b'transform="1 ', b'transform="0.5 ', 1)
+                    assert data != saved[name]
+                elif change == "number" and name == settings_path:
+                    damaged = json.loads(data)
+                    damaged["wipe_tower_x"][0] = "not a number"
+                    data = json.dumps(damaged)
+                elif change == "preset" and name == settings_path:
+                    data = json.dumps({**json.loads(data), "wall_loops": "13"})
+                archive.writestr(name, data)
+        before = c.call("project_inspect")
+        if change in ("version", "unreadable", "missing", "number"):
+            error = c.call("project_open", True, **revision(before), path="edited.3mf")
+            expected = "Unsupported project version." if change == "version" else "Cannot read the Slicer Klein project data."
+            assert error["error"] == expected, error
+            assert revision(c.call("project_inspect")) == revision(before)
+        elif change == "preset":
+            assert not c.call("project_open", **revision(before), path="edited.3mf")["foreign_copy"]
+            after = c.call("project_inspect")
+            assert after["overrides"] == {"sparse_infill_density": "37"} and after["commands_require_review"]
+        else:
+            assert c.call("project_open", **revision(before), path="edited.3mf", discard=True)["foreign_copy"]
+            after = c.call("project_inspect")
+            assert after["plates"][1]["name"] != "Other" and not after["commands_require_review"]
+            assert "command_keys" not in after and "custom_layers_mm" not in after
+    c.call("workspace_close", discard=True, **revision(c.call("project_inspect")))
 
 
 def project(c, root):
