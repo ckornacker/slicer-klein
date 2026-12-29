@@ -233,8 +233,6 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
         clear_tools();
         refresh();
     });
-    fired(get("layers"), "value-changed", [this] { update_layer(); });
-    changed(get("isolate"), "active", [this] { update_layer(); });
     g_signal_connect(window(), "close-request", G_CALLBACK(+[](GtkWindow*, Window* self) -> gboolean { return self->close(); }), this);
     auto drop = gtk_drop_target_new(GDK_TYPE_FILE_LIST, GDK_ACTION_COPY);
     g_signal_connect(drop, "drop", G_CALLBACK(+[](GtkDropTarget*, const GValue* value, double, double, Window* self) -> gboolean {

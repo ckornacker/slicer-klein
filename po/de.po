@@ -801,6 +801,18 @@ msgstr "Schichten prüfen"
 msgid "Single layer"
 msgstr "Einzelne Schicht"
 
+msgid "Follow the selected printer’s current layer during a print."
+msgstr "Beim Drucken der aktuellen Schicht des ausgewählten Druckers folgen."
+
+msgid "The printer model or layer count differs from this preview."
+msgstr "Das Druckermodell oder die Schichtanzahl stimmt nicht mit dieser Vorschau überein."
+
+msgid "The printer hasn’t reported a valid layer yet."
+msgstr "Der Drucker hat noch keine gültige Schicht gemeldet."
+
+msgid "Follow the printer’s current layer. Move the slider to stop following."
+msgstr "Der aktuellen Schicht des Druckers folgen. Zum Beenden den Regler verschieben."
+
 msgid "Active Plate"
 msgstr "Aktive Platte"
 

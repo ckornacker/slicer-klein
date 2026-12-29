@@ -244,6 +244,7 @@ void Window::sync_monitor()
     bool        compact  = gtk_widget_get_visible(widget("compact-header"));
     std::string state    = address.empty() ? "" : _("Offline");
     bool        printing = live && PrinterSummary::printing(*selected);
+    sync_live_layer(printing ? selected : nullptr);
     visible("monitor-progress", printing);
     visible("monitor-pause", printing);
     visible("monitor-stop", printing);

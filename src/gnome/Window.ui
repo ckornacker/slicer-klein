@@ -646,14 +646,33 @@
                   </object>
                 </child>
                 <child type="bottom">
-                  <object class="GtkBox" id="layer-bar">
-                    <property name="spacing">8</property>
+                  <object class="AdwWrapBox" id="layer-bar">
+                    <property name="child-spacing">8</property>
+                    <property name="align">1</property>
+                    <property name="wrap-policy">minimum</property>
                     <property name="visible">false</property>
                     <style><class name="toolbar"/></style>
-                    <child><object class="GtkMenuButton"><property name="menu-model">preview-menu</property><property name="icon-name">view-more-symbolic</property><property name="tooltip-text" translatable="yes">Inspect Layers</property></object></child>
-                    <child><object class="GtkLabel" id="layer-text"><property name="width-chars">17</property><property name="ellipsize">end</property></object></child>
-                    <child><object class="GtkScale" id="layers"><property name="hexpand">true</property><property name="digits">0</property><property name="round-digits">0</property><property name="adjustment"><object class="GtkAdjustment"><property name="lower">1</property><property name="upper">2</property><property name="step-increment">1</property><property name="page-increment">10</property></object></property></object></child>
-                    <child><object class="GtkCheckButton" id="isolate"><property name="label" translatable="yes">Single layer</property></object></child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">8</property>
+                        <child><object class="GtkMenuButton"><property name="menu-model">preview-menu</property><property name="icon-name">view-more-symbolic</property><property name="tooltip-text" translatable="yes">Inspect Layers</property></object></child>
+                        <child><object class="GtkLabel" id="layer-text"><property name="width-chars">17</property><property name="ellipsize">end</property></object></child>
+                        <child><object class="GtkScale" id="layers">
+                          <property name="hexpand">true</property>
+                          <property name="width-request">120</property>
+                          <property name="digits">0</property>
+                          <property name="round-digits">0</property>
+                          <property name="adjustment"><object class="GtkAdjustment"><property name="lower">1</property><property name="upper">2</property><property name="step-increment">1</property><property name="page-increment">10</property></object></property>
+                        </object></child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">8</property>
+                        <child><object class="GtkCheckButton" id="isolate"><property name="label" translatable="yes">Single layer</property></object></child>
+                        <child><object class="GtkCheckButton" id="live"><property name="label" translatable="yes">Live</property></object></child>
+                      </object>
+                    </child>
                   </object>
                 </child>
                 <child type="bottom">

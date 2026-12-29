@@ -75,6 +75,12 @@ separately from the configured list and connects only on request.
   Hover over progress to see the file name and current layer when reported.
   **Ctrl+Shift+P** focuses **Pause** or **Resume** during a print. When idle,
   it opens the header selector. After restart it checks the last selected address.
+- In **Preview**, check **Live** beside **Single layer** to follow the
+  layer the printer reports. Check both to see just that layer. The printer
+  model and any reported layer count must match the preview. Check the file
+  name in the progress tooltip to make sure you have the right plate.
+  Moving the layer slider, leaving Preview or losing the connection turns
+  **Live** off.
 - Open the bottom-right **Printer Actions** menu for **Print History** or
   **Loaded Spools…**. **Apply Colors** copies selected PLA colors into the
   project and invalidates the slice.

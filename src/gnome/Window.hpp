@@ -129,6 +129,8 @@ private:
     float                                          spacing     = 6;
     bool                                           auto_rotate = false;
     size_t                                         trace_layer = 0;
+    std::optional<size_t>                          live_job;
+    void                                           sync_live_layer(const App::Lan::Report* printing);
     void                                           trace_move(size_t layer);
     void                                           show_key(bool preview);
     void                                           show_layer_tools();

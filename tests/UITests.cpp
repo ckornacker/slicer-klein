@@ -1154,6 +1154,10 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
                 require(gtk_widget_compute_bounds(w.widget(id), root, &bounds) && bounds.origin.x >= 0 &&
                             bounds.origin.x + bounds.size.width <= gtk_widget_get_width(root),
                         "Printer action outside the workspace");
+        if (visible("layer-bar"))
+            require(gtk_widget_compute_bounds(w.widget("live"), root, &bounds) &&
+                        bounds.origin.x + bounds.size.width <= gtk_widget_get_width(root) && gtk_widget_get_width(w.widget("layers")) > 80,
+                    "Live clipped the layer controls");
         // A slice can still be cached after switching back to Prepare.
         auto            action = w.widget(visible("print") ? "print" : "primary");
         graphene_rect_t selector, primary;
@@ -1208,12 +1212,30 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     wait(w);
     require(w.preview() && lan.watching && printing("35%", 0.35) && text("summary").find("layers") != std::string::npos,
             "Preview replaced the live print");
+    auto live      = GTK_CHECK_BUTTON(w.get("live"));
+    auto single    = GTK_CHECK_BUTTON(w.get("isolate"));
+    auto layers    = GTK_RANGE(w.get("layers"));
+    auto following = [&] { return gtk_check_button_get_active(live); };
+    auto available = [&] { return gtk_widget_is_sensitive(GTK_WIDGET(live)); };
+    auto layer     = [&] { return gtk_range_get_value(layers); };
+    job.layer      = 5;
+    lan.publish(job);
+    require(gtk_widget_get_next_sibling(GTK_WIDGET(single)) == GTK_WIDGET(live) && !available() && !following(),
+            "Live offered for a different layer count");
+    job.total = w.preview()->layers.size();
+    lan.publish(job);
+    require(available() && !following() && layer() == *job.total, "Live changed the preview without being selected");
+    require(gtk_widget_grab_focus(GTK_WIDGET(live)) && gtk_widget_activate(GTK_WIDGET(live)), "Cannot activate Live from the keyboard");
+    require(following() && layer() == 5 && text("layer-text").find("Layer 5 · ") == 0, "Live missed the current layer");
     capture(w, "printer-preview");
     capture(w, "toolbar-printing", 0, w.widget("monitor"));
     check_layout();
+    gtk_check_button_set_active(single, true);
+    job.layer     = 6;
     auto paused   = job;
     paused.status = Status::Paused;
     lan.publish(paused);
+    require(following() && gtk_check_button_get_active(single) && layer() == 6, "Paused layer did not follow in Single layer");
     require(!g_strcmp0(gtk_button_get_icon_name(GTK_BUTTON(pause)), "media-playback-start-symbolic") && gtk_widget_is_sensitive(stop),
             "Paused job did not offer resume and stop");
     gtk_test_accessible_assert_property(pause, GTK_ACCESSIBLE_PROPERTY_LABEL, "Resume");
@@ -1232,14 +1254,34 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     capture(w, "printer-camera", 650, GTK_WIDGET(viewer));
     job.progress = 42;
     job.minutes  = 20;
-    job.layer    = 84;
+    job.layer    = 7;
     lan.publish(job);
-    require(gtk_progress_bar_get_fraction(GTK_PROGRESS_BAR(bar)) == 0.42 && printing("42%", 0.42) &&
+    require(following() && layer() == 7 && gtk_progress_bar_get_fraction(GTK_PROGRESS_BAR(bar)) == 0.42 && printing("42%", 0.42) &&
                 text("monitor-time").find(visible("compact-header") ? "20 min" : "20 min left") != std::string::npos,
             "Live views disagree");
     w.present();
     pump(350);
+    gtk_range_set_value(layers, 2);
+    job.layer = 8;
+    lan.publish(job);
+    require(!following() && layer() == 2, "Printer update overrode manual layer selection");
+    gtk_check_button_set_active(live, true);
+    lan.change_task();
+    require(!following() && layer() == 8, "Live followed a replacement job");
+    job.total.reset();
+    lan.publish(job);
+    require(available(), "Live required an optional layer total");
+    for (double invalid : {0., 2.5, double(w.preview()->layers.size() + 1)}) {
+        gtk_check_button_set_active(live, true);
+        auto bad  = job;
+        bad.layer = invalid;
+        lan.publish(bad);
+        require(!available() && !following() && layer() == 8, "Invalid layer changed the preview");
+        lan.publish(job);
+    }
+    gtk_check_button_set_active(live, true);
     adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 0);
+    require(!following(), "Live left active outside Preview");
     click("monitor-camera");
     require(camera_window() == viewer && lan.streams == 1 && lan.checks == 1, "Duplicate stream");
     auto strip = gtk_widget_get_ancestor(bar, GTK_TYPE_BUTTON);
@@ -1252,12 +1294,15 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     job.status = Status::Paused;
     lan.publish(job);
     require(printing("Paused  42%", 0.42) && camera_ready(), "Paused job lost progress or the camera");
+    adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 1);
+    gtk_check_button_set_active(live, true);
     job.progress.reset();
     job.layer.reset();
     job.minutes.reset();
     job.nozzle.reset();
     job.camera = CameraAvailability::Missing;
     lan.publish(job);
+    require(!available() && !following() && layer() == 8, "Live kept a stale layer reading");
     open();
     studio = row(popup, "Studio");
     require(text("printer-state") == "Busy" && text("monitor-value") == "Paused" && !visible("monitor-bar") && !visible("monitor-time") &&
@@ -1269,7 +1314,12 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     lan.publish(job);
     require(text("printer-state") == (visible("compact-header") ? "Error 17" : "Printer error 17") && has_text(studio, "Printer error 17"),
             "Printer error was hidden");
+    job.layer = 9;
+    lan.publish(job);
+    gtk_check_button_set_active(live, true);
+    require(following() && layer() == 9, "Could not follow a paused job");
     lan.disconnect();
+    require(!available() && !following() && layer() == 9, "Live stayed on after connection loss");
     require(!lan.watching && text("printer-state") == (visible("compact-header") ? "Offline" : "Connection Lost") &&
                 gtk_widget_has_css_class(w.widget("printer-state"), "error") && gtk_widget_get_mapped(camera) && !camera_ready(),
             "Stale connection");
@@ -1286,6 +1336,11 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     require(lan.checks == 2 && lan.watching && text("printer-state") == "Busy" && text("monitor-value") == "Paused" &&
                 !gtk_widget_has_css_class(w.widget("printer-state"), "error"),
             "Cannot reconnect");
+    require(available() && !following(), "Reconnect silently resumed Live");
+    gtk_check_button_set_active(live, true);
+    lan.publish(idle);
+    require(!available() && !following() && layer() == 9, "Live did not stop when the job ended");
+    lan.publish(job);
     open_actions();
     click("printer-disconnect");
     require(!lan.watching && text("printer-state") == "Offline" && !camera_ready() && lan.controls.empty() && lan.changes.size() == 2,
@@ -2579,6 +2634,13 @@ int main()
             capture(w, "de-printer-paused", 650);
             require(!pango_layout_is_ellipsized(gtk_label_get_layout(GTK_LABEL(w.get("monitor-time")))),
                     "Clipped remaining time in German");
+            g_action_group_activate_action(G_ACTION_GROUP(w.window()), "slice", nullptr);
+            wait(w);
+            job.layer = 5;
+            lan.publish(job);
+            check_tooltip(w, "live", "Der aktuellen Schicht des Druckers folgen. Zum Beenden den Regler verschieben.");
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(w.get("live")), true);
+            capture(w, "de-live");
         } else if (g_getenv("SLICER_TEST_MONITOR"))
             exercise_monitor(w, lan);
         else if (g_getenv("SLICER_TEST_MONITOR_UI"))
