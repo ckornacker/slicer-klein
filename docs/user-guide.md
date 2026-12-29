@@ -259,7 +259,9 @@ Models stacked on each other can't be sliced there as separate models.
 A project that was changed in another program opens as a copy. Generic 3MF and
 STL contain only the geometry.
 
-Unsaved projects are backed up about every two minutes while the app is idle.
+About every two minutes, the app checks for unsaved changes while idle.
+It writes a recovery copy only if the project has changed since the last
+backup or the copy is missing.
 After a crash, the copies are under **Open Recent… → Recovery copies**. They
 stay there until they are deleted.
 

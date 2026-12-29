@@ -96,6 +96,22 @@ void Window::remember(const fs::path& path)
     if (g_mkdir_with_parents(folder.c_str(), 0700) == 0)
         g_file_set_contents_full((folder / "recent").c_str(), text.data(), text.size(), G_FILE_SET_CONTENTS_CONSISTENT, 0600, nullptr);
 }
+void Window::backup()
+{
+    if (busy || choosing || !history.dirty() || adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(window())))
+        return;
+    auto generation = history.generation();
+    if (generation == backup_generation && g_file_test(recovery.c_str(), G_FILE_TEST_IS_REGULAR))
+        return;
+    job(_("Saving backup…"), [this, generation, path = recovery, p = project(), catalog = profiles] {
+        // Backups can contain unpublished work. Keep them private.
+        if (g_mkdir_with_parents(path.parent_path().c_str(), 0700) != 0)
+            throw std::runtime_error(_("Cannot create the configuration folder."));
+        save_project(path, p, ProjectFormat::Native, catalog.get());
+        fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write);
+        return [this, generation] { backup_generation = generation; };
+    });
+}
 void Window::bind_files()
 {
     auto             folder = setup_file.parent_path();
@@ -151,19 +167,7 @@ void Window::bind_files()
     backup_timer = g_timeout_add_seconds(
         120,
         [](gpointer data) -> gboolean {
-            auto self = static_cast<Window*>(data);
-            if (!self->busy && !self->choosing && self->history.dirty() &&
-                !adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(self->window()))) {
-                auto path = self->recovery;
-                self->job(_("Saving backup…"), [path, p = self->project(), catalog = self->profiles] {
-                    // Backups can contain unpublished work. Keep them private.
-                    if (g_mkdir_with_parents(path.parent_path().c_str(), 0700) != 0)
-                        throw std::runtime_error(_("Cannot create the configuration folder."));
-                    save_project(path, p, ProjectFormat::Native, catalog.get());
-                    fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write);
-                    return [] {};
-                });
-            }
+            static_cast<Window*>(data)->backup();
             return G_SOURCE_CONTINUE;
         },
         this);

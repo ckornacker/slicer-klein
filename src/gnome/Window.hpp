@@ -81,6 +81,7 @@ private:
     unsigned                 choosing = 0; // Open file dialogs. Backups wait for the answer.
     void        path_dialog(const char* title, std::string suggestion, std::function<void(App::fs::path)> callback, bool folder = false);
     void        bind_files();
+    void        backup();
     void        remember(const App::fs::path& path);
     std::string printer_addresses, last_printer_name, last_printer_model, filename_pattern;
     App::Lan::Device       last_printer; // Only the address is persisted. A local selection supplies the live identity.
@@ -121,7 +122,8 @@ private:
 
     std::vector<App::Part>                         clipboard;
     std::map<size_t, std::shared_ptr<App::Result>> results;
-    guint                                          backup_timer = 0;
+    guint                                          backup_timer      = 0;
+    size_t                                         backup_generation = 0;
     App::fs::path                                  recovery;
     std::function<void(int, int, App::Vec)>        surface_tool;
     float                                          spacing     = 6;

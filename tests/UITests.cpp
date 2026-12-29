@@ -1701,7 +1701,32 @@ void exercise_open(GtkApplication* app)
     require(!g_strcmp0(gtk_window_get_title(current->window()), "• Untitled — Slicer Klein") &&
                 !g_action_group_get_action_enabled(actions, "undo") && current->project().plate().parts.size() == 1,
             "Initial open did not start an unsaved project");
+    // Dispatch the real recovery timer without waiting two minutes between edits.
+    auto backup = [&](bool expected) {
+        auto timer = g_main_context_find_source_by_user_data(nullptr, current);
+        require(timer, "Missing recovery timer");
+        g_source_set_ready_time(timer, 0);
+        while (g_source_get_ready_time(timer) == 0)
+            g_main_context_iteration(nullptr, false);
+        require(current->working() == expected, expected ? "Skipped a needed backup" : "Repeated an unchanged backup");
+        if (expected)
+            wait(*current);
+    };
+    backup(true);
+    App::fs::path recovery;
+    for (auto& entry : App::fs::directory_iterator(Gnome::config_directory()))
+        if (entry.path().filename().string().rfind("backup-", 0) == 0)
+            recovery = entry.path();
+    require(!recovery.empty(), "Missing recovery copy");
+    backup(false);
+    App::fs::remove(recovery);
+    backup(true);
     act("rotate");
+    backup(true);
+    auto restored = App::open_project(recovery, {}).project;
+    require(restored.plate().parts.front().rotation == current->project().plate().parts.front().rotation,
+            "The recovery copy missed an edit");
+    backup(false);
     auto before = current->project();
     send(second);
     capture(*current, "open-3mf");
