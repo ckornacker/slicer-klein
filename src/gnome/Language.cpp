@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Window.hpp"
 #include "config.h"
+#include "application/Process.hpp"
 #include <clocale>
 #include <fstream>
 #include <glib/gi18n.h>
@@ -30,9 +31,8 @@ void setup_language()
     }
     // Resolve the installed prefix at launch, including staged installs and the build tree.
     std::error_code ec;
-    auto            bin    = App::fs::read_symlink("/proc/self/exe", ec).parent_path();
     App::fs::path   locale = LOCALEDIR;
-    auto            path   = bin.parent_path() / "share/locale";
+    auto            path   = App::program_directory().parent_path() / "share/locale";
     if (App::fs::exists(path / "de/LC_MESSAGES/" GETTEXT_PACKAGE ".mo", ec))
         locale = path;
     bindtextdomain(GETTEXT_PACKAGE, locale.c_str());

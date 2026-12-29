@@ -3,6 +3,7 @@
 #include "Slicing.hpp"
 #include "AtomicFile.hpp"
 #include "Geometry.hpp"
+#include "Process.hpp"
 #include <gio/gio.h>
 #include <glib/gi18n.h>
 #include <archive.h>
@@ -92,7 +93,7 @@ void run(const std::vector<std::string>&              args,
     for (auto& s : args)
         argv.push_back(s.c_str());
     argv.push_back(nullptr);
-    g_autoptr(GSubprocessLauncher) launcher = g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE);
+    g_autoptr(GSubprocessLauncher) launcher = system_launcher(G_SUBPROCESS_FLAGS_NONE);
     g_subprocess_launcher_set_cwd(launcher, dir.c_str());
     g_subprocess_launcher_setenv(launcher, "TMPDIR", dir.c_str(), true);
     g_subprocess_launcher_set_stdout_file_path(launcher, (dir / "stdout").c_str());
@@ -429,7 +430,7 @@ Result post_process(const Result& original, const fs::path& program)
     export_gcode(file, original);
     g_autoptr(GError) error                 = nullptr;
     auto flags                              = GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
-    g_autoptr(GSubprocessLauncher) launcher = g_subprocess_launcher_new(flags);
+    g_autoptr(GSubprocessLauncher) launcher = system_launcher(flags);
     g_subprocess_launcher_set_cwd(launcher, temp.path.c_str());
     g_autoptr(GSubprocess) child = g_subprocess_launcher_spawn(launcher, &error, "/usr/bin/timeout", "--kill-after=5", "120",
                                                                program.c_str(), file.c_str(), nullptr);

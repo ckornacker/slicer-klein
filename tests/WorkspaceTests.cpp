@@ -16,6 +16,7 @@ static auto ContainsSubstring(const std::string& value) { return Catch::Matchers
 #include "application/Controller.hpp"
 #include "application/Geometry.hpp"
 #include "application/lan/Protocol.hpp"
+#include "application/Process.hpp"
 #include "application/Slicing.hpp"
 #include <archive.h>
 #include <archive_entry.h>
@@ -23,6 +24,7 @@ static auto ContainsSubstring(const std::string& value) { return Catch::Matchers
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <optional>
 
 using namespace SlicerKlein::App;
 
@@ -55,6 +57,45 @@ int main(int argc, char** argv)
         return 77;
     }
     return Catch::Session().run(argc, argv);
+}
+
+TEST_CASE("Programs of the system start without the settings of an AppImage")
+{
+    const std::map<std::string, const char*> bundled     = {{"SLICER_KLEIN_PROGRAMS", "/tmp/.mount_klein/usr/bin"},
+                                                            {"APPDIR", "/tmp/.mount_klein"},
+                                                            {"XDG_DATA_DIRS", "/tmp/.mount_klein/usr/share:/usr/share"},
+                                                            {"KLEIN_TEST_ONLY", "/tmp/.mount_klein/usr/lib"},
+                                                            {"KLEIN_TEST_OTHER", "/tmp/.mount_kleiner:a b"},
+                                                            {"GST_REGISTRY_1_0", "/home/user/.cache/registry"}};
+    auto                                     environment = [] {
+        g_autoptr(GSubprocessLauncher) launcher = system_launcher(G_SUBPROCESS_FLAGS_STDOUT_PIPE);
+        g_autoptr(GSubprocess) child = g_subprocess_launcher_spawn(launcher, nullptr, "/usr/bin/env", nullptr);
+        g_autofree char* text = nullptr;
+        REQUIRE((child && g_subprocess_communicate_utf8(child, nullptr, nullptr, &text, nullptr, nullptr)));
+        return "\n" + std::string(text);
+    };
+    std::map<std::string, std::optional<std::string>> before;
+    for (auto& [name, value] : bundled) {
+        if (auto old = g_getenv(name.c_str()))
+            before[name] = old;
+        else
+            before[name] = std::nullopt;
+        g_setenv(name.c_str(), value, true);
+    }
+    auto inside = environment();
+    auto folder = program_directory();
+    g_unsetenv("SLICER_KLEIN_PROGRAMS");
+    auto outside = environment();
+    for (auto& [name, value] : before)
+        value ? g_setenv(name.c_str(), value->c_str(), true) : (g_unsetenv(name.c_str()), true);
+    CHECK(folder == "/tmp/.mount_klein/usr/bin");
+    CHECK(inside.find("\nXDG_DATA_DIRS=/usr/share\n") != std::string::npos);
+    CHECK(inside.find("\nKLEIN_TEST_OTHER=/tmp/.mount_kleiner:a b\n") != std::string::npos);
+    CHECK(inside.find("/tmp/.mount_klein/") == std::string::npos);
+    for (auto name : {"SLICER_KLEIN_PROGRAMS=", "APPDIR=", "KLEIN_TEST_ONLY=", "GST_REGISTRY_1_0="})
+        CHECK(inside.find("\n" + std::string(name)) == std::string::npos);
+    // Another program may run from an AppImage and start an installed Slicer Klein.
+    CHECK(outside.find("\nXDG_DATA_DIRS=/tmp/.mount_klein/usr/share:/usr/share\n") != std::string::npos);
 }
 
 TEST_CASE("Plate edits preserve independent identities, locks and layer command approval")

@@ -97,6 +97,14 @@ compares the result.
 - Show file names through `display_name`. Linux file names can contain bytes
   that are not valid UTF-8, and GTK can't display those.
 
+## Starting other programs
+
+Use `system_launcher` from `Process.hpp` for programs of the system, such as the
+engine. In the AppImage it removes the settings that point to the bundled
+libraries, which would break those programs. Find our own helpers and data
+through `program_directory`, because `/proc/self/exe` is the bundled loader
+there.
+
 ## Profiles and the engine
 
 - Profile names and setting keys are identifiers. Translate the label next to

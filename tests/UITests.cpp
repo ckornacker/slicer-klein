@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gnome/Session.hpp"
 #include "MockPrinter.hpp"
+#include "application/Process.hpp"
 #include "application/Anycubic.hpp"
 #include "application/Design.hpp"
 #ifdef KLEIN_MCP
@@ -1739,7 +1740,7 @@ void exercise_open(GtkApplication* app)
     current->open({mesh, step});
     wait(*current);
     require(before.same_slice(current->project(), 0), "Failed STEP import left a partial import");
-    const auto helper   = App::fs::read_symlink("/proc/self/exe").parent_path() / "slicer-klein-step";
+    const auto helper   = App::program_directory() / "slicer-klein-step";
     const auto expected = App::fs::exists(helper) ? "Could not convert this STEP file" : "Install the slicer-klein-step package";
     require(g_strstr_len(adw_alert_dialog_get_body(dialog()), -1, expected), "Incorrect STEP import guidance");
     capture(*current, "optional-step");

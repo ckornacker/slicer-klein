@@ -41,7 +41,7 @@ if(KLEIN_STEP)
 endif()
 
 add_library(slicer_application
-    AtomicFile.cpp AtomicFile.hpp
+    AtomicFile.cpp AtomicFile.hpp Process.cpp Process.hpp
     Anycubic.hpp Controller.hpp Controller.cpp Workspace.cpp Workspace.hpp
     Geometry.cpp Geometry.hpp Solids.hpp Design.cpp Design.hpp Import.cpp
     ProjectFile.cpp

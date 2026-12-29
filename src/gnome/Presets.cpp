@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "application/Controller.hpp"
+#include "application/Process.hpp"
 #include "Forms.hpp"
 #include "application/Anycubic.hpp"
 #include "application/Geometry.hpp"
@@ -17,7 +18,7 @@ namespace {
 std::pair<std::string, std::string> package_versions()
 {
     g_autoptr(GSubprocessLauncher)
-        launcher = g_subprocess_launcher_new(GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE));
+        launcher = system_launcher(GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE));
     g_subprocess_launcher_setenv(launcher, "LC_ALL", "C", true);
     g_autoptr(GSubprocess)
         child             = g_subprocess_launcher_spawn(launcher, nullptr, "/usr/bin/apt-cache", "policy", "anycubicslicernext", nullptr);

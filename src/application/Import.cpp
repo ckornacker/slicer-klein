@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Geometry.hpp"
+#include "Process.hpp"
 #include <archive.h>
 #include <archive_entry.h>
 #include <gio/gio.h>
@@ -112,7 +113,7 @@ std::vector<Part> import_models(const fs::path& path)
     Temp temp;
     if (ext == ".step" || ext == ".stp") {
         auto output = temp.path / "mesh.stl";
-        auto helper = fs::read_symlink("/proc/self/exe").parent_path() / "slicer-klein-step";
+        auto helper = program_directory() / "slicer-klein-step";
         if (!g_file_test(helper.c_str(), G_FILE_TEST_IS_EXECUTABLE))
             throw std::runtime_error(_("Install the slicer-klein-step package to import STEP and STP files."));
         g_autoptr(GError) err = nullptr;
