@@ -146,7 +146,9 @@ jobs:
       - name: Install a compositor and graphics drivers
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends dpkg-dev fonts-dejavu-core libegl1 libgl1 libgl1-mesa-dri python3 weston xkb-data xz-utils
+          # Every system with Anycubic Slicer Next has libglu1-mesa and with it libOpenGL.
+          apt-get install -y --no-install-recommends dpkg-dev fonts-dejavu-core libegl1 libgl1 libgl1-mesa-dri libglu1-mesa \
+              python3 weston xkb-data xz-utils
           dpkg-source -x packages/slicer-klein-source/*.dsc source
           chmod +x packages/slicer-klein-appimage/*.AppImage
       - name: Test the MCP server and the STEP converter
