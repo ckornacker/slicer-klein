@@ -25,6 +25,7 @@ static auto ContainsSubstring(const std::string& value) { return Catch::Matchers
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <thread>
 
 using namespace SlicerKlein::App;
 
@@ -1287,6 +1288,18 @@ TEST_CASE("Post-processing has a separate, validated output and a safe export st
     REQUIRE(export_stem(p, "model", "{project}-{number}-{plate}") == "model-1-..-one");
     REQUIRE_THROWS(export_stem(p, "model", "{unknown}"));
     REQUIRE_THROWS(export_stem(p, "model", "../{number}"));
+}
+
+TEST_CASE("Post-processing stops a script and its children at the deadline", "[engine]")
+{
+    Temp temp;
+    auto program = temp.path / "slow tool";
+    std::ofstream(program) << "#!/bin/sh\ntrap '' TERM\n(sleep 6 && touch \"$0.survived\") &\nwait\n";
+    fs::permissions(program, fs::perms::owner_all);
+    auto r = parse_gcode("M83\nG1 X1 Y2 Z0.2\nG1 X5 F1200 E1\n", false);
+    REQUIRE_THROWS_WITH(post_process(r, program, std::chrono::milliseconds(300)), "The post-processing program timed out.");
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    REQUIRE_FALSE(fs::exists(program.string() + ".survived"));
 }
 
 TEST_CASE("Archive paths stay private and external jobs can start at any plate")

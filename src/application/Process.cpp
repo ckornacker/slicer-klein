@@ -14,6 +14,8 @@ constexpr char programs[] = "SLICER_KLEIN_PROGRAMS";
 
 std::filesystem::path program_directory()
 {
+    if (auto folder = g_getenv(programs); folder && g_path_is_absolute(folder))
+        return folder;
     std::error_code ec;
 #ifdef __APPLE__
     uint32_t length = 0;
@@ -23,18 +25,16 @@ std::filesystem::path program_directory()
         return {};
     return std::filesystem::canonical(name.c_str(), ec).parent_path();
 #else
-    if (auto folder = g_getenv(programs); folder && g_path_is_absolute(folder))
-        return folder;
     return std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
 #endif
 }
 
-GSubprocessLauncher* system_launcher(GSubprocessFlags flags)
+char** system_environment()
 {
-    auto launcher = g_subprocess_launcher_new(flags);
-    auto bundle   = g_getenv("APPDIR");
+    auto env    = g_get_environ();
+    auto bundle = g_getenv("APPDIR");
     if (!g_getenv(programs) || !bundle || !*bundle)
-        return launcher;
+        return env;
     // Search paths such as XDG_DATA_DIRS keep the entries of the system.
     const auto prefix   = std::string(bundle) + "/";
     g_auto(GStrv) names = g_listenv();
@@ -49,13 +49,21 @@ GSubprocessLauncher* system_launcher(GSubprocessFlags flags)
                 kept += (kept.empty() ? "" : ":") + std::string(*entry);
         }
         if (changed && kept.empty())
-            g_subprocess_launcher_unsetenv(launcher, *name);
+            env = g_environ_unsetenv(env, *name);
         else if (changed)
-            g_subprocess_launcher_setenv(launcher, *name, kept.c_str(), true);
+            env = g_environ_setenv(env, *name, kept.c_str(), true);
     }
     for (auto name :
          {programs, "APPDIR", "APPIMAGE", "ARGV0", "OWD", "GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_SCANNER_1_0", "GST_REGISTRY_1_0"})
-        g_subprocess_launcher_unsetenv(launcher, name);
+        env = g_environ_unsetenv(env, name);
+    return env;
+}
+
+GSubprocessLauncher* system_launcher(GSubprocessFlags flags)
+{
+    auto launcher     = g_subprocess_launcher_new(flags);
+    g_auto(GStrv) env = system_environment();
+    g_subprocess_launcher_set_environ(launcher, env);
     return launcher;
 }
 } // namespace SlicerKlein::App

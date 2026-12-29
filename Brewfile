@@ -4,7 +4,6 @@
 brew "cmake"
 brew "pkgconf"
 brew "gettext"
-brew "coreutils"
 brew "gtk4"
 brew "libadwaita"
 brew "adwaita-icon-theme"

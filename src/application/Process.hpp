@@ -9,7 +9,8 @@ namespace SlicerKlein::App {
 // In an AppImage the running file is the bundled loader, so its start script names the folder.
 std::filesystem::path program_directory();
 
-// Start a program that belongs to the system, such as the slicing engine. In an AppImage
-// this removes the settings that point to the bundled libraries and data.
+// Keep bundled libraries and data out of system programs. Use system_environment
+// with g_spawn_async when the caller must manage the process group itself.
+char**               system_environment();
 GSubprocessLauncher* system_launcher(GSubprocessFlags flags);
 } // namespace SlicerKlein::App

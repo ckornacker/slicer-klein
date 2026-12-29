@@ -3,6 +3,7 @@
 #pragma once
 #include "Profiles.hpp"
 #include <atomic>
+#include <chrono>
 #include <functional>
 
 namespace SlicerKlein::App {
@@ -45,7 +46,7 @@ struct Result
 };
 
 std::string           export_stem(const Project& p, const std::string& project_name, const std::string& pattern);
-Result                post_process(const Result& original, const fs::path& program);
+Result post_process(const Result& original, const fs::path& program, std::chrono::milliseconds timeout = std::chrono::minutes(2));
 void                  export_paths(const fs::path& path, const Result& result);
 std::vector<unsigned> package_plates(const fs::path& path);
 Result                read_package(const fs::path& path, unsigned plate, const std::atomic_bool& cancel);

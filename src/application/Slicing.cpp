@@ -20,6 +20,8 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace SlicerKlein::App {
 // The read-only mapping outlives the job directory without keeping a second
@@ -477,20 +479,47 @@ std::string export_stem(const Project& p, const std::string& project_name, const
     return result;
 }
 
-Result post_process(const Result& original, const fs::path& program)
+Result post_process(const Result& original, const fs::path& program, std::chrono::milliseconds timeout)
 {
     if (!program.is_absolute() || !fs::is_regular_file(program) || !g_file_test(program.c_str(), G_FILE_TEST_IS_EXECUTABLE))
         throw std::runtime_error("Choose an executable program.");
     Directory temp;
     auto      file = temp.path / "print.gcode";
     export_gcode(file, original);
-    g_autoptr(GError) error                 = nullptr;
-    auto flags                              = GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
-    g_autoptr(GSubprocessLauncher) launcher = system_launcher(flags);
-    g_subprocess_launcher_set_cwd(launcher, temp.path.c_str());
-    g_autoptr(GSubprocess) child = g_subprocess_launcher_spawn(launcher, &error, KLEIN_TIMEOUT, "--kill-after=5", "120", program.c_str(),
-                                                               file.c_str(), nullptr);
-    if (!child || !g_subprocess_wait_check(child, nullptr, &error))
+    // Keep the entire script process group under the same deadline, including
+    // any tools it starts. Only async-signal-safe calls are allowed after fork.
+    auto group = [](gpointer) {
+        if (setpgid(0, 0) != 0)
+            _exit(126);
+    };
+    auto  flags   = GSpawnFlags(G_SPAWN_DO_NOT_REAP_CHILD | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL);
+    auto  command = program.string(), argument = file.string();
+    char* argv[]            = {command.data(), argument.data(), nullptr};
+    g_autoptr(GError) error = nullptr;
+    g_auto(GStrv) env       = system_environment();
+    GPid pid;
+    if (!g_spawn_async(temp.path.c_str(), argv, env, flags, group, nullptr, &pid, &error))
+        throw std::runtime_error(error->message);
+    auto deadline = std::chrono::steady_clock::now() + timeout;
+    int  status;
+    for (;;) {
+        auto result = waitpid(pid, &status, WNOHANG);
+        if (result == pid)
+            break;
+        if (result < 0 && errno != EINTR)
+            throw std::system_error(errno, std::generic_category());
+        if (std::chrono::steady_clock::now() >= deadline) {
+            kill(-pid, SIGTERM);
+            // Leave the leader unreaped until after SIGKILL so its process
+            // group ID cannot be reused during the grace period.
+            g_usleep(5 * G_TIME_SPAN_SECOND);
+            kill(-pid, SIGKILL);
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+            throw std::runtime_error(_("The post-processing program timed out."));
+        }
+        g_usleep(20000);
+    }
+    if (!g_spawn_check_wait_status(status, &error))
         throw std::runtime_error(error->message);
     if (!fs::is_regular_file(fs::symlink_status(file)))
         throw std::runtime_error("The program did not leave a G-code file.");

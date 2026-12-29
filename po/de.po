@@ -2264,6 +2264,9 @@ msgstr "Die Datei konnte nicht fertig geschrieben werden. Die vorherige Version 
 msgid "A model has an invalid position, rotation or scale. Check its values in Transform."
 msgstr "Ein Modell hat eine ungültige Position, Drehung oder Skalierung. Prüfe die Werte unter Transformieren."
 
+msgid "The post-processing program timed out."
+msgstr "Das Zeitlimit für das Nachbearbeitungsprogramm wurde überschritten."
+
 msgid "The sliced 3MF does not contain the previewed G-code."
 msgstr "Die geslicte 3MF-Datei enthält nicht den G-Code aus der Vorschau."
 
