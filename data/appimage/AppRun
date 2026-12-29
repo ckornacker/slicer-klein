@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Start Slicer Klein from the AppImage. The option --mcp, or a link to the
+# AppImage named slicer-klein-mcp, starts the MCP server instead.
+APPDIR=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+export APPDIR
+case "$(basename "${ARGV0:-$0}")" in
+slicer-klein-mcp*) exec "$APPDIR/usr/bin/slicer-klein-mcp" "$@" ;;
+esac
+if [ "${1:-}" = --mcp ]; then
+    shift
+    exec "$APPDIR/usr/bin/slicer-klein-mcp" "$@"
+fi
+
+export XDG_DATA_DIRS="$APPDIR/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+# The AppImage has no video decoder. Use the one of the system for the printer camera.
+cache=${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/slicer-klein
+mkdir -p "$cache/decoders" 2>/dev/null
+for plugin in libgstlibav.so libgstopenh264.so; do
+    for folder in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib; do
+        if [ -e "$folder/gstreamer-1.0/$plugin" ]; then
+            ln -sfn "$folder/gstreamer-1.0/$plugin" "$cache/decoders/$plugin" 2>/dev/null
+            break
+        fi
+    done
+done
+export GST_PLUGIN_SYSTEM_PATH_1_0="$APPDIR/usr/lib/gstreamer-1.0:$cache/decoders"
+export GST_PLUGIN_SCANNER_1_0="$APPDIR/usr/bin/gst-plugin-scanner"
+export GST_REGISTRY_1_0="$cache/gstreamer-registry.bin"
+exec "$APPDIR/usr/bin/slicer-klein" "$@"

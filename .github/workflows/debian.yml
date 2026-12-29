@@ -1,6 +1,6 @@
 name: Release
 
-# Packages and releases are only created for version tags on main.
+# Packages, AppImages and releases are only created for version tags on main.
 on:
   push:
     tags: ['v*']
@@ -98,8 +98,80 @@ jobs:
             !*_source.changes
           if-no-files-found: error
 
-  release:
+  appimage:
     needs: binary
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: slicer-klein-*
+          path: packages
+      - name: Install the packages and their libraries
+        run: |
+          # Install packages completely, see above.
+          rm -f /etc/dpkg/dpkg.cfg.d/excludes
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates dpkg-dev libglib2.0-dev-bin python3 squashfs-tools \
+              adwaita-icon-theme gsettings-desktop-schemas gstreamer1.0-gl gstreamer1.0-plugins-bad \
+              gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          rm -f packages/slicer-klein-resolute/*-dbgsym_*
+          apt-get install -y --no-install-recommends ./packages/slicer-klein-resolute/*.deb
+      - name: Build the AppImage
+        run: |
+          dpkg-source -x packages/slicer-klein-source/*.dsc source
+          python3 source/scripts/build-appimage.py "Slicer_Klein-${TAG#v}-x86_64.AppImage" packages/slicer-klein-resolute/*.deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: slicer-klein-appimage
+          path: Slicer_Klein-*
+          if-no-files-found: error
+
+  # Anycubic Slicer Next supports Ubuntu 24.04, whose libadwaita is too old for the packages.
+  appimage-test:
+    needs: appimage
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # Containers cannot mount the AppImage.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: slicer-klein-*
+          path: packages
+      - name: Install a compositor and graphics drivers
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends dpkg-dev fonts-dejavu-core libegl1 libgl1 libgl1-mesa-dri python3 weston xkb-data xz-utils
+          dpkg-source -x packages/slicer-klein-source/*.dsc source
+          chmod +x packages/slicer-klein-appimage/*.AppImage
+      - name: Test the MCP server and the STEP converter
+        run: |
+          image=$(realpath packages/slicer-klein-appimage/*.AppImage)
+          ln -s "$image" slicer-klein-mcp
+          python3 -IB source/tests/McpTests.py ./slicer-klein-mcp --protocol
+          python3 -IB source/tests/McpTests.py ./slicer-klein-mcp --ipc
+          "$image" --appimage-extract > /dev/null
+          squashfs-root/usr/bin/slicer-klein-step source/debian/tests/tetrahedron.step tetrahedron.stl
+          test -s tetrahedron.stl
+      - name: Start the app
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=wayland GSETTINGS_BACKEND=memory
+          weston --backend=headless --socket=klein --idle-time=0 --no-config > weston.log 2>&1 &
+          for i in $(seq 50); do test -S "$XDG_RUNTIME_DIR/klein" && break; sleep 0.2; done
+          # Without the vendor profiles the window shows an error page. It has to stay open.
+          code=0
+          WAYLAND_DISPLAY=klein timeout 20 packages/slicer-klein-appimage/*.AppImage > app.log 2>&1 || code=$?
+          cat app.log
+          test "$code" = 124
+          ! grep -E 'error while loading|cannot open display|CRITICAL' app.log
+
+  release:
+    needs: [binary, appimage-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -122,8 +194,10 @@ jobs:
           }
           collect resolute ubuntu-26.04
           collect forky debian-testing
+          cp packages/slicer-klein-appimage/* release/
           cd release
-          sha256sum -- *.deb > SHA256SUMS
+          sha256sum -- * > /tmp/SHA256SUMS
+          mv /tmp/SHA256SUMS .
           cat SHA256SUMS
       - name: Publish the release
         run: |
@@ -141,9 +215,13 @@ jobs:
           ## Installation
 
           Slicer Klein needs [Anycubic Slicer Next](https://anycubic.com/slicerNextDownload)
-          for Linux. Download the package for Ubuntu 26.04 or Debian testing and
-          install it with `sudo apt install ./slicer-klein_….deb`. The optional
-          `slicer-klein-step` package adds STEP import.
+          for Linux.
+
+          - **Ubuntu 26.04 and Debian testing:** Download the package and install it
+            with `sudo apt install ./slicer-klein_….deb`. The optional
+            `slicer-klein-step` package adds STEP import.
+          - **Ubuntu 24.04:** Download the AppImage, make it executable with
+            `chmod +x` and start it. STEP import is included.
           EOF
           # Releases keep line breaks, so join the wrapped lines of each paragraph.
           perl -0pi -e 's/^\n+//; s/(?<!\n)\n(?![\n*-]) *(?=.)/ /g' notes

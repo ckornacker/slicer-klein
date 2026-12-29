@@ -98,8 +98,8 @@ put the source files in an empty directory and run
 
 The GitHub Actions workflow builds one source package and targets Ubuntu
 26.04 (resolute) and Debian testing (forky). It runs for version tags on
-main and publishes the binary packages as a GitHub release, with the message
-of the tag as release notes. Other releases must satisfy
+main and publishes the binary packages and an AppImage as a GitHub release,
+with the message of the tag as release notes. Other releases must satisfy
 the versioned Build-Depends. The stock libadwaita in Ubuntu 24.04 and
 Debian 13 is too old for this UI.
 

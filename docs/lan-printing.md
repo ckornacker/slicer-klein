@@ -16,7 +16,9 @@ Camera light control is specific to the Kobra 4.
 The camera uses GTK’s built-in media player. It needs GTK with GStreamer
 support and system plugins for FLV and H.264. On Ubuntu, install
 `gstreamer1.0-plugins-good` and `gstreamer1.0-plugins-bad` if these are
-missing. Printing and status updates work independently of video playback.
+missing. The AppImage has its own plugins but no H.264 decoder. It uses the one
+of the system, which `gstreamer1.0-libav` provides on Ubuntu. Printing and
+status updates work independently of video playback.
 
 ## Send a plate
 

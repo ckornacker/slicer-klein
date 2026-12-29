@@ -73,18 +73,25 @@ supervised.
 ## Installation
 
 The [releases page](https://github.com/ckornacker/slicer-klein/releases/latest)
-has packages for Ubuntu 26.04 and Debian testing, for 64-bit Intel and AMD
-computers. Older releases don't have a recent enough libadwaita.
+has packages and an AppImage for 64-bit Intel and AMD computers.
 
 1. Install [Anycubic Slicer Next](https://wiki.anycubic.com/en/software-and-app/new-page-anycubic-slicer-beta%28orca-version%29/anycubic-slicer-next-slicing-software-quick-start-guide)
    for Linux.
-2. Download the `slicer-klein` package for the distribution and install it:
+2. Download and install Slicer Klein:
 
-   ```sh
-   sudo apt install ./slicer-klein_*.deb
-   ```
+   - **Ubuntu 26.04 or Debian testing:** install the `slicer-klein` package. For
+     STEP import, install `slicer-klein-step` the same way.
 
-3. For STEP import, install the `slicer-klein-step` package the same way.
+     ```sh
+     sudo apt install ./slicer-klein_*.deb
+     ```
+
+   - **Ubuntu 24.04:** use the AppImage, which contains all libraries.
+
+     ```sh
+     chmod +x Slicer_Klein-*.AppImage
+     ./Slicer_Klein-*.AppImage
+     ```
 
 The [build guide](docs/building.md) covers other distributions and building from
 source.
@@ -123,8 +130,8 @@ The tray from the first example, made with the server's tools:
 
 <img src="docs/images/agent.png" width="860" alt="A tray with the raised word SCREWS on its front, open in Slicer Klein">
 
-To set it up, add `/usr/bin/slicer-klein-mcp` to the agent's configuration as a
-local (stdio) server. The option `--root <folder>` lets it read and write files
+To set it up, add `/usr/bin/slicer-klein-mcp`, or the AppImage with the option
+`--mcp`, to the agent's configuration as a local (stdio) server. The option `--root <folder>` lets it read and write files
 in one folder.
 
 Open windows are private until **Agent Sharing** is turned on. Editing, file

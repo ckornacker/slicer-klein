@@ -98,6 +98,29 @@ sudo apt install --no-install-recommends "./build-deb/slicer-klein-step_$(dpkg-p
 
 Both packages are built together, so building always requires the Gmsh headers.
 
+## Build an AppImage
+
+The AppImage contains all libraries of Ubuntu 26.04 that Slicer Klein needs, so
+it also runs on Ubuntu 24.04. Build it on Ubuntu 26.04 with both packages
+installed. The build also needs `squashfs-tools`, `libglib2.0-dev-bin` and the
+GStreamer plugins `gstreamer1.0-gl`, `-plugins-base`, `-plugins-good` and
+`-plugins-bad`.
+
+```sh
+python3 scripts/build-appimage.py build-appimage/Slicer_Klein.AppImage build-deb/slicer-klein*_amd64.deb
+```
+
+Next to the AppImage, the script writes the list of bundled packages with their
+versions and links to their source code. The list and all licenses are also
+inside the AppImage. The script stops if a package has no license file or may
+only be available under version 2 of the GPL.
+
+Graphics drivers, the video decoder for the printer camera and Anycubic Slicer
+Next are not included. The start scripts in `data/appimage` take them from the
+system.
+
+## Rebuild for another release
+
 Rebuild for each target release. The same source package works with
 standard Debian build tools on systems providing the versions in
 [debian/control](../debian/control), including libadwaita 1.8 or newer.

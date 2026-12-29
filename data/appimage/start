@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Run a bundled program with the bundled libraries. Each program in this folder is a link to this script.
+# The search path is an argument of the loader and not an environment variable. Programs that are
+# started later, such as the slicing engine, therefore use the libraries of the system.
+program=$(basename "$0")
+SLICER_KLEIN_PROGRAMS=$(cd "$(dirname "$0")" && pwd -P)
+export SLICER_KLEIN_PROGRAMS
+lib=$SLICER_KLEIN_PROGRAMS/../lib
+loader=$lib/glibc/ld-linux-x86-64.so.2
+path=$lib/glibc:$lib
+
+# The graphics drivers of a newer system can need its newer C library.
+system=/lib64/ld-linux-x86-64.so.2
+if [ -x "$system" ]; then
+    installed=$("$system" --version 2>/dev/null | sed -n '1s/.* \([0-9][0-9]*\.[0-9][0-9]*\)\.$/\1/p')
+    bundled=$(cat "$lib/glibc/version")
+    if [ -n "$installed" ] && [ "$installed" != "$bundled" ] &&
+        [ "$(printf '%s\n%s\n' "$installed" "$bundled" | sort -V | tail -n 1)" = "$installed" ]; then
+        loader=$system
+        path=$lib
+    fi
+fi
+exec "$loader" --library-path "$path" --argv0 "$program" "$lib/programs/$program" "$@"

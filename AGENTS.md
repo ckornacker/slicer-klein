@@ -48,7 +48,7 @@ change files there, if your tool has not loaded it already.
 | `src/gnome` * | Windows, dialogs, the 3D view and the printer views. |
 | `src/mcp` * | The MCP server and its tool catalog. |
 | `tests` * | Test programs, the simulated printers and fixtures. |
-| `po`, `data` | Translations, desktop entry, AppStream metadata, icon. |
+| `po`, `data` | Translations, desktop entry, AppStream metadata, icon, start scripts of the AppImage. |
 | `debian` | Packaging, explained in [README.source](debian/README.source). |
 | `docs` | User documentation. [engine.md](docs/engine.md) records how the Anycubic command line and profiles behave, [workflows.md](docs/workflows.md) what is supported and what is missing. |
 
@@ -89,7 +89,7 @@ everything below the user interface.
 - A release changes `project(VERSION)` in `CMakeLists.txt`, the first entry in
   `debian/changelog` and the newest `<release>` in the AppStream metadata.
   `debian/build-packages` stops if they differ. Pushing the tag `v<version>`
-  on `main` builds the packages and publishes a GitHub release.
+  on `main` builds the packages and the AppImage and publishes a GitHub release.
 - Run `git diff --check` before a commit and keep each commit to one topic.
   Show screenshots for visual changes.
 

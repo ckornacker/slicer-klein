@@ -19,8 +19,8 @@ handshake can't connect.
 
 | Setting | Value |
 | --- | --- |
-| Command | Absolute path of the server, `/usr/bin/slicer-klein-mcp` for the package |
-| Arguments | `--root` and an existing folder for opening and saving files. Without it, private projects have no file access. |
+| Command | Absolute path of the server, `/usr/bin/slicer-klein-mcp` for the package, or of the AppImage |
+| Arguments | For the AppImage, `--mcp` comes first. `--root` and an existing folder for opening and saving files. Without it, private projects have no file access. |
 | Environment | `XDG_RUNTIME_DIR` for shared windows. `ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES` if Anycubic Slicer Next is not in the default location. |
 | Timeout | More than two minutes per call, because some calls wait for approval in the app |
 
