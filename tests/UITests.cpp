@@ -1777,6 +1777,7 @@ void exercise_open(GtkApplication* app)
     backup(false);
     App::fs::remove(recovery);
     backup(true);
+    require(App::open_project(recovery, {}).project.plate().parts.size() == 1, "Missing model in recreated recovery copy");
     act("rotate");
     backup(true);
     auto restored = App::open_project(recovery, {}).project;
