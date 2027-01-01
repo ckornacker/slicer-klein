@@ -218,7 +218,7 @@ void Window::bind_preview()
         f.group(_("Filament by feature"), _("Lengths from extrusion moves. Purge inside printer macros is excluded. The slicer’s weight "
                                             "estimate includes additional material."));
         for (auto& [slot, mm] : result->filament_mm) {
-            auto        length = [&](int i) { return decimal(std::round(mm[i] * .1) / 100) + " m"; };
+            auto        length = [&lengths = mm](int i) { return decimal(std::round(lengths[i] * .1) / 100) + " m"; };
             std::string text   = std::string(_("Model ")) + length(0) + "   ·   " + _("Support ") + length(1) + "   ·   " + _("Tower ") +
                                length(2);
             if (mm[3] > 0)

@@ -781,7 +781,7 @@ void Profiles::validate(const Project& p) const
     enum class Scope { Global, Plate, Object };
     auto check = [&](const Properties& settings, Scope scope) {
         for (auto& [key, v] : settings) {
-            auto it = std::find_if(options.begin(), options.end(), [&](auto& f) { return f.key == key; });
+            auto it = std::find_if(options.begin(), options.end(), [&name = key](auto& f) { return f.key == name; });
             if ((scope == Scope::Plate && !plate_field(key)) || (scope == Scope::Object && !object_field(key)) || it == options.end() ||
                 !it->accepts(v))
                 throw std::runtime_error("Unsupported setting or value: " + key);

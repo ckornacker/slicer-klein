@@ -390,7 +390,8 @@ Document open_project(const fs::path& path, const Project& defaults, const Profi
                 auto v = value;
                 if (!v.empty() && v.back() == '%')
                     v.pop_back();
-                if (native || std::any_of(options.begin(), options.end(), [&](auto& f) { return f.key == key && f.accepts(v); }))
+                if (native ||
+                    std::any_of(options.begin(), options.end(), [&v, &name = key](auto& f) { return f.key == name && f.accepts(v); }))
                     accepted[key] = v;
             }
             return accepted;

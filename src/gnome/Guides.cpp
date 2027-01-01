@@ -100,7 +100,7 @@ void Viewport::draw_axis_labels(cairo_t* cr, int width, int height) const
         const Screen tip = tips[i];
         if (tip == behind_camera || (tip - base).norm() < 6)
             continue; // Looking straight down this axis.
-        pango_layout_set_text(layout, "XYZ" + i, 1);
+        pango_layout_set_text(layout, &"XYZ"[i], 1);
         PangoRectangle ink;
         pango_layout_get_pixel_extents(layout, &ink, nullptr);
         Screen half(ink.width * .5f, ink.height * .5f);
