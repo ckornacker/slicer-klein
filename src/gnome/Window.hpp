@@ -10,6 +10,10 @@
 
 namespace SlicerKlein::Gnome {
 inline App::fs::path config_directory() { return App::fs::path(g_get_user_config_dir()) / "slicer-klein"; }
+#ifdef __APPLE__
+void mac_panel(GtkWindow* parent, const char* title, const App::fs::path& initial, GCancellable* cancel,
+               std::function<void(App::fs::path)> done, bool application = false);
+#endif
 void                 setup_language();
 std::string          preferred_language();
 using Action = std::function<void()>;

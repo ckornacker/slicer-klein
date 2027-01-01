@@ -109,33 +109,46 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
                 stop = true;
         }
     };
-    auto picker = [] { return window_named("Choose Exchange Folder"); };
-    auto browse = [&](GtkWidget* directory) {
-        require(directory && gtk_widget_grab_focus(directory) && gtk_widget_activate(directory), "Cannot browse for an exchange folder");
-        require(wait_until([&] {
-                    auto window = picker();
-                    return window && gtk_widget_get_mapped(GTK_WIDGET(window));
-                }),
-                "Missing folder chooser");
-    };
+#ifdef __APPLE__
+    auto picker          = mac_folder_picker;
+    auto in_exchange     = [&] { return mac_in_folder(exchange.c_str()); };
+    auto select_exchange = [&] { mac_set_folder(exchange.c_str()); };
+    auto finish_picker   = mac_finish_picker;
+#else
     // GTK implements the in-process GtkFileDialog with a GtkFileChooser.
     G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    auto chooser            = [] { return window_named("Choose Exchange Folder"); };
+    auto picker             = [&] { return chooser() && gtk_widget_get_mapped(GTK_WIDGET(chooser())); };
     g_autoptr(GFile) folder = g_file_new_for_path(exchange.c_str());
     auto in_exchange        = [&] {
-        g_autoptr(GFile) current = gtk_file_chooser_get_current_folder(GTK_FILE_CHOOSER(picker()));
+        g_autoptr(GFile) current = gtk_file_chooser_get_current_folder(GTK_FILE_CHOOSER(chooser()));
         return current && g_file_equal(current, folder);
+    };
+    auto select_exchange = [&] {
+        auto dialog = GTK_FILE_CHOOSER(chooser());
+        require(gtk_file_chooser_get_action(dialog) == GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER &&
+                    gtk_file_chooser_set_current_folder(dialog, folder, nullptr),
+                "Expected a folder picker");
+    };
+    auto finish_picker = [&](bool accept) {
+        if (accept)
+            gtk_widget_activate_default(GTK_WIDGET(chooser()));
+        else
+            gtk_window_close(chooser());
+    };
+    G_GNUC_END_IGNORE_DEPRECATIONS
+#endif
+    auto browse = [&](GtkWidget* directory) {
+        require(directory && gtk_widget_grab_focus(directory) && gtk_widget_activate(directory), "Cannot browse for an exchange folder");
+        require(wait_until(picker), "Missing folder chooser");
     };
     auto choose_folder = [&](GtkWidget* directory) {
         browse(directory);
-        auto chooser = GTK_FILE_CHOOSER(picker());
-        require(gtk_file_chooser_get_action(chooser) == GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER &&
-                    gtk_file_chooser_set_current_folder(chooser, folder, nullptr),
-                "Expected a folder picker");
+        select_exchange();
         require(wait_until(in_exchange), "Could not navigate to the exchange folder");
-        gtk_widget_activate_default(GTK_WIDGET(chooser));
+        finish_picker(true);
         require(wait_until([&] { return !picker() && has_text(directory, exchange.string()); }), "Folder selection was not applied");
     };
-    G_GNUC_END_IGNORE_DEPRECATIONS
     enum Grant { Edit, Files, Printer, StartAce, StartExternal };
     auto pair = [&](std::set<Grant> grants) {
         bool          edit_grant    = grants.count(Edit);
@@ -186,7 +199,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
             if (!printer_grant) {
                 browse(directory);
                 require(wait_until(in_exchange), "Folder chooser did not reopen in the exchange folder");
-                gtk_window_close(picker());
+                finish_picker(false);
                 require(wait_until([&] { return !picker(); }) && has_text(directory, exchange.string()),
                         "Cancelling changed the directory");
                 capture(w, "agent-exchange");
@@ -601,11 +614,15 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     // Open video from GTK only. Agent reads must preserve both native views.
     require(lan.streams == 0 && lan.changes.empty(), "Agent touched printer peripherals");
     close_printer_menu();
-    require(gtk_widget_get_mapped(w.widget("monitor-camera")) && gtk_widget_activate(w.widget("monitor-camera")),
-            "The local print toolbar has no camera shortcut");
-    pump(510);
+    bool playback = Gnome::PrinterMonitor::video_available();
+    auto camera   = w.widget("monitor-camera");
+    require(gtk_widget_get_mapped(camera) && gtk_widget_is_sensitive(camera) == playback, "Wrong camera availability");
+    if (playback) {
+        require(gtk_widget_activate(camera), "The local print toolbar has no camera shortcut");
+        pump(510);
+    }
     auto viewer = camera_window();
-    require(viewer && lan.streaming, "Missing local viewer");
+    require(bool(viewer) == playback && lan.streaming == playback, "Wrong local viewer state");
     checks = lan.checks;
     selected("monitor");
     pump(350);
@@ -619,16 +636,18 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
     request("discover", true);
     selected("camera", true);
     selected("light", true);
-    require(status().at("status") == "paused" && lan.checks == checks && lan.streaming && lan.streams == 1 && lan.changes.empty(),
+    require(status().at("status") == "paused" && lan.checks == checks && lan.streaming == playback && lan.streams == (playback ? 1 : 0) &&
+                lan.changes.empty(),
             "Agent disturbed local playback");
     view["mode"] = "prepare";
     view.erase("layer");
     view.erase("end_layer");
     call("desktop_view", view);
-    require(lan.streaming && lan.watching, "Prepare interrupted the user's stream");
+    require(lan.streaming == playback && lan.watching, "Prepare interrupted the user's stream");
     selected("monitor");
     pump(440);
-    gtk_window_close(viewer);
+    if (viewer)
+        gtk_window_close(viewer);
     pump(480);
     require(!lan.streaming && lan.watching && lan.checks == checks, "Monitor reopened a connection");
     lan.disconnect();

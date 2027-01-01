@@ -14,6 +14,24 @@ using namespace App;
 void Window::path_dialog(
     const char* title, std::string suggestion, std::function<void(fs::path)> callback, bool folder, GCancellable* cancellable)
 {
+#ifdef __APPLE__
+    if (folder) {
+        ++choosing;
+        mac_panel(window(), title, suggestion, cancellable,
+                  [owner = std::weak_ptr<Window*>(lifetime), callback = std::move(callback)](fs::path path) {
+                      if (auto alive = owner.lock()) {
+                          --(*alive)->choosing;
+                          try {
+                              if (!path.empty())
+                                  callback(std::move(path));
+                          } catch (const std::exception& e) {
+                              (*alive)->info(_("File Operation Failed"), e.what());
+                          }
+                      }
+                  });
+        return;
+    }
+#endif
     struct Request
     {
         std::weak_ptr<Window*>        owner;

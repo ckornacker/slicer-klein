@@ -7,6 +7,13 @@
 #include <gio/gunixsocketaddress.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#ifdef __APPLE__
+#include <cerrno>
+#include <fcntl.h>
+#include <glib-unix.h>
+#include <sys/event.h>
+#include <unistd.h>
+#endif
 
 namespace SlicerKlein::Gnome {
 using namespace App;
@@ -31,6 +38,9 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
         AdwDialog*                                          authorization = nullptr; // Owned by the window until closed.
         std::shared_ptr<PrinterTools>                       printers;
         std::unique_ptr<GSource, decltype(&g_source_unref)> disconnect{nullptr, g_source_unref};
+#ifdef __APPLE__
+        int hangups = -1;
+#endif
         std::string                                         buffer;
         guint32                                             length  = 0;
         bool                                                granted = false;
@@ -41,7 +51,14 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
             session.writable = false;
             session.desktop  = [this](auto& name, auto& a) { return desktop(name, a); };
         }
-        ~Client() { g_object_unref(socket); }
+        ~Client()
+        {
+#ifdef __APPLE__
+            if (hangups >= 0)
+                ::close(hangups);
+#endif
+            g_object_unref(socket);
+        }
         void close()
         {
             if (stop.exchange(true))
@@ -139,19 +156,44 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
             return {{"state", "requested"}, {"action", action}};
         }
 
+        static gboolean disconnected(gpointer ptr)
+        {
+            if (auto client = static_cast<std::weak_ptr<Client>*>(ptr)->lock())
+                client->close();
+            return G_SOURCE_REMOVE;
+        }
+
         // Authorization, worker tasks and printer checks can all wait without
         // an outstanding socket read. Revoke them as soon as the peer leaves.
-        void watch_disconnect()
+        bool watch_disconnect()
         {
-            disconnect.reset(g_socket_create_source(g_socket_connection_get_socket(socket), GIOCondition(G_IO_HUP | G_IO_ERR), nullptr));
-            g_source_set_callback(disconnect.get(), G_SOURCE_FUNC(+[](GSocket*, GIOCondition, gpointer ptr) -> gboolean {
-                                      if (auto client = static_cast<std::weak_ptr<Client>*>(ptr)->lock())
-                                          client->close();
-                                      return G_SOURCE_REMOVE;
-                                  }),
-                                  new std::weak_ptr<Client>(weak_from_this()),
+            auto peer = g_socket_connection_get_socket(socket);
+#ifdef __APPLE__
+            // GLib's macOS poller reports readability but not G_IO_HUP. Watch
+            // EOF via kqueue even while the handshake is waiting for approval.
+            hangups = kqueue();
+            if (hangups < 0 || fcntl(hangups, F_SETFD, FD_CLOEXEC) < 0)
+                return false;
+            struct kevent change;
+            EV_SET(&change, g_socket_get_fd(peer), EVFILT_READ, EV_ADD | EV_CLEAR, NOTE_LOWAT, G_MAXINT, nullptr);
+            if (kevent(hangups, &change, 1, nullptr, 0, nullptr) < 0)
+                return false;
+            disconnect.reset(g_unix_fd_source_new(hangups, G_IO_IN));
+            auto notify = +[](int fd, GIOCondition, gpointer ptr) -> gboolean {
+                struct kevent event;
+                timespec      now{};
+                int           count = kevent(fd, nullptr, 0, &event, 1, &now);
+                if (count == 0 || (count < 0 && errno == EINTR) || (count > 0 && !(event.flags & (EV_EOF | EV_ERROR))))
+                    return G_SOURCE_CONTINUE;
+                return disconnected(ptr);
+            };
+#else
+            disconnect.reset(g_socket_create_source(peer, GIOCondition(G_IO_HUP | G_IO_ERR), nullptr));
+            auto notify = +[](GSocket*, GIOCondition, gpointer ptr) { return disconnected(ptr); };
+#endif
+            g_source_set_callback(disconnect.get(), G_SOURCE_FUNC(notify), new std::weak_ptr<Client>(weak_from_this()),
                                   [](gpointer ptr) { delete static_cast<std::weak_ptr<Client>*>(ptr); });
-            g_source_attach(disconnect.get(), g_main_context_get_thread_default());
+            return g_source_attach(disconnect.get(), g_main_context_get_thread_default()) != 0;
         }
         void authorize(int pid)
         {
@@ -208,7 +250,6 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
             });
             f.group("", _("Use a dedicated folder. The agent can import files and save copies there."));
             auto self = shared_from_this();
-            watch_disconnect();
             authorization = f.dialog;
             fired(f.dialog, "closed", [self, chooser] {
                 self->authorization = nullptr;
@@ -409,7 +450,10 @@ struct Window::Sharing : std::enable_shared_from_this<Sharing>
                              if (pid <= 0 || self->client || self->window.busy ||
                                  adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(self->window.window())))
                                  return TRUE;
-                             self->client = std::make_shared<Client>(self->shared_from_this(), socket);
+                             auto client = std::make_shared<Client>(self->shared_from_this(), socket);
+                             if (!client->watch_disconnect())
+                                 return TRUE;
+                             self->client = std::move(client);
                              self->client->authorize(pid);
                              return TRUE;
                          }),

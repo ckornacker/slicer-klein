@@ -17,6 +17,15 @@
 using namespace SlicerKlein;
 using Gnome::Window;
 
+#ifdef __APPLE__
+extern "C" bool mac_folder_picker();
+extern "C" bool mac_app_picker();
+extern "C" void mac_select_application(const char* path);
+extern "C" bool mac_in_folder(const char* path);
+extern "C" void mac_set_folder(const char* path);
+extern "C" void mac_finish_picker(bool accept);
+#endif
+
 namespace {
 void require(bool ok, const std::string& message)
 {
