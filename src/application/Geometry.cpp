@@ -233,9 +233,9 @@ Part primitive(Shape shape, float width, float height)
         throw std::invalid_argument(_("Enter positive dimensions."));
     switch (shape) {
     case Shape::Box: return model(Solid::Cube({width, width, height}), _("Box"));
-    case Shape::Cylinder: return model(Solid::Cylinder(height, width / 2, -1, {96}), _("Cylinder"));
-    case Shape::Sphere: return model(Solid::Sphere(width / 2, {64}), _("Sphere"));
-    case Shape::Cone: return model(Solid::Cylinder(height, width / 2, 0, {96}), _("Cone"));
+    case Shape::Cylinder: return model(Solid::Cylinder(height, width / 2, -1, 96), _("Cylinder"));
+    case Shape::Sphere: return model(Solid::Sphere(width / 2, 64), _("Sphere"));
+    case Shape::Cone: return model(Solid::Cylinder(height, width / 2, 0, 96), _("Cone"));
     }
     throw std::invalid_argument(_("Unknown shape."));
 }
@@ -591,7 +591,7 @@ std::vector<Part> cut(const Part& part, int axis, float offset, float pin)
             throw std::runtime_error(_("Use a horizontal cut to add a connector."));
         auto c        = b.center();
         auto cylinder = [&](double radius, double start, double end) {
-            return Solid::Cylinder(end - start, radius, -1, {48}).Translate({c.x(), c.y(), b.min().z() + offset + start});
+            return Solid::Cylinder(end - start, radius, -1, 48).Translate({c.x(), c.y(), b.min().z() + offset + start});
         };
         // Check the entire joint, including a 0.4 mm wall around the blind socket.
         if ((cylinder(pin / 2, -.2, 0) - below).Volume() > 1.e-6 || (cylinder(pin / 2 + .55, 0, pin + .8) - above).Volume() > 1.e-6)

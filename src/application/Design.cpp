@@ -53,8 +53,8 @@ Part make_structure(const Dimensions& d)
     case Structure::Tube:
         if (!(t > 0 && 2 * t < w))
             throw std::invalid_argument(_("The wall must be thinner than half the diameter."));
-        return model(Solid::Cylinder(h, w / 2, -1, {96}) - Solid::Cylinder(h + 2, w / 2 - t, -1, {96}).Translate({0, 0, -1}), _("Tube"));
-    case Structure::Hexagon: return model(Solid::Cylinder(h, w / std::sqrt(3.), -1, {6}), _("Hexagon"));
+        return model(Solid::Cylinder(h, w / 2, -1, 96) - Solid::Cylinder(h + 2, w / 2 - t, -1, 96).Translate({0, 0, -1}), _("Tube"));
+    case Structure::Hexagon: return model(Solid::Cylinder(h, w / std::sqrt(3.), -1, 6), _("Hexagon"));
     case Structure::Slot: return model(rounded(w, l, h, std::min(w, l) / 2), _("Rounded slot"));
     case Structure::Tray:
         if (!(t > 0 && 2 * t < std::min(w, l) && t < h))
@@ -63,7 +63,7 @@ Part make_structure(const Dimensions& d)
     case Structure::Tag:
         if (!(d.hole > 0 && d.hole + 2 <= l && w > l))
             throw std::invalid_argument(_("Make the tag wider than its depth and leave at least 1 mm around the hole."));
-        return model(rounded(w, l, h, l / 2) - Solid::Cylinder(h + 2, d.hole / 2, -1, {64}).Translate({l / 2, l / 2, -1}), _("Key tag"));
+        return model(rounded(w, l, h, l / 2) - Solid::Cylinder(h + 2, d.hole / 2, -1, 64).Translate({l / 2, l / 2, -1}), _("Key tag"));
     }
     throw std::invalid_argument(_("Choose a shape."));
 }
