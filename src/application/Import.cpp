@@ -113,7 +113,7 @@ std::vector<Part> import_models(const fs::path& path)
     Temp temp;
     if (ext == ".step" || ext == ".stp") {
 #ifdef KLEIN_NO_STEP
-        throw std::runtime_error(_("STEP import is unavailable on this platform. Choose an STL, OBJ or 3MF file."));
+        throw std::runtime_error(_("This version of Slicer Klein can’t open STEP files. Choose an STL, OBJ or 3MF file."));
 #else
         auto output = temp.path / "mesh.stl";
         auto helper = program_directory() / "slicer-klein-step";

@@ -2,19 +2,20 @@
 <component type="desktop-application">
   <id>io.github.ckornacker.SlicerKlein</id>
   <name translate="no">Slicer Klein</name>
-  <summary>A native GNOME slicer for Anycubic 3D printers</summary>
+  <summary>Prepare models for Anycubic 3D printers</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.ckornacker">
     <name translate="no">Slicer Klein contributors</name>
   </developer>
   <description>
-    <p>Prepare models, add shapes and lettering, and inspect each layer before printing.
-    Slicer Klein uses the locally installed Anycubic Slicer Next engine and printer profiles.</p>
-    <p>Describe a part in plain text and let an AI assistant create or change the model through
-    the included MCP server. You approve each connection and what it may do.</p>
-    <p>Export G-code or a sliced 3MF for USB printing. Experimental local network printing
-    is available on compatible Anycubic printers in LAN Mode.</p>
+    <p>Arrange models, add shapes and text, and check each layer before printing. Slicer
+    Klein uses Anycubic Slicer Next to slice models and load printer profiles.</p>
+    <p>An AI assistant can create or edit models from a description using the included MCP
+    server. You decide which connections to allow and what each assistant can do.</p>
+    <p>For USB printing, export G-code or a print-ready 3MF file. On supported Anycubic
+    printers, you can also turn on LAN Mode to print over the network. Network
+    printing is experimental.</p>
   </description>
   <url type="homepage">https://github.com/ckornacker/slicer-klein</url>
   <url type="vcs-browser">https://github.com/ckornacker/slicer-klein</url>

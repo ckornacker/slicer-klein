@@ -2,7 +2,7 @@
 Type=Application
 Name=Slicer Klein
 GenericName=3D Printing Slicer
-Comment=A native GNOME slicer for Anycubic 3D printers
+Comment=Prepare models for Anycubic 3D printers
 Keywords=3D;Printing;Anycubic;Kobra;STL;3MF;G-code;
 Exec=slicer-klein %F
 Icon=io.github.ckornacker.SlicerKlein

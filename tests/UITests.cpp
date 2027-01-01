@@ -764,7 +764,7 @@ void exercise_design(Window& w)
     auto about = ADW_ABOUT_DIALOG(visible());
     require(g_str_equal(adw_about_dialog_get_application_name(about), "Slicer Klein") && *adw_about_dialog_get_version(about) &&
                 g_str_equal(adw_about_dialog_get_application_icon(about), "io.github.ckornacker.SlicerKlein") &&
-                g_str_equal(adw_about_dialog_get_comments(about), "A native GNOME slicer for Anycubic 3D printers") &&
+                g_str_equal(adw_about_dialog_get_comments(about), "Prepare models for Anycubic 3D printers") &&
                 adw_about_dialog_get_license_type(about) == GTK_LICENSE_GPL_3_0,
             "Incorrect application identity");
     auto theme = gtk_icon_theme_get_for_display(gtk_widget_get_display(GTK_WIDGET(about)));
@@ -1150,7 +1150,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     gtk_menu_button_popdown(menu);
     pump(300);
     require(job_hidden() && !gtk_toggle_button_get_active(light) && lan.changes.empty(), "Unexpected idle controls");
-    check_tooltip(w, "monitor-camera", playback ? "Show Printer Camera" : "Camera video is unavailable in this installation.");
+    check_tooltip(w, "monitor-camera", playback ? "Show Printer Camera" : "This version of Slicer Klein can’t show the printer camera.");
     check_tooltip(w, "monitor-light", "Turn Printer Light On");
     click("monitor-light");
     require(lan.changes == std::vector<bool>{true} && !light_ready() && !lan.streams && !gtk_toggle_button_get_active(light),
@@ -1479,7 +1479,7 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
         require(!Gnome::PrinterMonitor::video_available(), "Expected the GTK fallback player");
     if (!Gnome::PrinterMonitor::video_available()) {
         require(!gtk_widget_is_sensitive(open), "Camera enabled without video playback");
-        check_tooltip(w, "monitor-camera", "Camera video is unavailable in this installation.");
+        check_tooltip(w, "monitor-camera", "This version of Slicer Klein can’t show the printer camera.");
         g_signal_emit_by_name(open, "clicked");
         require(!camera_window() && !lan.streams && lan.watching, "Unavailable camera started streaming or lost the printer");
         capture(w, "no-video");
@@ -1875,16 +1875,20 @@ void exercise_setup(GtkApplication* app, const App::fs::path& vendor)
     pump(550);
     auto setup = GTK_WIDGET(gtk_application_get_active_window(app));
     require(setup && !session.current() && g_list_length(gtk_application_get_windows(app)) == 1, "Missing or duplicate setup window");
+    bool german = g_getenv("SLICER_TEST_GERMAN") != nullptr;
+    require(has_text(setup, german ? "Ordner „Programme“" : "drag it to Applications"), "Missing installation instructions");
     if (auto dir = g_getenv("SLICER_SCREENSHOTS")) {
         g_autoptr(GdkTexture) image = snapshot_widget(setup, "first-launch");
-        require(gdk_texture_save_to_png(image, (App::fs::path(dir) / "first-launch.png").c_str()), "Cannot save setup screenshot");
+        auto path                   = App::fs::path(dir) / (german ? "de-first-launch.png" : "first-launch.png");
+        require(gdk_texture_save_to_png(image, path.c_str()), "Cannot save setup screenshot");
     }
-    auto choose = button_named(setup, "Choose Anycubic Slicer Next…");
-    auto retry  = button_named(setup, "Try Again");
+    auto choose = button_named(setup, german ? "Anycubic Slicer Next auswählen…" : "Choose Anycubic Slicer Next…");
+    auto retry  = button_named(setup, german ? "Erneut versuchen" : "Try Again");
     require(choose && retry && gtk_widget_activate(choose) && wait_until(mac_app_picker), "No native app picker");
     mac_finish_picker(false);
     require(wait_until([] { return !mac_app_picker(); }) && !session.current(), "Cancelling chose an application");
-    require(gtk_widget_activate(retry) && wait_until([&] { return has_text(setup, "Could not find a working copy"); }),
+    auto error = german ? "Druckerprofile nicht laden" : "couldn’t load Anycubic Slicer Next";
+    require(gtk_widget_activate(retry) && wait_until([&] { return has_text(setup, error); }),
             "Retry did not explain the missing installation");
     require(!App::Anycubic::remember(invalid) && !App::Anycubic::ready(), "Accepted an unrelated app");
     require(gtk_widget_activate(choose) && wait_until(mac_app_picker), "Cannot reopen the application picker");
@@ -2031,7 +2035,7 @@ void exercise_open(GtkApplication* app)
     wait(*current);
     require(before.same_slice(current->project(), 0), "Failed STEP import left a partial import");
 #ifdef KLEIN_NO_STEP
-    const auto expected = "STEP import is unavailable";
+    const auto expected = "can’t open STEP files";
 #else
     const auto helper   = App::program_directory() / "slicer-klein-step";
     const auto expected = App::fs::exists(helper) ? "Could not convert this STEP file" : "Install the slicer-klein-step package";
@@ -2621,7 +2625,7 @@ void exercise(Window& w, Test::MockPrinter& lan)
     act("versions");
     wait(w);
     auto versions = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window()));
-    require(versions && row(GTK_WIDGET(versions), "Profile bundle"), "Missing profile version");
+    require(versions && row(GTK_WIDGET(versions), "Printer profiles"), "Missing profile version");
     capture(w, "versions");
     adw_dialog_close(versions);
     pump(480);
@@ -2859,7 +2863,7 @@ int main()
             require(button_named(w.widget("printer-actions-menu"), "Eingelegte Spulen…"), "Missing German printer actions");
             check_tooltip(w, "monitor-camera",
                           Gnome::PrinterMonitor::video_available() ? "Druckerkamera anzeigen" :
-                                                                     "Das Kamerabild ist in dieser Installation nicht verfügbar.");
+                                                                     "Diese Version von Slicer Klein kann das Kamerabild nicht anzeigen.");
             check_tooltip(w, "monitor-light", "Druckerlicht einschalten");
             gtk_menu_button_popdown(GTK_MENU_BUTTON(w.get("printer-actions")));
             require(lan.watching, "Idle printer no longer connected");

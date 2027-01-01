@@ -604,8 +604,8 @@ TEST_CASE("The installed CLI must return trustworthy toolpaths and warning statu
 #endif
 #ifdef KLEIN_NO_STEP
     std::ofstream(temp.path / "unsupported.STP") << "STEP";
-    CHECK_THROWS_WITH(import_models(temp.path / "unsupported.STP"), ContainsSubstring("STEP import is unavailable"));
-    CHECK_THROWS_WITH(import_models(fs::path(FIXTURE_DIR) / "mixed.zip"), ContainsSubstring("STEP import is unavailable"));
+    CHECK_THROWS_WITH(import_models(temp.path / "unsupported.STP"), ContainsSubstring("can’t open STEP files"));
+    CHECK_THROWS_WITH(import_models(fs::path(FIXTURE_DIR) / "mixed.zip"), ContainsSubstring("can’t open STEP files"));
 #endif
 }
 

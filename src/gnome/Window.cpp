@@ -508,7 +508,7 @@ void Window::bind_actions()
         adw_about_dialog_set_version(dialog, APP_VERSION);
         // TRANSLATORS: Replace this with your own name and optional address, one per line.
         adw_about_dialog_set_translator_credits(dialog, _("translator-credits"));
-        adw_about_dialog_set_comments(dialog, _("A native GNOME slicer for Anycubic 3D printers"));
+        adw_about_dialog_set_comments(dialog, _("Prepare models for Anycubic 3D printers"));
         adw_about_dialog_set_license_type(dialog, GTK_LICENSE_GPL_3_0);
         adw_dialog_present(ADW_DIALOG(dialog), GTK_WIDGET(window()));
     });
@@ -637,7 +637,7 @@ void Window::refresh()
     gtk_drop_down_set_selected(plates, p.active);
     auto issue = plate.issue(machine.bed);
     if (!g_file_test(engine.c_str(), G_FILE_TEST_IS_EXECUTABLE))
-        issue = _("Install AnycubicSlicerNext to slice this plate.");
+        issue = _("Install Anycubic Slicer Next to slice this plate.");
     const bool can_slice = !empty && issue.empty();
     if (result && !result->warning.empty())
         issue = result->warning;

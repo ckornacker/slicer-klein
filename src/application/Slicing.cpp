@@ -178,13 +178,13 @@ std::optional<std::string> run(const std::vector<std::string>&              args
                 last = line;
         // Distinguish an engine crash from a rejected job. A crash often leaves no message.
         if (crashed)
-            throw std::runtime_error(_("The slicing engine stopped unexpectedly. Try again or check its installation.") +
-                                     std::string(" (") + g_strsignal(g_subprocess_get_term_sig(child)) + ")");
+            throw std::runtime_error(_("Anycubic Slicer Next quit unexpectedly. Try again or check the installation.") + std::string(" (") +
+                                     g_strsignal(g_subprocess_get_term_sig(child)) + ")");
         throw std::runtime_error("Slicing failed. " + last.substr(0, 320));
     }
     const auto& plates = report.at("sliced_plates");
     if (!plates.is_array() || plates.empty())
-        throw std::runtime_error("Invalid slicing report.");
+        throw std::runtime_error(_("Slicer Klein can’t read the report from Anycubic Slicer Next."));
     std::string warning;
     for (const auto& info : plates)
         warning += info.at("warning_message").get<std::string>();
@@ -583,7 +583,7 @@ void export_gcode(const fs::path& path, const Result& result)
 void export_package(const fs::path& path, const Result& result)
 {
     if (!result.package || !contains_gcode(result.package->bytes(), result.gcode))
-        throw std::runtime_error(_("The sliced 3MF does not contain the previewed G-code."));
+        throw std::runtime_error(_("The G-code in the 3MF file doesn’t match the preview."));
     write_output(path, result.package->bytes());
 }
 
@@ -713,9 +713,9 @@ Result slice(const Profiles&                       profiles,
         result.warning = std::move(*warning);
     else {
         if (!result.package || !contains_gcode(result.package->bytes(), result.gcode))
-            throw std::runtime_error(_("The sliced 3MF does not contain the previewed G-code."));
+            throw std::runtime_error(_("The G-code in the 3MF file doesn’t match the preview."));
         // A nonempty warning also prevents an unattended start.
-        result.warning = _("The slicing engine did not provide a warning report. Review the preview before printing.");
+        result.warning = _("Warnings from Anycubic Slicer Next may be missing. Check the preview before printing.");
     }
     return result;
 }

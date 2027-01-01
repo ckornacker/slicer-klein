@@ -25,8 +25,8 @@ void Session::show_setup()
     auto page = ADW_STATUS_PAGE(adw_status_page_new());
     adw_status_page_set_icon_name(page, APP_ID);
     adw_status_page_set_title(page, _("Set Up Anycubic Slicer Next"));
-    adw_status_page_set_description(page, _("Slicer Klein uses Anycubic Slicer Next to slice models. Install it in Applications and try "
-                                            "again, or choose the app if you already have it."));
+    adw_status_page_set_description(page, _("Slicer Klein needs Anycubic Slicer Next. If it’s already installed, choose it below. "
+                                            "Otherwise, download it, drag it to Applications and try again."));
     adw_toolbar_view_set_content(view, GTK_WIDGET(page));
     adw_application_window_set_content(ADW_APPLICATION_WINDOW(setup), GTK_WIDGET(view));
 
@@ -44,8 +44,7 @@ void Session::show_setup()
     auto resume = [this, page](const App::fs::path& selection) {
         if (selection.empty() ? !App::Anycubic::ready() : !App::Anycubic::remember(selection)) {
             adw_status_page_set_description(
-                page,
-                _("Could not find a working copy of Anycubic Slicer Next with printer profiles. Choose the app or install it again."));
+                page, _("Slicer Klein couldn’t load Anycubic Slicer Next or its printer profiles. Choose the app or reinstall it."));
             return;
         }
         // Keep Finder's open requests alive while the setup window closes.

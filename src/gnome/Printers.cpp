@@ -304,9 +304,9 @@ void Window::sync_monitor()
 
     bool camera = live && selected->camera == Lan::CameraAvailability::Present;
     bool        playback = camera && PrinterMonitor::video_available();
-    const char* hint     = !live                                                ? _("No printer connected") :
-                           playback                                             ? _("Show Printer Camera") :
-                           camera                                               ? _("Camera video is unavailable in this installation.") :
+    const char* hint     = !live    ? _("No printer connected") :
+                           playback ? _("Show Printer Camera") :
+                           camera   ? _("This version of Slicer Klein can’t show the printer camera.") :
                            selected->camera == Lan::CameraAvailability::Missing ? _("No camera detected. Check the camera cable.") :
                                                                                   _("The printer hasn’t reported a camera.");
     gtk_widget_set_sensitive(widget("monitor-camera"), playback);

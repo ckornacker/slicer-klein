@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(SlicerKlein
     VERSION 0.8.0
-    DESCRIPTION "A native GNOME slicer for Anycubic 3D printers"
+    DESCRIPTION "Prepare models for Anycubic 3D printers"
     LANGUAGES C CXX)
 
 include(GNUInstallDirs)

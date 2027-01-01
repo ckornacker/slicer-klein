@@ -13,7 +13,7 @@
 | Build plate, camera, grid | `gnome-plate` | engine, display |
 | Printer selection and review | `gnome-printers` | engine, display |
 | Printer toolbar, connection loss | `gnome-monitor-ui` | engine, display |
-| First launch, reopening a model and native menus on macOS | `gnome-first-launch`, `gnome-menus` | display |
+| First launch, reopening a model and native menus on macOS | `gnome-first-launch`, `gnome-first-launch-de`, `gnome-menus` | display |
 | Camera unavailable | `gnome-monitor-no-video` | display |
 | Camera window | `gnome-monitor` | engine, display, [video plugins](../docs/lan-printing.md#video-plugins) |
 | Translations | `gnome-locale` | engine, display, the `de_DE.UTF-8` or `en_US.UTF-8` locale |

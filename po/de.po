@@ -94,7 +94,7 @@ msgid "Top Z"
 msgstr "Oberkante Z"
 
 msgid "Extends past the base. Check whether supports are needed."
-msgstr "Das Modell ragt über die Basis hinaus. Prüfen Sie, ob Stützen nötig sind."
+msgstr "Das Modell ragt über die Basis hinaus. Prüfen, ob Stützen nötig sind."
 
 msgid "Scale and Rotation"
 msgstr "Skalierung und Drehung"
@@ -112,7 +112,7 @@ msgid "Place on Model"
 msgstr "Auf Modell setzen"
 
 msgid "Select one model to place on another printable model"
-msgstr "Wählen Sie ein Modell aus, um es auf ein anderes druckbares Modell zu setzen"
+msgstr "Ein Modell auswählen, um es auf ein anderes druckbares Modell zu setzen"
 
 msgid "Place"
 msgstr "Platzieren"
@@ -127,40 +127,40 @@ msgid "Offsets"
 msgstr "Versatz"
 
 msgid "Move from the chosen point along the bed axes. Check overhangs in Preview."
-msgstr "Verschieben Sie das Modell vom gewählten Punkt aus entlang der Bettachsen. Prüfen Sie Überhänge in der Vorschau."
+msgstr "Das Modell vom gewählten Punkt aus entlang der Bettachsen verschieben. Überhänge in der Vorschau prüfen."
 
 msgid "The orange model moves onto the blue base. Both stay separate. Use Pick Face to choose a spot on a flat top surface."
-msgstr "Das orange Modell wird auf die blaue Basis gesetzt. Beide bleiben getrennt. Mit „Fläche wählen“ bestimmen Sie einen Punkt auf einer waagerechten Oberseite."
+msgstr "Das orange Modell kommt auf die blaue Basis. Beide bleiben getrennt. Mit „Fläche wählen“ einen Punkt auf einer waagerechten Oberseite anklicken."
 
 msgid "Click a horizontal top face to place the model there."
-msgstr "Klicken Sie zum Platzieren auf eine waagerechte Oberseite."
+msgstr "Zum Platzieren auf eine waagerechte Oberseite klicken."
 
 msgid "Pick a horizontal face that points up."
-msgstr "Wählen Sie eine waagerechte Fläche, die nach oben zeigt."
+msgstr "Eine waagerechte Fläche auswählen, die nach oben zeigt."
 
 msgid "No flat contact with the base. Pick a flat top face or change the offsets."
-msgstr "Kein flächiger Kontakt zur Basis. Wählen Sie eine ebene Oberseite oder ändern Sie den Versatz."
+msgstr "Das Modell liegt nicht flach auf der Basis. Eine ebene Oberseite wählen oder den Versatz ändern."
 
 msgid "A model is floating. Use Drop to Bed or Place on Model in Transform."
-msgstr "Ein Modell schwebt. Wählen Sie unter „Transformieren“ „Aufs Druckbett“ oder „Auf Modell setzen“."
+msgstr "Ein Modell schwebt. Unter „Transformieren“ auf „Aufs Druckbett“ oder „Auf Modell setzen“ klicken."
 
 msgid "A part is floating. Move it onto a flat surface or lower it to the bed."
-msgstr "Ein Teil schwebt. Setzen Sie es auf eine ebene Fläche oder senken Sie es auf das Druckbett ab."
+msgstr "Ein Teil schwebt. Das Teil auf eine ebene Fläche setzen oder bis zum Druckbett absenken."
 
 msgid "The models intersect. Change the position or use Combine Models to join them."
-msgstr "Die Modelle überschneiden sich. Ändern Sie die Position oder verbinden Sie sie mit „Modelle kombinieren“."
+msgstr "Die Modelle überschneiden sich. Die Position ändern oder die Modelle mit „Modelle kombinieren“ verbinden."
 
 msgid "Remove height settings from the models before stacking them."
-msgstr "Entfernen Sie die Höheneinstellungen der Modelle vor dem Stapeln."
+msgstr "Vor dem Stapeln die Höheneinstellungen der Modelle entfernen."
 
 msgid "Separate parts with modifiers before stacking them."
-msgstr "Trennen Sie Teile mit Modifikatoren vor dem Stapeln."
+msgstr "Teile mit Modifikatoren vor dem Stapeln trennen."
 
 msgid "Model bounds overlap. Arrange the plate or move the models apart."
-msgstr "Die Modelle überschneiden sich. Ordnen Sie die Platte an oder schieben Sie die Modelle auseinander."
+msgstr "Die Modelle überlappen sich. Die Platte neu anordnen oder die Modelle auseinanderschieben."
 
 msgid "A model extends beyond the print volume. Move it, scale it down or use another plate."
-msgstr "Ein Modell ragt aus dem Bauraum. Verschieben oder verkleinern Sie es oder verwenden Sie eine andere Platte."
+msgstr "Ein Modell ragt aus dem Bauraum. Das Modell verschieben, verkleinern oder eine andere Platte verwenden."
 
 msgid "No printable solid remains."
 msgstr "Es bleibt kein druckbarer Körper übrig."
@@ -324,8 +324,8 @@ msgstr "Schicht"
 msgid "Untitled"
 msgstr "Unbenannt"
 
-msgid "Install AnycubicSlicerNext to slice this plate."
-msgstr "Zum Slicen dieser Platte AnycubicSlicerNext installieren."
+msgid "Install Anycubic Slicer Next to slice this plate."
+msgstr "Zum Slicen dieser Platte Anycubic Slicer Next installieren."
 
 msgid "Z rotation %s°"
 msgstr "Z-Drehung %s°"
@@ -364,7 +364,7 @@ msgid "Operation Failed"
 msgstr "Vorgang fehlgeschlagen"
 
 msgid "Slicing plate…"
-msgstr "Platte wird geslict…"
+msgstr "Platte wird für den Druck vorbereitet…"
 
 msgid "Opening project…"
 msgstr "Projekt wird geöffnet…"
@@ -397,10 +397,10 @@ msgid "Project saved"
 msgstr "Projekt gespeichert"
 
 msgid "Export Sliced 3MF"
-msgstr "Geslicte 3MF-Datei exportieren"
+msgstr "Druckfertige 3MF-Datei exportieren"
 
 msgid "Sliced 3MF"
-msgstr "Geslicte 3MF-Datei"
+msgstr "Druckfertige 3MF-Datei"
 
 msgid "G-code"
 msgstr "G-Code"
@@ -427,7 +427,7 @@ msgid "Exporting…"
 msgstr "Export läuft…"
 
 msgid "Sliced 3MF exported"
-msgstr "Geslicte 3MF-Datei exportiert"
+msgstr "Druckfertige 3MF-Datei exportiert"
 
 msgid "G-code exported"
 msgstr "G-Code exportiert"
@@ -436,7 +436,7 @@ msgid "Save Changes?"
 msgstr "Änderungen speichern?"
 
 msgid "Save the project to keep your models and print settings."
-msgstr "Speichern Sie das Projekt, um Ihre Modelle und Druckeinstellungen zu behalten."
+msgstr "Das Projekt speichern, um Modelle und Druckeinstellungen zu behalten."
 
 msgid "Discard"
 msgstr "Verwerfen"
@@ -463,10 +463,10 @@ msgid "Post-process a Copy…"
 msgstr "Kopie nachbearbeiten…"
 
 msgid "Sliced 3MF…"
-msgstr "Geslicte 3MF-Datei…"
+msgstr "Druckfertige 3MF-Datei…"
 
 msgid "All Sliced Plates…"
-msgstr "Alle geslicten Platten…"
+msgstr "Alle druckfertigen Platten…"
 
 msgid "Generic 3MF…"
 msgstr "Standard-3MF…"
@@ -484,7 +484,7 @@ msgid "Separate STLs…"
 msgstr "Einzelne STL-Dateien…"
 
 msgid "Inspect G-code or Sliced 3MF…"
-msgstr "G-Code oder geslicte 3MF-Datei prüfen…"
+msgstr "G-Code oder druckfertige 3MF-Datei prüfen…"
 
 msgid "Calibration…"
 msgstr "Kalibrierung…"
@@ -519,8 +519,8 @@ msgstr "Tastenkürzel"
 msgid "Help and Diagnostics"
 msgstr "Hilfe und Diagnose"
 
-msgid "A native GNOME slicer for Anycubic 3D printers"
-msgstr "Eine native GNOME-Slicing-Anwendung für Anycubic-3D-Drucker"
+msgid "Prepare models for Anycubic 3D printers"
+msgstr "Modelle für Anycubic-3D-Drucker vorbereiten"
 
 msgid "About Slicer Klein"
 msgstr "Info zu Slicer Klein"
@@ -571,7 +571,7 @@ msgid "Assemble Models"
 msgstr "Modelle zusammensetzen"
 
 msgid "Use the selected model as the base. Parts keep their own colors and settings. Edit Parts and Modifiers lets you adjust each one later."
-msgstr "Das ausgewählte Modell dient als Basis. Die Teile behalten ihre Farben und Einstellungen. Unter „Teile und Modifikatoren bearbeiten“ können Sie sie später einzeln anpassen."
+msgstr "Das ausgewählte Modell ist die Basis. Jedes Teil behält seine Farben und Einstellungen. Unter „Teile und Modifikatoren bearbeiten“ lässt sich jedes Teil später einzeln anpassen."
 
 msgid "Other models"
 msgstr "Andere Modelle"
@@ -915,17 +915,17 @@ msgstr "Modelleinstellungen vergleichen…"
 msgid "Installation and Updates"
 msgstr "Installation und Aktualisierungen"
 
-msgid "Slicing engine"
-msgstr "Slicing-Engine"
+msgid "Slicing app"
+msgstr "Slicer"
 
-msgid "Profile bundle"
-msgstr "Profilpaket"
+msgid "Printer profiles"
+msgstr "Druckerprofile"
 
 msgid "Executable"
 msgstr "Programm"
 
-msgid "Local package index"
-msgstr "Lokaler Paketindex"
+msgid "Local package list"
+msgstr "Lokale Paketliste"
 
 msgid "Installed package"
 msgstr "Installiertes Paket"
@@ -933,11 +933,11 @@ msgstr "Installiertes Paket"
 msgid "Available package"
 msgstr "Verfügbares Paket"
 
-msgid "Slicer Klein uses the profiles and engine from Anycubic Slicer Next. Restart after updating them together."
-msgstr "Slicer Klein nutzt die Profile und die Engine von Anycubic Slicer Next. Aktualisieren Sie beide gemeinsam und starten Sie die App neu."
+msgid "Slicer Klein uses Anycubic Slicer Next to slice models and load printer profiles. Restart Slicer Klein after an update."
+msgstr "Slicer Klein nutzt die Druckerprofile von Anycubic Slicer Next und ruft die App zum Slicen auf. Nach einem Update Slicer Klein neu starten."
 
-msgid "The index may be out of date. Use the system software updater to refresh it and install updates."
-msgstr "Der Index ist möglicherweise veraltet. Verwenden Sie die Softwareverwaltung Ihres Systems zum Aktualisieren des Index und der Pakete."
+msgid "The package list may be out of date. Refresh it and install updates with your system’s software manager."
+msgstr "Die Paketliste ist möglicherweise veraltet. Die Liste über die Softwareverwaltung aktualisieren und verfügbare Updates installieren."
 
 msgid "LAN Printers"
 msgstr "LAN-Drucker"
@@ -1099,7 +1099,7 @@ msgid "Test"
 msgstr "Test"
 
 msgid "What to look for"
-msgstr "Worauf Sie achten sollten"
+msgstr "Wichtige Hinweise"
 
 msgid "Middle value"
 msgstr "Mittlerer Wert"
@@ -1327,10 +1327,10 @@ msgid "Unknown state"
 msgstr "Unbekannter Status"
 
 msgid "Enter private IPv4 addresses separated by spaces."
-msgstr "Geben Sie private IPv4-Adressen durch Leerzeichen getrennt ein."
+msgstr "Private IPv4-Adressen eingeben, durch Leerzeichen getrennt."
 
 msgid "Enter up to 16 local printer addresses."
-msgstr "Geben Sie bis zu 16 lokale Druckeradressen ein."
+msgstr "Bis zu 16 lokale Druckeradressen eingeben."
 
 msgid "Could not save printer preferences."
 msgstr "Die Druckereinstellungen konnten nicht gespeichert werden."
@@ -1339,7 +1339,7 @@ msgid "Local network"
 msgstr "Lokales Netzwerk"
 
 msgid "On the printer, turn on Settings → Network → LAN Mode. This disconnects Anycubic cloud services. Use a trusted network."
-msgstr "Aktivieren Sie am Drucker Einstellungen → Netzwerk → LAN-Modus. Dadurch wird die Verbindung zur Anycubic-Cloud getrennt. Verwenden Sie ein vertrauenswürdiges Netzwerk."
+msgstr "Am Drucker unter „Einstellungen → Netzwerk“ den LAN-Modus einschalten. Das trennt die Verbindung zur Anycubic-Cloud. Nur in einem vertrauenswürdigen Netzwerk verwenden."
 
 msgid "Find Printers"
 msgstr "Drucker suchen"
@@ -1348,7 +1348,7 @@ msgid "Connect by IP"
 msgstr "Über IP-Adresse verbinden"
 
 msgid "For several printers, separate their addresses with spaces."
-msgstr "Trennen Sie die Adressen mehrerer Drucker durch Leerzeichen."
+msgstr "Mehrere Druckeradressen durch Leerzeichen trennen."
 
 msgid "Print History"
 msgstr "Druckverlauf"
@@ -1357,7 +1357,7 @@ msgid "Jobs accepted from this computer"
 msgstr "Angenommene Aufträge von diesem Computer"
 
 msgid "Enter a local printer address."
-msgstr "Geben Sie eine lokale Druckeradresse ein."
+msgstr "Eine lokale Druckeradresse eingeben."
 
 msgid "Check the Address"
 msgstr "Adresse prüfen"
@@ -1369,13 +1369,13 @@ msgid "Checking LAN printers…"
 msgstr "LAN-Drucker werden geprüft…"
 
 msgid "Slice again before sending."
-msgstr "Slicen Sie die Platte vor dem Senden erneut."
+msgstr "Die Platte vor dem Senden erneut slicen."
 
 msgid "No Printers Found"
 msgstr "Keine Drucker gefunden"
 
 msgid "Check LAN mode and enter the IP address shown on the printer."
-msgstr "Prüfen Sie den LAN-Modus und geben Sie die am Drucker angezeigte IP-Adresse ein."
+msgstr "Den LAN-Modus prüfen und die IP-Adresse vom Druckerdisplay eingeben."
 
 msgid "Choose Printer"
 msgstr "Drucker auswählen"
@@ -1387,19 +1387,19 @@ msgid "Printer Mismatch"
 msgstr "Falscher Drucker"
 
 msgid "Choose a printer that matches this plate."
-msgstr "Wählen Sie einen Drucker, der zu dieser Platte passt."
+msgstr "Einen passenden Drucker für diese Platte auswählen."
 
 msgid "The printer must be idle before you can send this plate."
-msgstr "Sie können diese Platte erst senden, wenn der Drucker bereit ist."
+msgstr "Die Platte lässt sich erst senden, wenn der Drucker frei ist."
 
 msgid "No filament information in this slice. Export G-code for USB printing."
-msgstr "Filamentinformationen fehlen. Exportieren Sie den G-Code für den Druck über USB."
+msgstr "Die Filamentangaben fehlen. Für den Druck über USB den G-Code exportieren."
 
 msgid "LAN printing supports one external spool or up to four slots on the first ACE. Use USB for other jobs."
-msgstr "Der LAN-Druck unterstützt eine externe Spule oder bis zu vier Plätze im ersten ACE. Verwenden Sie für andere Aufträge USB."
+msgstr "Der LAN-Druck unterstützt eine externe Spule oder bis zu vier Plätze im ersten ACE. Für andere Aufträge USB verwenden."
 
 msgid "Load one PLA spool for each color in the first ACE, then check the printer again."
-msgstr "Legen Sie für jede Farbe eine PLA-Spule in das erste ACE ein und prüfen Sie den Drucker erneut."
+msgstr "Für jede Farbe eine PLA-Spule ins erste ACE einlegen und den Drucker erneut prüfen."
 
 msgid "Review Print"
 msgstr "Druck prüfen"
@@ -1411,10 +1411,10 @@ msgid "Prime tower position"
 msgstr "Position des Reinigungsturms"
 
 msgid "Match the PLA spools available on your printer. Set slot 1 in Print Setup."
-msgstr "Ordnen Sie die verfügbaren PLA-Spulen Ihres Druckers zu. Legen Sie Platz 1 in den Druckeinstellungen fest."
+msgstr "Die PLA-Spulen am Drucker zuordnen. Platz 1 unter „Druckeinstellungen“ festlegen."
 
 msgid "Review the printer defaults before slicing. You can save a replacement setup from the main menu."
-msgstr "Prüfen Sie vor dem Slicen die Druckervorgaben. Im Hauptmenü können Sie neue Druckeinstellungen speichern."
+msgstr "Vor dem Slicen die Druckervorgaben prüfen. Neue Druckeinstellungen lassen sich im Hauptmenü speichern."
 
 msgid "Slicing warning"
 msgstr "Warnung beim Slicen"
@@ -1423,7 +1423,7 @@ msgid "Filament source"
 msgstr "Filamentquelle"
 
 msgid "Match each color to a loaded spool. Only slots with the correct material are listed."
-msgstr "Ordnen Sie jeder Farbe eine eingelegte Spule zu. Nur Plätze mit passendem Material werden angezeigt."
+msgstr "Jeder Farbe eine eingelegte Spule zuordnen. Die Liste zeigt nur Plätze mit passendem Material."
 
 msgid "Choose a spool"
 msgstr "Spule auswählen"
@@ -1441,7 +1441,7 @@ msgid "Before starting"
 msgstr "Vor dem Start"
 
 msgid "The printer will download this plate and start heating. Stay nearby to check the first layer."
-msgstr "Der Drucker lädt die Platte herunter und beginnt mit dem Aufheizen. Bleiben Sie in der Nähe und prüfen Sie die erste Schicht."
+msgstr "Der Drucker lädt die Daten für diese Platte herunter und heizt auf. In der Nähe bleiben und die erste Schicht prüfen."
 
 msgid "Bed clear, nozzle and spools checked"
 msgstr "Druckbett frei, Düse und Spulen geprüft"
@@ -1468,13 +1468,13 @@ msgid "Accepted jobs"
 msgstr "Angenommene Aufträge"
 
 msgid "The last 30 starts from this computer. Check the printer for completion."
-msgstr "Die letzten 30 Druckstarts von diesem Computer. Prüfen Sie am Drucker, ob ein Druck abgeschlossen ist."
+msgstr "Die letzten 30 Druckstarts von diesem Computer. Am Drucker prüfen, ob der Druck fertig ist."
 
 msgid "No local prints yet"
 msgstr "Noch keine lokalen Drucke"
 
 msgid "Choose Print in Preview to send a plate."
-msgstr "Wählen Sie in der Vorschau „Drucken“, um eine Platte zu senden."
+msgstr "Zum Senden einer Platte in der Vorschau auf „Drucken“ klicken."
 
 msgid "Printer Camera"
 msgstr "Druckerkamera"
@@ -1510,7 +1510,7 @@ msgid "Pause"
 msgstr "Pausieren"
 
 msgid "The printer or the active job changed. Check the printer again."
-msgstr "Der Drucker oder der aktive Auftrag hat sich geändert. Prüfen Sie den Drucker erneut."
+msgstr "Der Drucker oder der laufende Auftrag hat sich geändert. Den Drucker erneut prüfen."
 
 msgid "Loaded Spools"
 msgstr "Eingelegte Spulen"
@@ -1519,7 +1519,7 @@ msgid "No spools reported."
 msgstr "Der Drucker hat keine Spulen gemeldet."
 
 msgid "Apply reported colors to the project. This will require a new slice."
-msgstr "Übernehmen Sie die gemeldeten Farben ins Projekt. Danach müssen Sie erneut slicen."
+msgstr "Die am Drucker erkannten Farben ins Projekt übernehmen. Danach die Platte erneut slicen."
 
 msgid "Reported spool"
 msgstr "Gemeldete Spule"
@@ -1567,40 +1567,40 @@ msgid " min"
 msgstr " Min."
 
 msgid "Spools changed. Reopen Loaded Spools to see the new assignments."
-msgstr "Die Spulen haben sich geändert. Öffnen Sie „Eingelegte Spulen“ erneut, um die neue Zuordnung zu sehen."
+msgstr "Die Spulen haben sich geändert. „Eingelegte Spulen“ erneut öffnen, um die neue Zuordnung zu sehen."
 
 msgid "Assign each color to a different project slot."
-msgstr "Ordnen Sie jede Farbe einem anderen Platz im Projekt zu."
+msgstr "Jeder Farbe einen eigenen Platz im Projekt zuordnen."
 
 msgid "Connection Lost"
 msgstr "Verbindung verloren"
 
 msgid "Turn on LAN Mode on the printer, then check its address again."
-msgstr "Aktivieren Sie den LAN-Modus am Drucker und prüfen Sie die Adresse erneut."
+msgstr "Am Drucker den LAN-Modus einschalten und die Adresse erneut prüfen."
 
 msgid "The printer is busy or reports an error. Check its screen before trying again."
-msgstr "Der Drucker ist beschäftigt oder meldet einen Fehler. Prüfen Sie vor einem erneuten Versuch das Druckerdisplay."
+msgstr "Der Drucker ist beschäftigt oder meldet einen Fehler. Vor dem nächsten Versuch das Druckerdisplay prüfen."
 
 msgid "The filament changed or a slot is empty. Check the spools and choose again."
-msgstr "Das Filament hat sich geändert oder ein Platz ist leer. Prüfen Sie die Spulen und wählen Sie erneut."
+msgstr "Das Filament hat sich geändert oder ein Platz ist leer. Spulen prüfen und erneut auswählen."
 
 msgid ". Check the printer screen before sending again."
-msgstr ". Prüfen Sie vor dem erneuten Senden das Druckerdisplay."
+msgstr ". Vor dem erneuten Senden das Druckerdisplay prüfen."
 
 msgid "The G-code does not match the reviewed setup. Slice the plate again."
-msgstr "Der G-Code passt nicht zu den geprüften Einstellungen. Slicen Sie die Platte erneut."
+msgstr "Der G-Code passt nicht zu den geprüften Einstellungen. Die Platte erneut slicen."
 
 msgid "No confirmation from the printer. Check the printer screen before trying again. The job may already be running."
-msgstr "Keine Bestätigung vom Drucker. Prüfen Sie vor einem erneuten Versuch das Druckerdisplay. Der Auftrag läuft möglicherweise bereits."
+msgstr "Der Drucker hat den Auftrag nicht bestätigt. Der Druck läuft möglicherweise schon. Vor dem nächsten Versuch das Druckerdisplay prüfen."
 
 msgid "Cannot reach the printer. Check its address and LAN mode, then try again."
-msgstr "Drucker nicht erreichbar. Prüfen Sie die Adresse und den LAN-Modus und versuchen Sie es erneut."
+msgstr "Der Drucker ist nicht erreichbar. Adresse und LAN-Modus prüfen und erneut versuchen."
 
 msgid "4. Print the plate"
 msgstr "4. Platte drucken"
 
-msgid "Use Export G-code for USB. For LAN printing, select a printer in the header, then choose Print in Preview and check the spools."
-msgstr "Für USB wählen Sie „G-Code exportieren“. Für den LAN-Druck wählen Sie einen Drucker in der Kopfleiste, dann in der Vorschau „Drucken“ und prüfen die Spulen."
+msgid "For USB, choose Export G-code. To print over the network, select a printer at the top of the window, choose Print in Preview and check the spools."
+msgstr "Für USB „G-Code exportieren“ wählen. Für den Druck im Netzwerk oben den Drucker auswählen, in der Vorschau auf „Drucken“ klicken und die Spulen prüfen."
 
 msgid "Print…"
 msgstr "Drucken…"
@@ -1648,7 +1648,7 @@ msgid "Too large for this printer. Resize or cut before slicing."
 msgstr "Zu groß für diesen Drucker. Vor dem Slicen verkleinern oder teilen."
 
 msgid "Click a flat face in the preview to place the center."
-msgstr "Klicken Sie in der Vorschau auf eine ebene Fläche, um den Mittelpunkt festzulegen."
+msgstr "Für den Mittelpunkt in der Vorschau auf eine ebene Fläche klicken."
 
 msgid "No geometry remains."
 msgstr "Es bleibt keine Geometrie übrig."
@@ -1666,7 +1666,7 @@ msgid "3D design preview"
 msgstr "3D-Vorschau des Entwurfs"
 
 msgid "Wait for the design preview."
-msgstr "Warten Sie auf die Entwurfsvorschau."
+msgstr "Auf die Vorschau des Entwurfs warten."
 
 msgid "Placement"
 msgstr "Platzierung"
@@ -1675,7 +1675,7 @@ msgid "Dark blue marks the edited surfaces. Offsets start at the center of the c
 msgstr "Bearbeitete Flächen sind dunkelblau. Der Versatz wird von der Mitte der gewählten Seite oder vom angeklickten Punkt aus gemessen."
 
 msgid "No flat base. Try Place Face on Bed or check supports before printing."
-msgstr "Keine ebene Auflagefläche. Legen Sie eine Fläche auf das Druckbett oder prüfen Sie die Stützstrukturen vor dem Druck."
+msgstr "Keine ebene Auflagefläche. „Fläche auf Druckbett legen“ wählen oder vor dem Drucken die Stützen prüfen."
 
 msgid "Face"
 msgstr "Fläche"
@@ -1693,7 +1693,7 @@ msgid "Rotation (°)"
 msgstr "Drehung (°)"
 
 msgid "Create a solid in millimetres."
-msgstr "Erstellen Sie einen Körper in Millimetern."
+msgstr "Einen Körper mit Maßen in Millimetern erstellen."
 
 msgid "Operation"
 msgstr "Aktion"
@@ -1852,7 +1852,7 @@ msgid "Combine models"
 msgstr "Modelle kombinieren"
 
 msgid "The base supplies the filament and settings. Use Assemble Models to keep separate materials."
-msgstr "Filament und Einstellungen stammen vom Basismodell. Mit „Modelle zusammensetzen“ behalten Sie unterschiedliche Materialien bei."
+msgstr "Das Basismodell gibt Filament und Einstellungen vor. Um unterschiedliche Materialien zu behalten, „Modelle zusammensetzen“ wählen."
 
 msgid "Base model"
 msgstr "Basismodell"
@@ -1894,10 +1894,10 @@ msgid "Z (mm)"
 msgstr "Z (mm)"
 
 msgid "Separate the assembly before editing its individual solids."
-msgstr "Trennen Sie die Baugruppe, bevor Sie einzelne Körper bearbeiten."
+msgstr "Vor dem Bearbeiten einzelner Körper die Baugruppe trennen."
 
 msgid "This operation needs a closed mesh. Check for open edges in Model Details."
-msgstr "Diese Aktion erfordert ein geschlossenes Netz. Prüfen Sie die Modelldetails auf offene Kanten."
+msgstr "Dafür muss das Netz geschlossen sein. Unter „Modelldetails“ auf offene Kanten prüfen."
 
 msgid "The result is empty or too large."
 msgstr "Das Ergebnis ist leer oder zu groß."
@@ -1906,19 +1906,19 @@ msgid "Invalid geometry."
 msgstr "Ungültige Geometrie."
 
 msgid "No solid remains. Check the dimensions and overlap."
-msgstr "Es bleibt kein Körper übrig. Prüfen Sie die Abmessungen und die Überlappung."
+msgstr "Es bleibt kein Körper übrig. Maße und Überlappung prüfen."
 
 msgid "No closed outlines to extrude."
 msgstr "Keine geschlossenen Konturen zum Extrudieren vorhanden."
 
 msgid "Enter positive dimensions."
-msgstr "Geben Sie positive Abmessungen ein."
+msgstr "Maße größer als null eingeben."
 
 msgid "Unknown shape."
 msgstr "Unbekannte Form."
 
 msgid "Enter a short line of text."
-msgstr "Geben Sie eine kurze Textzeile ein."
+msgstr "Eine kurze Textzeile eingeben."
 
 msgid "Combined mesh is too large."
 msgstr "Das kombinierte Netz ist zu groß."
@@ -1927,10 +1927,10 @@ msgid "Combined"
 msgstr "Kombiniert"
 
 msgid "A cutter misses the base. Center it or change the offsets."
-msgstr "Ein Schneidkörper verfehlt das Basismodell. Zentrieren Sie ihn oder ändern Sie den Versatz."
+msgstr "Ein Schneidkörper trifft das Basismodell nicht. Den Schneidkörper zentrieren oder den Versatz ändern."
 
 msgid "The solids do not join. Move them together or choose Group as one mesh."
-msgstr "Die Körper berühren sich nicht ausreichend. Rücken Sie sie zusammen oder wählen Sie „Als ein Netz gruppieren“."
+msgstr "Die Körper lassen sich nicht verbinden. Näher zusammenrücken oder „Als ein Netz gruppieren“ wählen."
 
 msgid "The cut must pass through the model."
 msgstr "Der Schnitt muss durch das Modell verlaufen."
@@ -1945,64 +1945,64 @@ msgid "Use a corner radius no larger than half the shorter side."
 msgstr "Der Eckradius darf höchstens halb so groß wie die kürzere Seite sein."
 
 msgid "Enter dimensions between 0 and 1,000 mm."
-msgstr "Geben Sie Maße zwischen 0 und 1.000 mm ein."
+msgstr "Maße zwischen 0 und 1.000 mm eingeben."
 
 msgid "The wall must be thinner than half the diameter."
 msgstr "Die Wandstärke muss kleiner als der halbe Durchmesser sein."
 
 msgid "Reduce the wall thickness to leave room inside the tray."
-msgstr "Verringern Sie die Wandstärke, damit im Inneren der Schale Platz bleibt."
+msgstr "Die Wände dünner machen, damit in der Schale Platz bleibt."
 
 msgid "Make the tag wider than its depth and leave at least 1 mm around the hole."
-msgstr "Der Anhänger muss breiter als tief sein. Lassen Sie mindestens 1 mm Rand um das Loch."
+msgstr "Der Anhänger muss breiter als tief sein. Um das Loch mindestens 1 mm Rand lassen."
 
 msgid "Choose a shape."
-msgstr "Wählen Sie eine Form."
+msgstr "Eine Form auswählen."
 
 msgid "Choose a face."
-msgstr "Wählen Sie eine Fläche."
+msgstr "Eine Fläche auswählen."
 
 msgid "Choose a flat face with a larger area."
-msgstr "Wählen Sie eine größere ebene Fläche."
+msgstr "Eine größere ebene Fläche auswählen."
 
 msgid "Check the position and rotation."
-msgstr "Prüfen Sie Position und Drehung."
+msgstr "Position und Drehung prüfen."
 
 msgid "The tool needs a solid outline."
 msgstr "Das Werkzeug benötigt eine geschlossene Kontur."
 
 msgid "Move the text closer to the center of the face."
-msgstr "Verschieben Sie den Text zur Flächenmitte."
+msgstr "Den Text näher zur Mitte der Fläche verschieben."
 
 msgid "The shape misses the model. Pick a flat face or move it closer to the center."
-msgstr "Die Form verfehlt das Modell. Wählen Sie eine ebene Fläche oder verschieben Sie die Form zur Mitte."
+msgstr "Die Form trifft das Modell nicht. Eine ebene Fläche wählen oder die Form näher zur Mitte verschieben."
 
 msgid "Part of the design would float. Move it onto a flat surface or make it smaller."
-msgstr "Ein Teil des Entwurfs würde frei schweben. Verschieben Sie ihn auf eine ebene Fläche oder verkleinern Sie ihn."
+msgstr "Ein Teil des Entwurfs würde frei schweben. Den Entwurf auf eine ebene Fläche verschieben oder verkleinern."
 
 msgid "The shape is inside the model. Pick a different face."
-msgstr "Die Form liegt im Modell. Wählen Sie eine andere Fläche."
+msgstr "Die Form liegt im Modell. Eine andere Fläche auswählen."
 
 msgid "Choose 2 to 12 pieces."
-msgstr "Wählen Sie 2 bis 12 Teile."
+msgstr "2 bis 12 Teile auswählen."
 
 msgid "Click a surface to mark point A"
-msgstr "Klicken Sie auf eine Fläche, um Punkt A zu markieren"
+msgstr "Auf eine Fläche klicken, um Punkt A zu markieren"
 
 msgid "Click a surface to mark point B"
-msgstr "Klicken Sie auf eine Fläche, um Punkt B zu markieren"
+msgstr "Auf eine Fläche klicken, um Punkt B zu markieren"
 
 msgid "Click to measure again"
 msgstr "Für eine neue Messung klicken"
 
-msgid "Match your exact nozzle and filament. Open a file or try the key tag."
-msgstr "Wählen Sie die passende Düse und das Filament aus. Öffnen Sie eine Datei oder probieren Sie den Schlüsselanhänger aus."
+msgid "Match Print Setup to the nozzle and filament in your printer. Open a file or try the key tag."
+msgstr "Unter „Druckeinstellungen“ die eingebaute Düse und das eingelegte Filament auswählen. Eine Datei öffnen oder den Schlüsselanhänger ausprobieren."
 
-msgid "Shift-click two models and choose Design → Assemble Models to create a movable group."
-msgstr "Klicken Sie mit gedrückter Umschalttaste auf zwei Modelle und wählen Sie „Entwerfen → Modelle zusammensetzen“, um sie gemeinsam zu bewegen."
+msgid "To move two models together, Shift-click both and choose Design → Assemble Models."
+msgstr "Mit gedrückter Umschalttaste auf zwei Modelle klicken und „Entwerfen → Modelle zusammensetzen“ wählen. Dann lassen sich beide zusammen verschieben."
 
-msgid "Drag to move. Shift-click to select more models. Open Design to add shapes, cut or measure."
-msgstr "Ziehen Sie Modelle zum Verschieben. Wählen Sie mit Umschalt und Klick weitere Modelle aus. Unter „Entwerfen“ können Sie Formen hinzufügen, schneiden und messen."
+msgid "Drag a model to move it. Shift-click to select more models. Open Design to add shapes, cut or measure."
+msgstr "Modelle durch Ziehen verschieben. Mit gedrückter Umschalttaste weitere Modelle anklicken. Unter „Entwerfen“ lassen sich Formen hinzufügen, Modelle schneiden und Abstände messen."
 
 msgid "Allow Local Agent?"
 msgstr "Lokalen Agenten zulassen?"
@@ -2011,7 +2011,7 @@ msgid "Share this window"
 msgstr "Dieses Fenster freigeben"
 
 msgid "A local process wants to read this window, including future projects. Allow only an agent you just started. Turn off Agent Sharing to disconnect."
-msgstr "Ein lokaler Prozess möchte dieses Fenster einschließlich künftiger Projekte lesen. Lassen Sie nur einen gerade gestarteten Agenten zu. Schalten Sie die Agentenfreigabe aus, um die Verbindung zu trennen."
+msgstr "Ein Programm auf diesem Computer möchte dieses Fenster auslesen, auch bei später geöffneten Projekten. Nur zulassen, wenn der Agent gerade selbst gestartet wurde. Zum Trennen die Agentenfreigabe ausschalten."
 
 msgid "Process ID"
 msgstr "Prozess-ID"
@@ -2023,7 +2023,7 @@ msgid "Request LAN checks and printer dialogs"
 msgstr "LAN-Prüfungen und Druckerdialoge anfordern"
 
 msgid "Review prints and confirm printer controls here."
-msgstr "Prüfen Sie hier Druckaufträge und bestätigen Sie die Druckersteuerung."
+msgstr "Hier Druckaufträge prüfen und Befehle an den Drucker bestätigen."
 
 msgid "Allow unattended printing"
 msgstr "Unbeaufsichtigtes Drucken erlauben"
@@ -2032,13 +2032,13 @@ msgid "Match ACE colors"
 msgstr "ACE-Farben abgleichen"
 
 msgid "Allow one start without another prompt. Check the bed, nozzle and spools first. Heating can start immediately."
-msgstr "Einen Druckstart ohne weitere Rückfrage erlauben. Prüfen Sie vorher Druckbett, Düse und Spulen. Der Drucker kann sofort aufheizen."
+msgstr "Einen Druckstart ohne weitere Rückfrage erlauben. Vorher Druckbett, Düse und Spulen prüfen. Der Drucker kann sofort aufheizen."
 
 msgid "This printer profile does not support LAN printing."
 msgstr "Dieses Druckerprofil unterstützt das Drucken im LAN nicht."
 
 msgid "Connect to the printer through LAN Printers in this window first."
-msgstr "Verbinden Sie sich zuerst in diesem Fenster über „LAN-Drucker“ mit dem Drucker."
+msgstr "Zuerst in diesem Fenster über „LAN-Drucker“ eine Verbindung zum Drucker herstellen."
 
 msgid "Exchange directory (optional)"
 msgstr "Austauschordner (optional)"
@@ -2050,13 +2050,13 @@ msgid "Choose Exchange Folder"
 msgstr "Austauschordner auswählen"
 
 msgid "Use a dedicated folder. The agent can import files and save copies there."
-msgstr "Verwenden Sie einen eigenen Ordner. Der Agent kann dort Dateien importieren und Kopien speichern."
+msgstr "Einen eigenen Ordner für den Agenten auswählen. Dort kann er Dateien importieren und Kopien speichern."
 
 msgid "Allow Access"
 msgstr "Zugriff zulassen"
 
 msgid "Choose an existing folder."
-msgstr "Wählen Sie einen vorhandenen Ordner aus."
+msgstr "Einen vorhandenen Ordner auswählen."
 
 msgid "Could not share this window."
 msgstr "Dieses Fenster konnte nicht freigegeben werden."
@@ -2071,7 +2071,7 @@ msgid "Share with an Agent"
 msgstr "Für einen Agenten freigeben"
 
 msgid "Close this dialog, then ask your agent to connect to this window ID."
-msgstr "Schließen Sie diesen Dialog und bitten Sie Ihren Agenten, sich mit dieser Fenster-ID zu verbinden."
+msgstr "Diesen Dialog schließen. Dann den Agenten bitten, sich über diese Fenster-ID zu verbinden."
 
 msgid "Agent Sharing"
 msgstr "Agentenfreigabe"
@@ -2080,7 +2080,7 @@ msgid "The printer hasn’t reported a camera light."
 msgstr "Der Drucker hat keine Kamerabeleuchtung gemeldet."
 
 msgid "No camera detected. Check the camera cable."
-msgstr "Keine Kamera erkannt. Prüfen Sie das Kamerakabel."
+msgstr "Keine Kamera erkannt. Das Kamerakabel prüfen."
 
 msgid "The printer hasn’t reported a camera."
 msgstr "Der Drucker hat keine Kamera gemeldet."
@@ -2088,8 +2088,8 @@ msgstr "Der Drucker hat keine Kamera gemeldet."
 msgid "Show Printer Camera"
 msgstr "Druckerkamera anzeigen"
 
-msgid "Camera video is unavailable in this installation."
-msgstr "Das Kamerabild ist in dieser Installation nicht verfügbar."
+msgid "This version of Slicer Klein can’t show the printer camera."
+msgstr "Diese Version von Slicer Klein kann das Kamerabild nicht anzeigen."
 
 msgid "Camera Light"
 msgstr "Kamerabeleuchtung"
@@ -2098,7 +2098,7 @@ msgid "The printer refused the light change."
 msgstr "Der Drucker hat die Änderung der Beleuchtung abgelehnt."
 
 msgid "Light change unconfirmed. Check the printer."
-msgstr "Änderung der Beleuchtung unbestätigt. Prüfen Sie den Drucker."
+msgstr "Der Drucker hat die Änderung der Beleuchtung nicht bestätigt. Das Licht am Drucker prüfen."
 
 msgid "Leave Fullscreen (Esc)"
 msgstr "Vollbild verlassen (Esc)"
@@ -2116,76 +2116,76 @@ msgid "Camera Not Detected"
 msgstr "Keine Kamera erkannt"
 
 msgid "Check the camera cable, then reconnect to the printer."
-msgstr "Prüfen Sie das Kamerakabel und verbinden Sie sich erneut mit dem Drucker."
+msgstr "Das Kamerakabel prüfen und die Verbindung zum Drucker erneut herstellen."
 
 msgid "Video Unavailable"
 msgstr "Video nicht verfügbar"
 
 msgid "Close other camera viewers and try again."
-msgstr "Schließen Sie andere Kameraprogramme und versuchen Sie es erneut."
+msgstr "Andere Programme schließen, die die Kamera nutzen, und erneut versuchen."
 
 msgid "Cannot Reach Camera"
 msgstr "Kamera nicht erreichbar"
 
 msgid "Choose Reconnect in the bottom-right printer actions menu."
-msgstr "Wählen Sie unten rechts im Menü „Druckeraktionen“ die Option „Erneut verbinden“."
+msgstr "Unten rechts im Menü „Druckeraktionen“ auf „Erneut verbinden“ klicken."
 
 msgid "Check the printer’s network connection and try again."
-msgstr "Prüfen Sie die Netzwerkverbindung des Druckers und versuchen Sie es erneut."
+msgstr "Die Netzwerkverbindung des Druckers prüfen und erneut versuchen."
 
 msgid "Video Playback Unavailable"
 msgstr "Videowiedergabe nicht verfügbar"
 
 msgid "Install GStreamer support for GTK and try again."
-msgstr "Installieren Sie die GStreamer-Unterstützung für GTK und versuchen Sie es erneut."
+msgstr "Die GStreamer-Unterstützung für GTK installieren und erneut versuchen."
 
 msgid "Cannot Play Video"
 msgstr "Video kann nicht wiedergegeben werden"
 
 msgid "Try again. If the problem continues, check that your system supports the camera’s video format."
-msgstr "Versuchen Sie es erneut. Prüfen Sie bei anhaltenden Problemen, ob Ihr System das Videoformat der Kamera unterstützt."
+msgstr "Erneut versuchen. Bleibt das Problem bestehen, prüfen, ob der Computer das Videoformat der Kamera unterstützt."
 
 msgid "Video Interrupted"
 msgstr "Video unterbrochen"
 
 msgid "The camera stopped sending frames. Try again to resume."
-msgstr "Die Kamera sendet keine Bilder mehr. Versuchen Sie es erneut, um die Wiedergabe fortzusetzen."
+msgstr "Die Kamera sendet keine Bilder mehr. Für die Wiedergabe auf „Erneut versuchen“ klicken."
 
 msgid "Print review expired. Check the plate and printer again."
-msgstr "Die Druckfreigabe ist abgelaufen. Überprüfen Sie die Platte und den Drucker erneut."
+msgstr "Die Druckfreigabe ist abgelaufen. Platte und Drucker erneut prüfen."
 
 msgid "Too many plates."
 msgstr "Zu viele Druckplatten."
 
 msgid "Keep one plate and unlock before removing."
-msgstr "Mindestens eine Druckplatte muss erhalten bleiben. Entsperren Sie die Druckplatte vor dem Entfernen."
+msgstr "Mindestens eine Platte muss bleiben. Die Platte vor dem Entfernen entsperren."
 
 msgid "Unknown plate index."
 msgstr "Unbekannter Druckplattenindex."
 
 msgid "Choose a valid layer and at most one action."
-msgstr "Wählen Sie eine gültige Schicht und höchstens eine Aktion."
+msgstr "Eine gültige Schicht und höchstens eine Aktion auswählen."
 
 msgid "No populated plates."
 msgstr "Alle Druckplatten sind leer."
 
 msgid "Document changed since slicing started. Slice again."
-msgstr "Das Dokument wurde während des Slicens geändert. Slicen Sie erneut."
+msgstr "Das Projekt hat sich während des Slicens geändert. Erneut slicen."
 
 msgid "Incomplete slice batch."
-msgstr "Nicht alle Druckplatten wurden vollständig geslict."
+msgstr "Für mindestens eine Platte fehlen Druckdaten."
 
 msgid "Slice inputs changed. Slice again."
-msgstr "Die Eingaben haben sich geändert. Slicen Sie erneut."
+msgstr "Die Eingaben haben sich geändert. Erneut slicen."
 
-msgid "STEP import is unavailable on this platform. Choose an STL, OBJ or 3MF file."
-msgstr "Auf dieser Plattform ist kein STEP-Import möglich. Wähle eine STL-, OBJ- oder 3MF-Datei."
+msgid "This version of Slicer Klein can’t open STEP files. Choose an STL, OBJ or 3MF file."
+msgstr "Diese Version von Slicer Klein kann keine STEP-Dateien öffnen. Eine STL-, OBJ- oder 3MF-Datei wählen."
 
 msgid "Install the slicer-klein-step package to import STEP and STP files."
-msgstr "Installieren Sie das Paket slicer-klein-step, um STEP- und STP-Dateien zu importieren."
+msgstr "Für STEP- und STP-Dateien das Paket slicer-klein-step installieren."
 
 msgid "Could not convert this STEP file. Check the CAD model and slicer-klein-step installation."
-msgstr "Die STEP-Datei konnte nicht konvertiert werden. Prüfen Sie das CAD-Modell und die Installation von slicer-klein-step."
+msgstr "Die STEP-Datei lässt sich nicht umwandeln. Das CAD-Modell und die Installation von slicer-klein-step prüfen."
 
 msgid "Disconnect without stopping the print"
 msgstr "Verbindung trennen und Druck fortsetzen"
@@ -2241,25 +2241,28 @@ msgid "Checked %s"
 msgstr "Geprüft um %s"
 
 msgid "Cannot create a file here. Check the folder and its permissions."
-msgstr "Hier kann keine Datei angelegt werden. Prüfe den Ordner und seine Zugriffsrechte."
+msgstr "Hier lässt sich keine Datei anlegen. Ordner und Schreibrechte prüfen."
 
 msgid "Could not finish writing the file. The previous version is unchanged."
 msgstr "Die Datei konnte nicht fertig geschrieben werden. Die vorherige Version ist unverändert."
 
 msgid "A model has an invalid position, rotation or scale. Check its values in Transform."
-msgstr "Ein Modell hat eine ungültige Position, Drehung oder Skalierung. Prüfe die Werte unter Transformieren."
+msgstr "Ein Modell hat eine ungültige Position, Drehung oder Skalierung. Die Werte unter „Transformieren“ prüfen."
+
+msgid "Slicer Klein can’t read the report from Anycubic Slicer Next."
+msgstr "Slicer Klein kann den Bericht von Anycubic Slicer Next nicht lesen."
 
 msgid "The post-processing program timed out."
-msgstr "Das Zeitlimit für das Nachbearbeitungsprogramm wurde überschritten."
+msgstr "Die Nachbearbeitung hat zu lange gedauert."
 
-msgid "The sliced 3MF does not contain the previewed G-code."
-msgstr "Die geslicte 3MF-Datei enthält nicht den G-Code aus der Vorschau."
+msgid "The G-code in the 3MF file doesn’t match the preview."
+msgstr "Der G-Code in der 3MF-Datei stimmt nicht mit der Vorschau überein."
 
-msgid "The slicing engine did not provide a warning report. Review the preview before printing."
-msgstr "Die Slicing-Engine hat keinen Warnbericht ausgegeben. Prüfe vor dem Drucken die Vorschau."
+msgid "Warnings from Anycubic Slicer Next may be missing. Check the preview before printing."
+msgstr "Warnungen von Anycubic Slicer Next können fehlen. Vor dem Drucken die Vorschau prüfen."
 
-msgid "The slicing engine stopped unexpectedly. Try again or check its installation."
-msgstr "Die Slicing-Engine wurde unerwartet beendet. Versuche es erneut oder prüfe die Installation."
+msgid "Anycubic Slicer Next quit unexpectedly. Try again or check the installation."
+msgstr "Anycubic Slicer Next wurde unerwartet beendet. Erneut versuchen oder die Installation prüfen."
 
 msgid "Cannot create the configuration folder."
 msgstr "Der Konfigurationsordner kann nicht angelegt werden."
@@ -2270,14 +2273,14 @@ msgstr "3D-Druck-Slicer"
 msgid "3D;Printing;Anycubic;Kobra;STL;3MF;G-code;"
 msgstr "3D;Drucken;Drucker;Anycubic;Kobra;STL;3MF;G-Code;"
 
-msgid "Prepare models, add shapes and lettering, and inspect each layer before printing. Slicer Klein uses the locally installed Anycubic Slicer Next engine and printer profiles."
-msgstr "Bereite Modelle vor, füge Formen und Beschriftungen hinzu und prüfe jede Schicht vor dem Druck. Slicer Klein verwendet die lokal installierte Engine und die Druckerprofile von Anycubic Slicer Next."
+msgid "Arrange models, add shapes and text, and check each layer before printing. Slicer Klein uses Anycubic Slicer Next to slice models and load printer profiles."
+msgstr "Modelle anordnen, Formen und Text hinzufügen und vor dem Drucken jede Schicht prüfen. Slicer Klein nutzt Anycubic Slicer Next zum Slicen und lädt die Druckerprofile aus der App."
 
-msgid "Export G-code or a sliced 3MF for USB printing. Experimental local network printing is available on compatible Anycubic printers in LAN Mode."
-msgstr "Exportiere G-Code oder eine geslicte 3MF-Datei für den Druck über USB. Das Drucken im lokalen Netzwerk ist experimentell und auf kompatiblen Anycubic-Druckern im LAN-Modus verfügbar."
+msgid "For USB printing, export G-code or a print-ready 3MF file. On supported Anycubic printers, you can also turn on LAN Mode to print over the network. Network printing is experimental."
+msgstr "Für den Druck über USB den G-Code oder eine druckfertige 3MF-Datei exportieren. Für den Druck übers Netzwerk bei unterstützten Anycubic-Druckern den LAN-Modus einschalten. Der Netzwerkdruck ist noch experimentell."
 
-msgid "Describe a part in plain text and let an AI assistant create or change the model through the included MCP server. You approve each connection and what it may do."
-msgstr "Beschreibe ein Teil in eigenen Worten und lass einen KI-Assistenten das Modell über den enthaltenen MCP-Server erstellen oder ändern. Du bestätigst jede Verbindung und ihre Berechtigungen."
+msgid "An AI assistant can create or edit models from a description using the included MCP server. You decide which connections to allow and what each assistant can do."
+msgstr "Über den mitgelieferten MCP-Server kann ein KI-Assistent Modelle nach einer Beschreibung erstellen oder ändern. Für jede Verbindung einzeln festlegen, ob der Assistent Zugriff bekommt und was er tun darf."
 
 msgid "Invalid vertex index in a 3MF triangle."
 msgstr "Ungültiger Eckpunktindex in einem Dreieck der 3MF-Datei."
@@ -2303,8 +2306,8 @@ msgstr "Die Projektdaten von Slicer Klein können nicht gelesen werden."
 msgid "Set Up Anycubic Slicer Next"
 msgstr "Anycubic Slicer Next einrichten"
 
-msgid "Slicer Klein uses Anycubic Slicer Next to slice models. Install it in Applications and try again, or choose the app if you already have it."
-msgstr "Slicer Klein verwendet Anycubic Slicer Next zum Slicen. Installieren Sie die App im Ordner „Programme“ und versuchen Sie es erneut oder wählen Sie die bereits installierte App aus."
+msgid "Slicer Klein needs Anycubic Slicer Next. If it’s already installed, choose it below. Otherwise, download it, drag it to Applications and try again."
+msgstr "Slicer Klein braucht Anycubic Slicer Next. Falls die App schon installiert ist, unten auswählen. Sonst die App laden, in den Ordner „Programme“ ziehen und erneut versuchen."
 
 msgid "Choose Anycubic Slicer Next…"
 msgstr "Anycubic Slicer Next auswählen…"
@@ -2315,11 +2318,11 @@ msgstr "Anycubic Slicer Next auswählen"
 msgid "Download Anycubic Slicer Next"
 msgstr "Anycubic Slicer Next laden"
 
-msgid "Could not find a working copy of Anycubic Slicer Next with printer profiles. Choose the app or install it again."
-msgstr "Keine funktionsfähige Installation von Anycubic Slicer Next mit Druckerprofilen gefunden. Wählen Sie die App aus oder installieren Sie sie erneut."
+msgid "Slicer Klein couldn’t load Anycubic Slicer Next or its printer profiles. Choose the app or reinstall it."
+msgstr "Slicer Klein kann Anycubic Slicer Next oder die Druckerprofile nicht laden. Die App auswählen oder neu installieren."
 
 msgid "Check the paths in ANYCUBIC_ENGINE and ANYCUBIC_PROFILES, then try again."
-msgstr "Prüfen Sie die Pfade in ANYCUBIC_ENGINE und ANYCUBIC_PROFILES und versuchen Sie es erneut."
+msgstr "Die Pfade in ANYCUBIC_ENGINE und ANYCUBIC_PROFILES prüfen und erneut versuchen."
 
 msgid "File"
 msgstr "Ablage"
@@ -2342,5 +2345,68 @@ msgstr "Hilfe"
 msgid "Rotate Model 90° Counterclockwise Around Z"
 msgstr "Modell um 90° gegen den Uhrzeigersinn um Z drehen"
 
-msgid "Use Rotate Model for a quarter turn. Check the angle above the plate on symmetric models."
-msgstr "Mit „Modell drehen“ drehen Sie das Modell um 90°. Prüfen Sie bei symmetrischen Modellen den Winkel über der Platte."
+msgid "Each click on Rotate Model turns the model 90°. The angle appears above the plate."
+msgstr "Mit „Modell drehen“ ändert sich der Winkel bei jedem Klick um 90°. Der Winkel steht über der Platte."
+
+msgid "Cannot save language preference."
+msgstr "Die Spracheinstellung lässt sich nicht speichern."
+
+msgid "Reading installed versions…"
+msgstr "Installierte Versionen werden geprüft…"
+
+msgid "Unknown version"
+msgstr "Version unbekannt"
+
+msgid "Updates"
+msgstr "Updates"
+
+msgid "Check for updates where you downloaded Anycubic Slicer Next."
+msgstr "Auf der Downloadseite von Anycubic Slicer Next nach Updates suchen."
+
+msgid "Tip of the day"
+msgstr "Tipp des Tages"
+
+msgid "Use Preview Options to check travel moves and retractions."
+msgstr "Unter „Vorschauoptionen“ lassen sich Leerfahrten und Filamentrückzüge prüfen."
+
+msgid "Try Single layer with the top view to inspect infill."
+msgstr "Um die Füllung zu prüfen, von oben auf das Modell schauen und „Einzelne Schicht“ einschalten."
+
+msgid "In Models, assign one PLA slot per object. Check the loaded spools before printing."
+msgstr "Unter „Modelle“ jedem Modell einen PLA-Platz zuordnen. Vor dem Drucken die eingelegten Spulen prüfen."
+
+msgid "First print"
+msgstr "Erster Druck"
+
+msgid "1. Check your printer"
+msgstr "1. Drucker prüfen"
+
+msgid "2. Prepare the plate"
+msgstr "2. Platte vorbereiten"
+
+msgid "3. Check every layer"
+msgstr "3. Jede Schicht prüfen"
+
+msgid "Choose Preview to slice. Inspect the first layer, support and filament changes before exporting."
+msgstr "Zum Slicen „Vorschau“ wählen. Vor dem Export die erste Schicht, die Stützen und die Filamentwechsel prüfen."
+
+msgid "Local installation"
+msgstr "Auf diesem Computer"
+
+msgid "Resource version"
+msgstr "Version der Programmdateien"
+
+msgid "Unavailable"
+msgstr "Nicht verfügbar"
+
+msgid "Printer and nozzle profiles"
+msgstr "Drucker- und Düsenprofile"
+
+msgid "Current printer"
+msgstr "Aktueller Drucker"
+
+msgid "Network"
+msgstr "Netzwerk"
+
+msgid "Network available · No printer connection tested"
+msgstr "Netzwerk verfügbar · Verbindung zum Drucker nicht geprüft"

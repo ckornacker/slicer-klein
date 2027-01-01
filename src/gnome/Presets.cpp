@@ -131,46 +131,48 @@ void Window::bind_profiles()
             auto          versions = package_versions(engine);
             return [this, versions, bundle] {
                 Form f(_("Installation and Updates"), 525);
-                f.group(_("Slicing engine"),
-                        _("Slicer Klein uses the profiles and engine from Anycubic Slicer Next. Restart after updating them together."));
+                f.group(_("Slicing app"), _("Slicer Klein uses Anycubic Slicer Next to slice models and load printer profiles. "
+                                            "Restart Slicer Klein after an update."));
                 f.detail(_("Executable"), engine.string());
-                f.detail(_("Profile bundle"), bundle.empty() ? _("Unknown version") : bundle);
+                f.detail(_("Printer profiles"), bundle.empty() ? _("Unknown version") : bundle);
                 auto& [installed, candidate] = versions;
                 if (!installed.empty() && !candidate.empty() && candidate != "(none)") {
-                    f.group(_("Local package index"),
-                            _("The index may be out of date. Use the system software updater to refresh it and install updates."));
+                    f.group(_("Local package list"),
+                            _("The package list may be out of date. Refresh it and install updates with your system’s "
+                              "software manager."));
                     f.detail(_("Installed package"), installed);
                     f.detail(_("Available package"), candidate);
                 } else
-                    f.group(_("Package information unavailable"), _("Check the source of your engine installation for updates."));
+                    f.group(_("Updates"), _("Check for updates where you downloaded Anycubic Slicer Next."));
                 f.show(window());
             };
         });
     });
     action("help", "F1", [this] {
         Form        f(_("Help and Diagnostics"), 620);
-        const char* tips[]       = {_("Use Rotate Model for a quarter turn. Check the angle above the plate on symmetric models."),
-                                    _("Shift-click two models and choose Design → Assemble Models to create a movable group."),
+        const char* tips[]       = {_("Each click on Rotate Model turns the model 90°. The angle appears above the plate."),
+                                    _("To move two models together, Shift-click both and choose Design → Assemble Models."),
                                     _("Use Preview Options to check travel moves and retractions."),
                                     _("Try Single layer with the top view to inspect infill."),
                                     _("In Models, assign one PLA slot per object. Check the loaded spools before printing.")};
         g_autoptr(GDateTime) now = g_date_time_new_now_local();
         f.group(_("Tip of the day"), tips[g_date_time_get_day_of_year(now) % std::size(tips)]);
         f.group(_("First print"));
-        f.detail(_("1. Check your printer"), _("Match your exact nozzle and filament. Open a file or try the key tag."));
+        f.detail(_("1. Check your printer"),
+                 _("Match Print Setup to the nozzle and filament in your printer. Open a file or try the key tag."));
         f.detail(_("2. Prepare the plate"),
-                 _("Drag to move. Shift-click to select more models. Open Design to add shapes, cut or measure."));
+                 _("Drag a model to move it. Shift-click to select more models. Open Design to add shapes, cut or measure."));
         f.detail(_("3. Check every layer"),
                  _("Choose Preview to slice. Inspect the first layer, support and filament changes before exporting."));
-        f.detail(_("4. Print the plate"), _("Use Export G-code for USB. For LAN printing, select a printer in the header, "
-                                            "then choose Print in Preview and check the spools."));
+        f.detail(_("4. Print the plate"), _("For USB, choose Export G-code. To print over the network, select a printer at the top "
+                                            "of the window, choose Print in Preview and check the spools."));
         f.group(_("Local installation"));
         std::string version, stamp;
         std::ifstream(profiles->resources() / "build-version.txt") >> version;
         std::ifstream(profiles->resources() / "build-timestamp.txt") >> stamp;
         if (!version.empty())
             f.detail(_("Resource version"), version + " · " + stamp);
-        f.detail(_("Slicing engine"),
+        f.detail(_("Slicing app"),
                  engine.string() + (g_file_test(engine.c_str(), G_FILE_TEST_IS_EXECUTABLE) ? "" : " · " + std::string(_("Unavailable"))));
         f.detail(_("Printer and nozzle profiles"), std::to_string(profiles->machines().size()));
         f.detail(_("Current printer"), project().machine);
