@@ -44,6 +44,8 @@ target_compile_definitions(gnome_ui_tests PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT
 function(add_ui_test name timeout)
     add_test(NAME ${name} COMMAND gnome_ui_tests)
     if(APPLE)
+        # The Macs of GitHub Actions can take over ten times as long as a desktop.
+        math(EXPR timeout "4 * ${timeout}")
         set_tests_properties(${name} PROPERTIES TIMEOUT ${timeout} SKIP_RETURN_CODE 77 RESOURCE_LOCK macos_display
             ENVIRONMENT "GSETTINGS_BACKEND=memory;GDK_BACKEND=macos;LC_ALL=en_US.UTF-8;LANGUAGE=en;${ARGN}")
         if(KLEIN_HOMEBREW)

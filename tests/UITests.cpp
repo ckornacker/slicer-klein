@@ -1444,15 +1444,17 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
         pump(450);
     };
     auto dialog = [&] {
-        auto result = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window()));
-        require(result, "No printer dialog");
+        AdwDialog* result = nullptr;
+        require(wait_until([&] { return (result = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window()))); }),
+                "No printer dialog");
         return GTK_WIDGET(result);
     };
     require(!g_action_group_get_action_enabled(map, "printer-status") && !lan.checks, "First use tried to open a printer");
     auto button = GTK_MENU_BUTTON(w.get("printer-button"));
     gtk_menu_button_popup(button);
     pump(350);
-    require(!lan.checks && gtk_widget_get_mapped(w.widget("printer-setup")) && gtk_widget_activate(w.widget("printer-setup")),
+    require(wait_until([&] { return gtk_widget_get_mapped(w.widget("printer-setup")); }) && !lan.checks &&
+                gtk_widget_activate(w.widget("printer-setup")),
             "First use did not offer printer setup");
     pump(600);
     gtk_editable_set_text(GTK_EDITABLE(row(dialog(), "Printer IP addresses")), "192.168.10.42");
@@ -1806,7 +1808,7 @@ void exercise_mac_menus(GtkApplication* app)
     require(!g_strrstr(gtk_widget_get_tooltip_text(w->widget("open")), "Ctrl"), "Wrong modifier in tooltip");
     auto dialog  = [&] { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w->window())); };
     auto dismiss = [&] {
-        require(dialog(), "Expected an open dialog");
+        require(wait_until([&] { return dialog() != nullptr; }), "Expected an open dialog");
         adw_dialog_close(dialog());
         require(wait_until([&] { return !dialog(); }), "Dialog did not close");
         pump(250);
@@ -1814,16 +1816,16 @@ void exercise_mac_menus(GtkApplication* app)
     menu(nullptr, "Settings…", ",", true);
     dismiss();
     menu("Help", "Keyboard Shortcuts", nullptr, true);
-    require(ADW_IS_SHORTCUTS_DIALOG(dialog()), "Missing shortcuts");
+    require(wait_until([&] { return ADW_IS_SHORTCUTS_DIALOG(dialog()); }), "Missing shortcuts");
     capture(*w, "mac-shortcuts");
     dismiss();
     auto group = G_ACTION_GROUP(w->window());
     g_action_group_activate_action(group, "sample", nullptr);
     wait(*w);
     menu("Edit", "Undo", "z", true);
-    require(w->project().plate().parts.empty(), "Edit → Undo did not undo the model");
+    require(wait_until([&] { return w->project().plate().parts.empty(); }), "Edit → Undo did not undo the model");
     menu("Edit", "Redo", "z", true);
-    require(w->project().plate().parts.size() == 1, "Edit → Redo did not restore the model");
+    require(wait_until([&] { return w->project().plate().parts.size() == 1; }), "Edit → Redo did not restore the model");
     auto form  = adw_dialog_new();
     auto entry = gtk_entry_new();
     gtk_editable_set_text(GTK_EDITABLE(entry), "Key Tag");
@@ -1834,11 +1836,11 @@ void exercise_mac_menus(GtkApplication* app)
     gtk_editable_set_position(GTK_EDITABLE(entry), -1);
     menu("Edit", "Select All", "a", true);
     int start, end;
-    require(gtk_editable_get_selection_bounds(GTK_EDITABLE(entry), &start, &end) && start == 0 && end == 7,
+    require(wait_until([&] { return gtk_editable_get_selection_bounds(GTK_EDITABLE(entry), &start, &end) && start == 0 && end == 7; }),
             "Model selection stole Select All");
     dismiss();
     menu("File", "Close", "w", true);
-    require(ADW_IS_ALERT_DIALOG(dialog()), "Close lost unsaved work");
+    require(wait_until([&] { return ADW_IS_ALERT_DIALOG(dialog()); }), "Close lost unsaved work");
     dismiss();
     Window second(app);
     second.present();
@@ -1846,8 +1848,12 @@ void exercise_mac_menus(GtkApplication* app)
     wait(second);
     g_action_group_activate_action(G_ACTION_GROUP(app), "quit", nullptr);
     pump(450);
-    auto other = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(second.window()));
-    require(ADW_IS_ALERT_DIALOG(dialog()) && ADW_IS_ALERT_DIALOG(other), "Quit lost unsaved work");
+    AdwDialog* other = nullptr;
+    require(wait_until([&] {
+                other = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(second.window()));
+                return ADW_IS_ALERT_DIALOG(dialog()) && ADW_IS_ALERT_DIALOG(other);
+            }),
+            "Quit lost unsaved work");
     adw_dialog_close(other);
     gtk_window_destroy(second.window());
     dismiss();
