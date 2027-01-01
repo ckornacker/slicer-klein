@@ -24,6 +24,10 @@ jobs:
           cmake --build --preset macos --parallel 3
       - name: Test without a vendor installation or a printer
         run: |
+          # The transfer test also checks that a second client cannot fetch the file.
+          if ! ifconfig lo0 | grep -q 'inet 127\.0\.0\.2 '; then
+            sudo ifconfig lo0 alias 127.0.0.2
+          fi
           ctest --preset macos --no-tests=error --parallel 2 \
             --output-junit "$RUNNER_TEMP/klein-tests.xml" \
             -R '^gnome-(workspace|engine|smoke|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'

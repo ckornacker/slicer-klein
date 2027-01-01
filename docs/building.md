@@ -65,6 +65,10 @@ export ANYCUBIC_ENGINE="$HOME/Applications/AnycubicSlicerNext.app"
   camera to be unavailable with that build. The LAN client works independently
   of video playback.
 
+The transfer test uses `127.0.0.2` to check that a second client cannot
+download a print. On a Mac without that address on `lo0`, the test reports
+that it omitted this check. The macOS workflow adds the address on the runner.
+
 The first two checks use a test engine, temporary files and loopback sockets.
 The smoke test needs a graphical session and checks the OpenGL viewport and
 slice preview. The bundle test creates a ZIP, verifies the extracted app and

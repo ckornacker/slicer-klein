@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise the native service over loopback. No discovery, printer or Python packages."""
 import base64
+import errno
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import socketserver
 import ssl
 import struct
@@ -22,6 +24,7 @@ from urllib.parse import urlsplit, parse_qs
 
 DRIVER, OPENSSL = sys.argv[1:]
 HOST = "127.0.0.1"
+OTHER_CLIENT = "127.0.0.2"
 TOKEN = "0123456789ABCDEF1234567890ABCDEF"
 IV = "test-token"
 ROOT = "anycubic/anycubicCloud/v1"
@@ -148,6 +151,20 @@ def mqtt_text(data):
     return data[2:2+length].decode(), data[2+length:]
 
 
+def has_second_client():
+    # macOS needs a loopback alias. CI sets one up. Local tests don't change
+    # the network configuration or need administrator privileges.
+    with socket.socket() as client:
+        try:
+            client.bind((OTHER_CLIENT, 0))
+        except OSError as error:
+            if sys.platform != "darwin" or error.errno != errno.EADDRNOTAVAIL or os.getenv("CI"):
+                raise
+            print(f"Skipping the second-client check. {OTHER_CLIENT} is not configured on lo0.", flush=True)
+            return False
+    return True
+
+
 def download(data):
     url = urlsplit(data["url"])
     assert url.hostname == HOST and url.scheme == "http" and url.path.endswith("/" + data["filename"])
@@ -169,7 +186,8 @@ def download(data):
         finally:
             client.close()
 
-    get(403, source="127.0.0.2")
+    if second_client:
+        get(403, source=OTHER_CLIENT)
     get(404, path=url.path + "bad")
     get(404, method="HEAD")
     get(404, headers={"Range": "bytes=0-31"})
@@ -394,6 +412,7 @@ def failed(*args):
 
 
 with tempfile.TemporaryDirectory() as folder:
+    second_client = has_second_client()
     slice_file = Path(folder) / "plate.gcode"
     key, cert = Path(folder)/"server.key", Path(folder)/"server.pem"
     subprocess.run([OPENSSL, "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
