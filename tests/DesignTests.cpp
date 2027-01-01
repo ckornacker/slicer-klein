@@ -1,16 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifdef KLEIN_CATCH2_V3
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-using Catch::Approx;
-#else
-#include <catch2/catch.hpp>
-#endif
 #include "application/Design.hpp"
 #include <cmath>
 
 using namespace SlicerKlein::App;
+using Catch::Approx;
 
 namespace {
 void require_closed(const Part& p)

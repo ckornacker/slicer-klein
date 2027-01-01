@@ -4,7 +4,7 @@ Maintainer: Slicer Klein contributors <ckornacker@users.noreply.github.com>
 Build-Depends:
  debhelper-compat (= 13),
  appstream <!nocheck>,
- cmake (>= 3.23),
+ cmake (>= 3.28),
  desktop-file-utils <!nocheck>,
  fonts-dejavu-core <!nocheck>,
  gettext,

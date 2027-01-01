@@ -170,6 +170,7 @@ jobs:
           "$image" --appimage-extract > /dev/null
           squashfs-root/usr/bin/slicer-klein-step source/debian/tests/tetrahedron.step tetrahedron.stl
           test -s tetrahedron.stl
+          test -s squashfs-root/usr/share/doc/slicer-klein/LICENSES/eigen-MPL-2.0.txt
       - name: Start the app
         run: |
           XDG_RUNTIME_DIR=$(mktemp -d)

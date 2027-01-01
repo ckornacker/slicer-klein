@@ -48,6 +48,13 @@ function(gp_item_default_embedded_path_override item path)
     endif()
 endfunction()
 
+# Header-only libraries do not appear in the executable's load commands.
+record_keg("${prefix}/opt/eigen")
+record_keg("${prefix}/opt/nlohmann-json")
+if(server)
+    record_keg("${prefix}/opt/tl-expected")
+endif()
+
 # Only copy files from the relevant formulae. The global share directory can
 # contain unrelated applications' schemas, themes, translations and symlinks.
 set(schemas "${data}/glib-2.0/schemas")

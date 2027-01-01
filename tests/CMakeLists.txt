@@ -3,6 +3,7 @@
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
+find_package(Catch2 3 CONFIG REQUIRED)
 set(mock_app "${CMAKE_CURRENT_BINARY_DIR}/Test Slicer.app")
 set(mock_engine "${mock_app}/Contents/MacOS/Test Engine")
 set(mock_profiles "${mock_app}/Contents/Resources/profiles/Anycubic")
@@ -17,14 +18,7 @@ add_custom_command(OUTPUT ${fixtures}
 add_custom_target(gnome_fixtures DEPENDS ${fixtures})
 
 add_executable(gnome_tests WorkspaceTests.cpp DesignTests.cpp LanTests.cpp)
-target_link_libraries(gnome_tests PRIVATE slicer_application klein_lan PkgConfig::ARCHIVE)
-if(KLEIN_USE_SYSTEM_DEPS)
-    find_package(Catch2 3 CONFIG REQUIRED)
-    target_link_libraries(gnome_tests PRIVATE Catch2::Catch2)
-    target_compile_definitions(gnome_tests PRIVATE KLEIN_CATCH2_V3)
-else()
-    target_include_directories(gnome_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-endif()
+target_link_libraries(gnome_tests PRIVATE slicer_application klein_lan PkgConfig::ARCHIVE Catch2::Catch2)
 target_compile_definitions(gnome_tests PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data" FIXTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 add_dependencies(gnome_tests gnome_fixtures)
 add_test(NAME gnome-workspace COMMAND gnome_tests "~[installed]~[lan]~[engine]")

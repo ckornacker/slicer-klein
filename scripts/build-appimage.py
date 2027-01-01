@@ -103,6 +103,8 @@ def licenses(bundle, output):
         found = check_output(["dpkg-query", "-W", "-f=${Package} ${Version} ${source:Package} ${source:Version}\\n", package], text=True)
         rows.append(found.splitlines()[0].split())
     shutil.copytree("/usr/share/common-licenses", bundle.root / "usr/share/common-licenses")
+    # Header-only and static libraries are part of the programs and have no file of their own.
+    shutil.copytree(Path(__file__).resolve().parents[1] / "LICENSES", bundle.root / "usr/share/doc/slicer-klein/LICENSES")
     lines = ["This AppImage contains unmodified files from the following Ubuntu packages. Their licenses are in",
              "usr/share/doc and usr/share/common-licenses. Unpack the AppImage with --appimage-extract to read them",
              "or to replace a library. The page of each package has the source code of exactly this version.", ""]

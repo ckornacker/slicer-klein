@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.28)
 project(SlicerKlein
     VERSION 0.8.0
     DESCRIPTION "Prepare models for Anycubic 3D printers"
@@ -37,22 +37,24 @@ configure_file(src/config.h.in config.h @ONLY)
 option(KLEIN_MCP "Build the local MCP server and desktop sharing" ON)
 include(CMakeDependentOption)
 cmake_dependent_option(KLEIN_STEP "Build the STEP converter, which needs Gmsh" ON "NOT APPLE;NOT WIN32" OFF)
-option(KLEIN_USE_SYSTEM_DEPS "Use installed libraries instead of bundled headers" OFF)
-if(KLEIN_USE_SYSTEM_DEPS)
-    find_package(Eigen3 CONFIG REQUIRED)
-    find_package(NanoSVG CONFIG REQUIRED)
-    find_package(nlohmann_json 3.11 CONFIG REQUIRED)
-else()
-    add_library(Eigen3::Eigen INTERFACE IMPORTED)
-    target_include_directories(Eigen3::Eigen INTERFACE "${PROJECT_SOURCE_DIR}/deps_src/eigen")
-    add_library(nlohmann_json::nlohmann_json INTERFACE IMPORTED)
-    target_include_directories(nlohmann_json::nlohmann_json INTERFACE "${PROJECT_SOURCE_DIR}/deps_src")
+find_package(Eigen3 CONFIG REQUIRED)
+find_package(nlohmann_json 3.11 CONFIG REQUIRED)
 
-    # Each bundled NanoSVG implementation belongs to one translation unit.
-    foreach(lib IN ITEMS nanosvg nanosvgrast)
-        add_library(NanoSVG::${lib} INTERFACE IMPORTED)
-        target_include_directories(NanoSVG::${lib} INTERFACE "${PROJECT_SOURCE_DIR}/deps_src/nanosvg")
-    endforeach()
+# Link the libraries fetched below without installing their SDKs.
+include(FetchContent)
+if(APPLE AND KLEIN_HOMEBREW)
+    # Homebrew has no NanoSVG formula. Use the same targets as the installed SDK.
+    FetchContent_Declare(nanosvg
+        URL https://codeload.github.com/memononen/nanosvg/tar.gz/239e102ec2c691f2902e20ace2ed36ee4a35cfe6
+        URL_HASH SHA256=2bc68bdb518d7800252042e5cad50a0ab321596f0cbf49ef2a752926329063d2
+        EXCLUDE_FROM_ALL
+    )
+    FetchContent_MakeAvailable(nanosvg)
+    target_include_directories(nanosvg INTERFACE "$<BUILD_INTERFACE:${nanosvg_SOURCE_DIR}/src>")
+    add_library(NanoSVG::nanosvg ALIAS nanosvg)
+    add_library(NanoSVG::nanosvgrast ALIAS nanosvgrast)
+else()
+    find_package(NanoSVG CONFIG REQUIRED)
 endif()
 
 if(NOT APPLE)

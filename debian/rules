@@ -10,7 +10,6 @@ override_dh_auto_configure:
 		{ echo "Use debian/build-packages or unpack the .dsc first" >&2; exit 1; }
 	dh_auto_configure -- \
 		-DKLEIN_MCP=ON \
-		-DKLEIN_USE_SYSTEM_DEPS=ON \
 		-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
 		-DFETCHCONTENT_SOURCE_DIR_MANIFOLD="$(CURDIR)/manifold" \
 		-DFETCHCONTENT_SOURCE_DIR_CXXMCP="$(CURDIR)/cxxmcp" \

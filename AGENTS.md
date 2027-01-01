@@ -80,9 +80,9 @@ everything below the user interface.
   its result separately.
 - Start new source files with the two SPDX lines used in the other files. The
   project is GPL-3.0-or-later and can only take code with a compatible license.
-- `deps_src` and `tests/catch2` are copies of upstream releases. Replace them
-  with a newer release and don't patch them. When a dependency changes, update
-  `LICENSES` and `debian/copyright`.
+- Use distribution packages on Linux and Homebrew on macOS. Pin any source
+  downloads by revision and SHA-256. When dependencies change, update
+  `debian/control`, `Brewfile`, `LICENSES` and `debian/copyright` as needed.
 - Documentation describes the program as it is now, without project history.
   Exact versions and counts go stale, so name the file or command that has the
   current value.

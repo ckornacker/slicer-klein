@@ -9,27 +9,30 @@ are below.
 
 ## Required tools and libraries
 
-- Build tools: CMake 3.23+, Make, pkg-config, gettext and a C++17 compiler
+- Build tools: CMake 3.28+, Make, pkg-config, gettext and a C++17 compiler
 - Interface: GTK 4.14+, libadwaita 1.8+, GLib 2.78+ with GIO Unix and GLib
   tools, epoxy and Pango/Cairo
+- Models and settings: Eigen, NanoSVG, Manifold and nlohmann JSON 3.11+
+- MCP server: cxxmcp and tl::expected. The app and server share the installed JSON headers.
 - Files: libarchive and libxml2. STEP import on Linux also needs Gmsh headers and its shared library.
 - LAN printing: libsoup 3, libmosquitto 2 and OpenSSL 3 or newer
 
-Tests use Python 3 and the OpenSSL command-line tool, and Linux UI tests run
+Tests use Catch2 3, Python 3 and the OpenSSL command-line tool. Linux UI tests run
 in Weston. The camera test also uses the [video playback dependencies](lan-printing.md#video-plugins).
-The default build uses bundled Eigen, NanoSVG, JSON and Catch2 headers.
-CMake fetches the Manifold and cxxmcp source archives from their upstream
-GitHub tags and verifies their SHA-256 checksums. The `FetchContent_Declare`
-calls in `src/application/CMakeLists.txt` and `src/mcp/CMakeLists.txt` set the
-versions.
+CMake verifies the SHA-256 checksum of each source archive it downloads.
+The `FetchContent_Declare` calls in the CMake files specify the revisions.
+
 At runtime, use the Adwaita icon theme and a driver with desktop OpenGL 3.3.
 
 ## Build on macOS
 
 The [Mac download](../README.md#macos) runs without Homebrew. The app includes
-the [MCP server](mcp.md), GTK, libraries, icons and translations. To build it
-yourself, install [Homebrew](https://brew.sh/) and the Xcode Command Line
-Tools. Run these commands in the Slicer Klein folder.
+the [MCP server](mcp.md), GTK, libraries, icons and translations.
+
+To build it yourself, install [Homebrew](https://brew.sh/) and the Xcode
+Command Line Tools. Run these commands in the Slicer Klein folder. Homebrew
+installs the packages in [Brewfile](../Brewfile). CMake fetches Manifold,
+NanoSVG and, when MCP is enabled, cxxmcp.
 
 ```sh
 brew bundle install --no-upgrade
@@ -85,6 +88,11 @@ packages. It adds the version to the filename and includes the DMG in
 
 ## Build and run on Linux
 
+Install the development packages for your distribution. On Ubuntu 26.04,
+enable Universe and run `sudo apt build-dep .` from the checkout to install
+the packages in [debian/control](../debian/control). CMake fetches
+Manifold and, when MCP is enabled, cxxmcp.
+
 ```sh
 cmake --preset gnome
 cmake --build --preset gnome --parallel 3
@@ -95,17 +103,15 @@ Append file paths to the launch command to open them. To omit tests,
 configure with `-DBUILD_TESTING=OFF`. To build without Gmsh and STEP import,
 pass `-DKLEIN_STEP=OFF`. The `debug` preset builds in `build-debug`.
 
-## Use system libraries, build offline or bundle Gmsh
+## Build offline or bundle Gmsh
 
-For distribution libraries, pass `-DKLEIN_USE_SYSTEM_DEPS=ON`. This requires
-Eigen, NanoSVG and nlohmann JSON 3.11+ with their CMake packages. MCP
-also uses the installed tl::expected and shares the application's JSON
-headers. Tests use Catch2 3. The [Debian build](#build-a-debian-package)
-selects this configuration and lists the packages in [debian/control](../debian/control).
+For offline builds, unpack the source archives that CMake would download.
+Pass the corresponding options at configure time.
 
-For an offline build, unpack those two archives and pass
-`-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold` and
-`-DFETCHCONTENT_SOURCE_DIR_CXXMCP=/path/to/cxxmcp` at configure time.
+- `-DFETCHCONTENT_SOURCE_DIR_MANIFOLD=/path/to/manifold` for the geometry library
+- `-DFETCHCONTENT_SOURCE_DIR_CXXMCP=/path/to/cxxmcp` for the MCP server
+- `-DFETCHCONTENT_SOURCE_DIR_NANOSVG=/path/to/nanosvg` for the Homebrew build
+
 For an external Gmsh SDK, set `-DCMAKE_PREFIX_PATH=/path/to/sdk` to its
 prefix containing `include/gmsh.h` and `lib/libgmsh.so`. Use
 `-DGNOME_BUNDLE_GMSH=ON` to install a private copy of that library with the

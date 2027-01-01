@@ -48,8 +48,8 @@ all three together.
 - Only the user grants access, in the desktop dialog. The server has no printer
   transport, and printer replies contain only the fields allowed in
   `PrinterTools.cpp`.
-- `Server.cpp` and the application can use different versions of nlohmann JSON.
-  Pass serialized text across `Connection.hpp`, never JSON objects.
+- Pass serialized messages across `Connection.hpp` so private workspaces and
+  desktop windows use the same wire format.
 
 ## Update cxxmcp
 

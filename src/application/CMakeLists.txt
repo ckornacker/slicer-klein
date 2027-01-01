@@ -6,11 +6,8 @@ pkg_check_modules(ARCHIVE REQUIRED IMPORTED_TARGET GLOBAL libarchive)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET pangocairo)
 
-# Pin the geometry kernel. Offline builds can set FETCHCONTENT_SOURCE_DIR_MANIFOLD.
-include(FetchContent)
-if(POLICY CMP0135)
-    cmake_policy(SET CMP0135 NEW)
-endif()
+# Pin the geometry kernel so that every platform creates the same meshes.
+# Offline builds can set FETCHCONTENT_SOURCE_DIR_MANIFOLD.
 set(MANIFOLD_TEST OFF)
 set(MANIFOLD_CROSS_SECTION OFF)
 set(MANIFOLD_STRICT OFF)
@@ -19,10 +16,9 @@ set(BUILD_SHARED_LIBS OFF)
 FetchContent_Declare(manifold
     URL https://codeload.github.com/elalish/manifold/tar.gz/refs/tags/v3.3.2
     URL_HASH SHA256=92a37034c407156f71446f9ca03bd4487adeb1b8246a03d1c047b859b1b9d211
+    EXCLUDE_FROM_ALL
 )
 FetchContent_MakeAvailable(manifold)
-# Build the linked library without installing the upstream SDK into the user prefix.
-set_property(DIRECTORY "${manifold_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 
 if(KLEIN_STEP)
     find_path(GMSH_INCLUDE_DIR gmsh.h REQUIRED)
@@ -50,9 +46,6 @@ add_library(slicer_application
     Slicing.cpp Slicing.hpp
 )
 target_include_directories(slicer_application PUBLIC ${PROJECT_SOURCE_DIR}/src)
-if(NOT KLEIN_USE_SYSTEM_DEPS)
-    set_source_files_properties(Geometry.cpp PROPERTIES COMPILE_DEFINITIONS NANOSVG_IMPLEMENTATION)
-endif()
 # Some Apple libc++ versions only implement integer from_chars.
 include(CheckCXXSourceCompiles)
 check_cxx_source_compiles([=[
@@ -76,7 +69,7 @@ if(APPLE OR WIN32)
 endif()
 target_link_libraries(slicer_application PUBLIC Eigen3::Eigen Intl::Intl
     PRIVATE LibXml2::LibXml2 PkgConfig::ARCHIVE PkgConfig::GIO PkgConfig::CAIRO
-            NanoSVG::nanosvg nlohmann_json::nlohmann_json manifold)
+            NanoSVG::nanosvg nlohmann_json::nlohmann_json manifold::manifold)
 target_compile_options(slicer_application PRIVATE -Wall -Wextra)
 # Follow one component with G_MESSAGES_DEBUG=slicer-klein.
 target_compile_definitions(slicer_application PRIVATE G_LOG_DOMAIN="${GETTEXT_PACKAGE}")

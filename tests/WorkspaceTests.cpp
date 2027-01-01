@@ -1,17 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
-#ifdef KLEIN_CATCH2_V3
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_session.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
-using Catch::Approx;
-using Catch::Matchers::ContainsSubstring;
-#else
-#define CATCH_CONFIG_RUNNER
-#include <catch2/catch.hpp>
-static auto ContainsSubstring(const std::string& value) { return Catch::Matchers::Contains(value); }
-#endif
 #include "application/Anycubic.hpp"
 #include "application/Controller.hpp"
 #include "application/Geometry.hpp"
@@ -28,6 +20,8 @@ static auto ContainsSubstring(const std::string& value) { return Catch::Matchers
 #include <thread>
 
 using namespace SlicerKlein::App;
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
 
 namespace {
 struct Temp

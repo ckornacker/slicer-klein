@@ -39,7 +39,10 @@ test -s "$resources/locale/de/LC_MESSAGES/slicer-klein.mo"
 test -s "$resources/icons/Adwaita/index.theme"
 test -s "$resources/fonts.conf"
 test -s "$resources/glib-2.0/schemas/gschemas.compiled"
-test -s "$resources/LICENSES/Homebrew.txt"
+test -s "$resources/LICENSES/nanosvg-Zlib.txt"
+for formula in eigen nlohmann-json tl-expected; do
+    grep -q "^$formula " "$resources/LICENSES/Homebrew.txt"
+done
 grep -q '@executable_path/../Frameworks/' "$resources/loaders.cache"
 
 # The mock engine uses /usr/bin/env python3. Expose just that interpreter

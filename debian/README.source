@@ -23,12 +23,10 @@ Before uploading, set a reachable Maintainer in debian/control. For a team,
 also name an individual in Uploaders. Finalize debian/changelog with the
 target suite and the changelog author's public contact address.
 
-Debian builds set KLEIN_USE_SYSTEM_DEPS=ON. Both the application and the
-MCP protocol use the same installed nlohmann JSON headers. The two JSON
-development packages in debian/control are alternatives. Install only one.
-Eigen, NanoSVG, tl::expected and Catch2 3 also come from the distribution.
-Catch2 is needed only for tests. The Git checkout retains bundled headers
-for the default developer build.
+Eigen, NanoSVG, nlohmann JSON, tl::expected and Catch2 come from the
+distribution. The application and MCP protocol share the same JSON headers.
+Install only one of the JSON development packages listed in debian/control.
+Catch2 is needed only for tests.
 
 Manifold and cxxmcp are separate upstream source components. The helper
 uses the GitHub tag archives and SHA-256 pins in src/application/CMakeLists.txt
