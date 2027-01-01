@@ -38,6 +38,7 @@ public:
     void                    watch();
     void                    hand_off();
     void                    bind_window(std::function<void()> changed);
+    static bool             video_available();
     void                    open_camera();
     void                    sync_light(GtkToggleButton* button);
     void                    set_light(bool on, std::function<void(const char*)> failure = {});

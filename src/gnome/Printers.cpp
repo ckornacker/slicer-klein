@@ -303,12 +303,15 @@ void Window::sync_monitor()
     visible("printer-spools", live && !selected->slots.empty());
 
     bool camera = live && selected->camera == Lan::CameraAvailability::Present;
-    gtk_widget_set_sensitive(widget("monitor-camera"), camera);
-    gtk_widget_set_tooltip_text(widget("monitor-camera"), !live  ? _("No printer connected") :
-                                                          camera ? _("Show Printer Camera") :
-                                                          selected->camera == Lan::CameraAvailability::Missing ?
-                                                                   _("No camera detected. Check the camera cable.") :
-                                                                   _("The printer hasn’t reported a camera."));
+    bool        playback = camera && PrinterMonitor::video_available();
+    const char* hint     = !live                                                ? _("No printer connected") :
+                           playback                                             ? _("Show Printer Camera") :
+                           camera                                               ? _("Camera video is unavailable in this installation.") :
+                           selected->camera == Lan::CameraAvailability::Missing ? _("No camera detected. Check the camera cable.") :
+                                                                                  _("The printer hasn’t reported a camera.");
+    gtk_widget_set_sensitive(widget("monitor-camera"), playback);
+    gtk_widget_set_tooltip_text(widget("monitor-camera"), hint);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(get("monitor-camera")), GTK_ACCESSIBLE_PROPERTY_DESCRIPTION, hint, -1);
     auto light = GTK_TOGGLE_BUTTON(get("monitor-light"));
     if (live)
         monitor->sync_light(light);

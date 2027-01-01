@@ -256,9 +256,22 @@ void toggle_fullscreen(GtkWindow* window)
 }
 } // namespace
 
+bool PrinterMonitor::video_available()
+{
+    // GTK selects its media implementation once. Its "none" fallback can't
+    // play any stream, so don't ask a printer to start one.
+    static const bool available = [] {
+        g_autoptr(GtkMediaStream) player = gtk_media_file_new();
+        auto point                       = g_io_extension_point_lookup(GTK_MEDIA_FILE_EXTENSION_POINT_NAME);
+        auto none                        = g_io_extension_point_get_extension_by_name(point, "none");
+        return !none || G_OBJECT_TYPE(player) != g_io_extension_get_type(none);
+    }();
+    return available;
+}
+
 void PrinterMonitor::open_camera()
 {
-    if (!connected() || report.camera != CameraAvailability::Present)
+    if (!connected() || report.camera != CameraAvailability::Present || !video_available())
         return;
     if (camera)
         return gtk_window_present(camera);

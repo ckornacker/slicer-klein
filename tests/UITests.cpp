@@ -1091,6 +1091,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
         require(gtk_widget_get_mapped(w.widget("printer-actions-menu")) && !has_text(w.widget("printer-actions-menu"), "°C"),
                 "Printer actions contain status details");
     };
+    const bool playback     = Gnome::PrinterMonitor::video_available();
     auto camera_ready = [&] { return gtk_widget_get_mapped(camera) && gtk_widget_is_sensitive(camera); };
     require(gtk_widget_get_mapped(GTK_WIDGET(menu)) && gtk_widget_get_mapped(camera) && !camera_ready() &&
                 text("printer-state") == "Offline" && !light_ready() && !lan.checks && job_hidden(),
@@ -1129,7 +1130,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     require(lan.checks == 1 && lan.watching && !lan.streams && studio && has_text(studio, job.firmware) && has_text(studio, "210 °C") &&
                 has_text(studio, "60 °C") && has_text(studio, "Busy") && has_text(studio, lan.address()),
             "Incomplete printer summary");
-    require(gtk_widget_get_mapped(popup) && camera_ready() && light_ready() && !w.get("printer-last") &&
+    require(gtk_widget_get_mapped(popup) && (camera_ready() == playback) && light_ready() && !w.get("printer-last") &&
                 !button_named(popup, "Full Status") && !icon_button(popup, "display-brightness-symbolic"),
             "Duplicated monitor controls");
     capture(w, "printer-selector", 150, popup);
@@ -1139,7 +1140,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     gtk_menu_button_popdown(menu);
     pump(300);
     require(job_hidden() && !gtk_toggle_button_get_active(light) && lan.changes.empty(), "Unexpected idle controls");
-    check_tooltip(w, "monitor-camera", "Show Printer Camera");
+    check_tooltip(w, "monitor-camera", playback ? "Show Printer Camera" : "Camera video is unavailable in this installation.");
     check_tooltip(w, "monitor-light", "Turn Printer Light On");
     click("monitor-light");
     require(lan.changes == std::vector<bool>{true} && !light_ready() && !lan.streams && !gtk_toggle_button_get_active(light),
@@ -1155,7 +1156,8 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
             "Refusal changed the light");
     adw_toast_overlay_dismiss_all(ADW_TOAST_OVERLAY(w.get("toasts")));
     lan.accessory(CameraAvailability::Present, {});
-    require(!light_ready() && !gtk_toggle_button_get_active(light) && camera_ready(), "Absent light disabled camera or left toggle on");
+    require(!light_ready() && !gtk_toggle_button_get_active(light) && (camera_ready() == playback),
+            "Absent light disabled camera or left toggle on");
     lan.publish(idle);
     require(light_ready() && lan.changes.size() == 2, "Synchronizing toolbar echoed a light change");
     capture(w, "printer-idle");
@@ -1187,7 +1189,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
                 "Printer selector separated from primary action");
     };
     check_layout();
-    require(lan.watching && camera_ready() && text("printer-state") == "Free" && text("printer-selection") == "Studio",
+    require(lan.watching && (camera_ready() == playback) && text("printer-state") == "Free" && text("printer-selection") == "Studio",
             "Idle status or selection lost");
     auto busy   = idle;
     busy.status = Status::Busy;
@@ -1200,7 +1202,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
             "Unidentified job enabled printer commands");
     lan.publish(job);
     pump(200);
-    require(camera_ready(), "Camera disappeared when a job started");
+    require(camera_ready() == playback, "Camera disappeared when a job started");
     require(!GTK_IS_BUTTON(progress) && gtk_widget_get_next_sibling(progress) == pause && gtk_widget_get_next_sibling(pause) == stop &&
                 gtk_widget_get_next_sibling(stop) == camera && gtk_widget_get_mapped(pause) && gtk_widget_get_mapped(stop) &&
                 gtk_widget_is_sensitive(pause) && gtk_widget_is_sensitive(stop),
@@ -1274,17 +1276,23 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     g_action_group_activate_action(map, "printer-status", nullptr);
     require(!dialog() && gtk_window_get_focus(w.window()) == pause && lan.checks == 1, "Status shortcut did not focus Resume");
     lan.publish(job);
-    click("monitor-camera");
-    auto viewer = camera_window();
-    require(viewer && lan.streaming && !visible("printer-selector"), "Toolbar did not open camera");
-    auto bar = descendant(GTK_WIDGET(viewer), GTK_TYPE_PROGRESS_BAR);
-    require(bar && gtk_widget_get_mapped(bar) && gtk_progress_bar_get_fraction(GTK_PROGRESS_BAR(bar)) == 0.35, "Missing camera progress");
-    capture(w, "printer-camera", 650, GTK_WIDGET(viewer));
+    GtkWindow* viewer = nullptr;
+    GtkWidget* bar    = nullptr;
+    if (playback) {
+        click("monitor-camera");
+        viewer = camera_window();
+        require(viewer && lan.streaming && !visible("printer-selector"), "Toolbar did not open camera");
+        bar = descendant(GTK_WIDGET(viewer), GTK_TYPE_PROGRESS_BAR);
+        require(bar && gtk_widget_get_mapped(bar) && gtk_progress_bar_get_fraction(GTK_PROGRESS_BAR(bar)) == 0.35,
+                "Missing camera progress");
+        capture(w, "printer-camera", 650, GTK_WIDGET(viewer));
+    }
     job.progress = 42;
     job.minutes  = 20;
     job.layer    = 7;
     lan.publish(job);
-    require(following() && layer() == 7 && gtk_progress_bar_get_fraction(GTK_PROGRESS_BAR(bar)) == 0.42 && printing("42%", 0.42) &&
+    require(following() && layer() == 7 && (!playback || gtk_progress_bar_get_fraction(GTK_PROGRESS_BAR(bar)) == 0.42) &&
+                printing("42%", 0.42) &&
                 text("monitor-time").find(visible("compact-header") ? "20 min" : "20 min left") != std::string::npos,
             "Live views disagree");
     w.present();
@@ -1318,18 +1326,20 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     lan.publish(job);
     adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 0);
     require(!following(), "Live left active outside Preview");
-    click("monitor-camera");
-    require(camera_window() == viewer && lan.streams == 1 && lan.checks == 1, "Duplicate stream");
-    auto strip = gtk_widget_get_ancestor(bar, GTK_TYPE_BUTTON);
-    require(strip && gtk_widget_activate(strip), "Missing camera shortcut");
-    pump(650);
-    require(!dialog() && gtk_window_get_focus(w.window()) == pause && lan.controls.empty(), "Camera did not return to the toolbar");
-    gtk_window_close(viewer);
-    pump(350);
-    require(!camera_window() && !lan.streaming && lan.watching && visible("monitor"), "Camera close lost the print");
+    if (playback) {
+        click("monitor-camera");
+        require(camera_window() == viewer && lan.streams == 1 && lan.checks == 1, "Duplicate stream");
+        auto strip = gtk_widget_get_ancestor(bar, GTK_TYPE_BUTTON);
+        require(strip && gtk_widget_activate(strip), "Missing camera shortcut");
+        pump(650);
+        require(!dialog() && gtk_window_get_focus(w.window()) == pause && lan.controls.empty(), "Camera did not return to the toolbar");
+        gtk_window_close(viewer);
+        pump(350);
+        require(!camera_window() && !lan.streaming && lan.watching && visible("monitor"), "Camera close lost the print");
+    }
     job.status = Status::Paused;
     lan.publish(job);
-    require(printing("Paused  42%", 0.42) && camera_ready(), "Paused job lost progress or the camera");
+    require(printing("Paused  42%", 0.42) && (camera_ready() == playback), "Paused job lost progress or the camera");
     adw_toggle_group_set_active(ADW_TOGGLE_GROUP(w.get("mode")), 1);
     gtk_check_button_set_active(live, true);
     job.progress.reset();
@@ -1385,12 +1395,14 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     require(!lan.watching && lan.checks == 2, "Opening details reconnected");
     click("printer-reconnect");
     wait(w);
-    require(lan.watching && text("printer-state") == "Free" && camera_ready(), "Idle printer unavailable");
-    click("monitor-camera");
-    require(camera_window() && lan.streaming && lan.watching, "Idle camera did not retain the session");
-    gtk_window_close(camera_window());
-    pump(400);
-    require(lan.watching && !lan.streaming && camera_ready(), "Idle camera did not close cleanly");
+    require(lan.watching && text("printer-state") == "Free" && (camera_ready() == playback), "Idle printer unavailable");
+    if (playback) {
+        click("monitor-camera");
+        require(camera_window() && lan.streaming && lan.watching, "Idle camera did not retain the session");
+        gtk_window_close(camera_window());
+        pump(400);
+        require(lan.watching && !lan.streaming && camera_ready(), "Idle camera did not close cleanly");
+    }
     open_actions();
     capture(w, "printer-actions", 200, w.widget("printer-actions-menu"));
     click("printer-spools");
@@ -1406,7 +1418,7 @@ void exercise_monitor_ui(Window& w, Test::MockPrinter& lan)
     require(!gtk_widget_is_sensitive(apply) && !gtk_widget_is_sensitive(mapping), "Stale spools are still actionable");
     adw_dialog_close(dialog());
     pump(550);
-    require(lan.watching && camera_ready(), "Spool dialog dropped the printer");
+    require(lan.watching && (camera_ready() == playback), "Spool dialog dropped the printer");
     open_actions();
     click("printer-disconnect");
     require(!lan.watching && !lan.selected && !camera_ready() && !dialog(), "Disconnected session leaked");
@@ -1453,6 +1465,16 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     require(!gtk_widget_is_sensitive(open) && gtk_widget_get_mapped(open), "Missing camera enabled or hidden");
     capture(w, "lan-no-camera");
     lan.accessory(CameraAvailability::Present, {});
+    if (g_getenv("SLICER_TEST_NO_VIDEO"))
+        require(!Gnome::PrinterMonitor::video_available(), "Expected the GTK fallback player");
+    if (!Gnome::PrinterMonitor::video_available()) {
+        require(!gtk_widget_is_sensitive(open), "Camera enabled without video playback");
+        check_tooltip(w, "monitor-camera", "Camera video is unavailable in this installation.");
+        g_signal_emit_by_name(open, "clicked");
+        require(!camera_window() && !lan.streams && lan.watching, "Unavailable camera started streaming or lost the printer");
+        capture(w, "no-video");
+        return;
+    }
     require(gtk_widget_is_sensitive(open), "Camera still disabled");
     capture(w, "lan-status");
     open_camera();
@@ -2671,7 +2693,9 @@ int main()
             gtk_menu_button_popup(GTK_MENU_BUTTON(w.get("printer-actions")));
             pump(350);
             require(button_named(w.widget("printer-actions-menu"), "Eingelegte Spulen…"), "Missing German printer actions");
-            check_tooltip(w, "monitor-camera", "Druckerkamera anzeigen");
+            check_tooltip(w, "monitor-camera",
+                          Gnome::PrinterMonitor::video_available() ? "Druckerkamera anzeigen" :
+                                                                     "Das Kamerabild ist in dieser Installation nicht verfügbar.");
             check_tooltip(w, "monitor-light", "Druckerlicht einschalten");
             gtk_menu_button_popdown(GTK_MENU_BUTTON(w.get("printer-actions")));
             require(lan.watching, "Idle printer no longer connected");

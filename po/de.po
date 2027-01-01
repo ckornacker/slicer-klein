@@ -2106,6 +2106,9 @@ msgstr "Der Drucker hat keine Kamera gemeldet."
 msgid "Show Printer Camera"
 msgstr "Druckerkamera anzeigen"
 
+msgid "Camera video is unavailable in this installation."
+msgstr "Das Kamerabild ist in dieser Installation nicht verfügbar."
+
 msgid "Camera Light"
 msgstr "Kamerabeleuchtung"
 
