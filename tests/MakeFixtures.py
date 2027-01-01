@@ -36,6 +36,8 @@ for name, model in [
     ("trailing", part + " " * 8192 + "<model/>"),
     ("bad-index", part.replace('v1="2"', 'v1="3"')),
     ("bad-coordinate", part.replace('x="2"', 'x="invalid"')),
+    ("hex-coordinate", part.replace('x="2"', 'x="0x1p1"')),
+    ("overflow-coordinate", part.replace('x="2"', 'x="1e50"')),
 ]:
     with zipfile.ZipFile(directory / f"{name}.3mf", "w", zipfile.ZIP_DEFLATED) as package:
         package.writestr("3D/3dmodel.model", assembly)

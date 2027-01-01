@@ -3,6 +3,7 @@
 #include "Workspace.hpp"
 #include "AtomicFile.hpp"
 #include "Geometry.hpp"
+#include "ParseNumber.hpp"
 #include "Profiles.hpp"
 #include <archive.h>
 #include <archive_entry.h>
@@ -10,7 +11,6 @@
 #include <libxml/parser.h>
 #include <libxml/xmlreader.h>
 #include <nlohmann/json.hpp>
-#include <charconv>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -131,7 +131,7 @@ template<class T> bool mesh_number(xmlNode* node, const char* key, T& value)
         --last;
     if (last - first > 1 && *first == '+' && first[1] != '-')
         ++first;
-    auto parsed = std::from_chars(first, last, value);
+    auto parsed = parse_number(first, last, value);
     return parsed.ec == std::errc{} && parsed.ptr == last;
 }
 

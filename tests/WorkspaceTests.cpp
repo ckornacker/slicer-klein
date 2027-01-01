@@ -483,7 +483,8 @@ TEST_CASE("3MF import rejects malformed component models", "[3mf]")
     CHECK_THROWS_WITH(open_project(fixtures / "doctype.3mf", {}), ContainsSubstring("3MF XML"));
     CHECK_THROWS_WITH(open_project(fixtures / "trailing.3mf", {}), ContainsSubstring("3MF XML"));
     CHECK_THROWS_WITH(open_project(fixtures / "bad-index.3mf", {}), ContainsSubstring("vertex index"));
-    CHECK_THROWS_WITH(open_project(fixtures / "bad-coordinate.3mf", {}), ContainsSubstring("vertex coordinate"));
+    for (auto file : {"bad-coordinate.3mf", "hex-coordinate.3mf", "overflow-coordinate.3mf"})
+        CHECK_THROWS_WITH(open_project(fixtures / file, {}), ContainsSubstring("vertex coordinate"));
 }
 
 TEST_CASE("A plate filled past its edges can be saved and reopened")

@@ -7,6 +7,7 @@ set(mock_app "${CMAKE_CURRENT_BINARY_DIR}/Test Slicer.app")
 set(mock_engine "${mock_app}/Contents/MacOS/Test Engine")
 set(mock_profiles "${mock_app}/Contents/Resources/profiles/Anycubic")
 set(fixtures shapes.zip mixed.zip saved.3mf assembly.3mf doctype.3mf trailing.3mf bad-index.3mf bad-coordinate.3mf
+    hex-coordinate.3mf overflow-coordinate.3mf
     "${mock_engine}" "${mock_app}/Contents/Info.plist"
     "${mock_profiles}/machine/test.json" "${mock_profiles}/process/test.json" "${mock_profiles}/filament/test.json")
 add_custom_command(OUTPUT ${fixtures}

@@ -3,6 +3,7 @@
 #include "Slicing.hpp"
 #include "AtomicFile.hpp"
 #include "Geometry.hpp"
+#include "ParseNumber.hpp"
 #include "Process.hpp"
 #include <gio/gio.h>
 #include <glib/gi18n.h>
@@ -15,7 +16,6 @@
 #include <charconv>
 #include <cstring>
 #include <iomanip>
-#include <limits>
 #include <optional>
 #include <fstream>
 #include <sstream>
@@ -191,34 +191,6 @@ std::optional<std::string> run(const std::vector<std::string>&              args
     return warning;
 }
 
-// Each field ends at a comment, a line break or the terminating NUL of
-// result.gcode. Reject leading whitespace so strtod cannot enter another line.
-std::from_chars_result gcode_float(const char* first, const char* last, float& value)
-{
-#ifdef KLEIN_USE_ASCII_STRTOD
-    if (first == last || *first == '+' || g_ascii_isspace(*first))
-        return {first, std::errc::invalid_argument};
-    // In a move like Y0X10 the X starts a new axis. strtod accepts hex.
-    auto digits = first + (*first == '-');
-    if (last - digits >= 2 && digits[0] == '0' && (digits[1] == 'X' || digits[1] == 'x')) {
-        value = 0;
-        return {digits + 1, {}};
-    }
-    char* end   = nullptr;
-    errno       = 0;
-    auto parsed = g_ascii_strtod(first, &end);
-    if (end == first || end > last)
-        return {first, std::errc::invalid_argument};
-    if (errno == ERANGE || !std::isfinite(parsed) || std::abs(parsed) > std::numeric_limits<float>::max() ||
-        (parsed != 0 && float(parsed) == 0))
-        return {end, std::errc::result_out_of_range};
-    value = float(parsed);
-    return {end, {}};
-#else
-    return std::from_chars(first, last, value);
-#endif
-}
-
 Feature classify(std::string_view type)
 {
     if (type.find("Support") != type.npos)
@@ -288,7 +260,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
             if (!starts(prefix))
                 return;
             float parsed = 0;
-            auto  status = gcode_float(line.data() + prefix.size(), line.data() + line.size(), parsed);
+            auto  status = parse_number(line.data() + prefix.size(), line.data() + line.size(), parsed);
             if (status.ec == std::errc{} && parsed > 0 && parsed < 10)
                 value = parsed;
         };
@@ -296,7 +268,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
         dimension(";HEIGHT:", thickness);
         if (starts(";Z:")) {
             float height = 0;
-            auto  parsed = gcode_float(line.data() + 3, line.data() + line.size(), height);
+            auto  parsed = parse_number(line.data() + 3, line.data() + line.size(), height);
             if (result.layers.size() > 100000)
                 throw std::runtime_error("Too many G-code layers.");
             if (parsed.ec == std::errc{} && std::isfinite(height))
@@ -326,7 +298,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
             auto key = line.find("extruderTemp=");
             if (key != line.npos) {
                 float v = 0;
-                if (gcode_float(line.data() + key + 13, line.data() + line.size(), v).ec == std::errc{} && std::isfinite(v))
+                if (parse_number(line.data() + key + 13, line.data() + line.size(), v).ec == std::errc{} && std::isfinite(v))
                     temperature = v;
             }
         }
@@ -340,7 +312,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
                 continue;
             }
             float v = 0;
-            if (gcode_float(line.data() + s + 1, line.data() + line.size(), v).ec == std::errc{} && std::isfinite(v)) {
+            if (parse_number(line.data() + s + 1, line.data() + line.size(), v).ec == std::errc{} && std::isfinite(v)) {
                 if (command == "M106")
                     fan = std::clamp(v * 100 / 255, 0.f, 100.f);
                 else
@@ -359,7 +331,7 @@ Result parse_gcode(std::string text, const std::atomic_bool& cancel)
             if (key == ' ' || key == '\t')
                 continue;
             float v      = 0;
-            auto  parsed = gcode_float(cursor, end, v);
+            auto  parsed = parse_number(cursor, end, v);
             if (parsed.ec != std::errc{} || !std::isfinite(v))
                 continue;
             cursor = parsed.ptr;
