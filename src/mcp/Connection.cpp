@@ -5,6 +5,7 @@
 #include "application/Anycubic.hpp"
 #include <arpa/inet.h>
 #include <glib.h>
+#include <glib/gstdio.h>
 #include <mutex>
 #include <poll.h>
 #ifdef __APPLE__
@@ -98,6 +99,33 @@ std::string workspace_id()
     return id;
 }
 
+int connect_window(int& fd, const std::string& path, int type)
+{
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    require(path.size() < sizeof address.sun_path, "Runtime path too long.");
+    memcpy(address.sun_path, path.c_str(), path.size() + 1);
+#ifdef __APPLE__
+    address.sun_len = sizeof address;
+    fd              = socket(AF_UNIX, type, 0);
+    require(fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && fcntl(fd, F_SETFL, O_NONBLOCK) == 0, "Cannot open the local connection.");
+#else
+    fd = socket(AF_UNIX, type | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    require(fd >= 0, "Cannot open the local connection.");
+#endif
+    return connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0 ? 0 : errno;
+}
+
+bool live_window(const fs::path& path)
+{
+    // Connecting a stream would open the approval dialog. On Linux and macOS
+    // a datagram probe gets EPROTOTYPE for a live stream and ECONNREFUSED for a stale path.
+    g_autofd int fd    = -1;
+    int          error = connect_window(fd, path.native(), SOCK_DGRAM);
+    require(error != EPERM && error != EACCES, "Cannot check shared windows. Allow local connections and try again.");
+    return error == EPROTOTYPE;
+}
+
 struct Workspace
 {
     History history;
@@ -112,20 +140,7 @@ struct Workspace
     void attach(const std::string& instance)
     {
         require(g_uuid_string_is_valid(instance.c_str()), "Choose a shared instance ID.");
-        auto        path = runtime() + "/" + instance;
-        sockaddr_un address{};
-        address.sun_family = AF_UNIX;
-        require(path.size() < sizeof address.sun_path, "Runtime path too long.");
-        memcpy(address.sun_path, path.c_str(), path.size() + 1);
-#ifdef __APPLE__
-        address.sun_len = sizeof address;
-        fd              = socket(AF_UNIX, SOCK_STREAM, 0);
-        require(fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && fcntl(fd, F_SETFL, O_NONBLOCK) == 0, "Cannot open the local connection.");
-#else
-        fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
-#endif
-        require(fd >= 0 && !connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof address) && peer_pid(fd) > 0,
-                "Shared window unavailable.");
+        require(connect_window(fd, runtime() + "/" + instance, SOCK_STREAM) == 0 && peer_pid(fd) > 0, "Shared window unavailable.");
     }
     void transfer(char* bytes, size_t count, bool writing, const std::atomic_bool& stop)
     {
@@ -238,7 +253,7 @@ struct Connection::State
             if (runtime_directory())
                 for (auto& file : fs::directory_iterator(runtime())) {
                     auto id = file.path().filename().string();
-                    if (g_uuid_string_is_valid(id.c_str()) && fs::is_socket(file.symlink_status()))
+                    if (g_uuid_string_is_valid(id.c_str()) && fs::is_socket(file.symlink_status()) && live_window(file.path()))
                         out["instances"].push_back(id);
                 }
             return out;

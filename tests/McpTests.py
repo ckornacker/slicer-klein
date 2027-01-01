@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import plistlib
+import select
 import socket
 import subprocess
 import sys
@@ -210,6 +211,18 @@ def ipc(c, root):
     runtime = root / "klein-mcp"
     runtime.mkdir(mode=0o700, exist_ok=True)
 
+    # A window that exits without unlinking its socket leaves the file behind.
+    stale = runtime / str(uuid.uuid4())
+    with socket.socket(socket.AF_UNIX) as window:
+        window.bind(str(stale))
+        window.listen()
+        (runtime / str(uuid.uuid4())).symlink_to(stale)
+        assert c.call("instances_list")["instances"] == [stale.name]
+        # Listing windows must not queue a connection or prompt for access.
+        assert not select.select([window], [], [], 0)[0]
+    assert stale.is_socket()
+    assert c.call("instances_list")["instances"] == []
+
     def receive(peer):
         length = int.from_bytes(peer.recv(4, socket.MSG_WAITALL), "big")
         assert 0 < length <= 1024 * 1024
@@ -227,7 +240,8 @@ def ipc(c, root):
         listener.bind(str(runtime / instance))
         listener.listen()
         listener.settimeout(5)
-        assert instance in c.call("instances_list")["instances"]
+        instances = c.call("instances_list")["instances"]
+        assert instance in instances and stale.name not in instances
         request = c.send("tools/call", meta=token, name="instance_attach", arguments=dict(instance_id=instance))
         peer = stack.enter_context(listener.accept()[0])
         peer.settimeout(5)

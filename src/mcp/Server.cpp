@@ -123,7 +123,8 @@ JsonRpcResponse dispatch(Connection& connection, Call& call, const std::function
              {"capabilities", {{"tools", Json::object()}, {"resources", Json::object()}, {"prompts", Json::object()}}},
              {"instructions",
               "Use Klein to 3D print a part, design printable models, slice STL/3MF for Anycubic Kobra printers or inspect G-code. "
-              "Start with capabilities. Use workspace_create or instances_list and instance_attach. "
+              "Start with capabilities. Use workspace_create for a private project or instances_list to find shared windows. "
+              "Use instance_attach to request access to the chosen window. "
               "Pass workspace_id to project calls. Use project_inspect, capabilities(topic) for guides and capabilities(op) "
               "before edit_preview. Render drafts before edit_commit. Poll job_status. Save before closing. "
               "Prefer print_request_review. print_start_unattended starts immediately with a one-use GTK grant. Never auto-retry."}},

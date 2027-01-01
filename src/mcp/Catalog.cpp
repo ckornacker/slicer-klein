@@ -417,7 +417,7 @@ Json tools()
         "Include workspace_id for permissions.",
         {{"op", choice(names)}, {"topic", choice(keys(guides()))}});
     all["capabilities"]["inputSchema"]["not"] = {{"required", {"op", "topic"}}};
-    add("instances_list", "List explicitly shared windows. No window is selected automatically.");
+    add("instances_list", "List open windows with Agent Sharing enabled. This does not request access.");
     add("workspace_create", "Create a private 3D printing project. Keep workspace_id for every project call. Save before closing.",
         {{"machine", text(512)}}, {}, true);
     add("instance_attach", "Request permission in a shared window. Keep the returned workspace_id for each call to that window.",
