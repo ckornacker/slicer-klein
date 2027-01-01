@@ -18,7 +18,7 @@ using namespace SlicerKlein;
 using Gnome::Window;
 
 #ifdef __APPLE__
-extern "C" bool mac_menu_item(const char* menu, const char* label, const char* key, bool activate);
+extern "C" bool mac_menu_item(GdkSurface* surface, const char* menu, const char* label, const char* key, bool activate);
 extern "C" bool mac_folder_picker();
 extern "C" bool mac_app_picker();
 extern "C" void mac_select_application(const char* path);
@@ -1443,34 +1443,34 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
         g_action_group_activate_action(map, command, nullptr);
         pump(450);
     };
-    auto dialog = [&] {
-        AdwDialog* result = nullptr;
-        require(wait_until([&] { return (result = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window()))); }),
-                "No printer dialog");
-        return GTK_WIDGET(result);
+    // GtkButton activation delays the click and can lose it during a dialog transition.
+    auto click = [](GtkWidget* button, const char* message) {
+        require(GTK_IS_BUTTON(button) && wait_until([&] { return gtk_widget_get_mapped(button) && gtk_widget_is_sensitive(button); }),
+                message);
+        g_signal_emit_by_name(button, "clicked");
     };
     require(!g_action_group_get_action_enabled(map, "printer-status") && !lan.checks, "First use tried to open a printer");
     auto button = GTK_MENU_BUTTON(w.get("printer-button"));
     gtk_menu_button_popup(button);
-    pump(350);
-    require(wait_until([&] { return gtk_widget_get_mapped(w.widget("printer-setup")); }) && !lan.checks &&
-                gtk_widget_activate(w.widget("printer-setup")),
-            "First use did not offer printer setup");
-    pump(600);
-    gtk_editable_set_text(GTK_EDITABLE(row(dialog(), "Printer IP addresses")), "192.168.10.42");
-    require(gtk_widget_activate(adw_dialog_get_default_widget(ADW_DIALOG(dialog()))), "Cannot connect");
-    pump(900);
+    click(w.widget("printer-setup"), "First use did not offer printer setup");
+    auto dialog = [&] { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w.window())); };
+    require(wait_until(dialog) && !lan.checks, "Expected printer setup before connecting");
+    auto hosts = row(GTK_WIDGET(dialog()), "Printer IP addresses");
+    require(GTK_IS_EDITABLE(hosts), "Missing IP field");
+    gtk_editable_set_text(GTK_EDITABLE(hosts), lan.address().c_str());
+    click(adw_dialog_get_default_widget(dialog()), "Cannot check address");
+    require(wait_until([&] { return lan.watching; }) && lan.checks == 1, "Did not connect to the selected printer");
     auto popup = w.widget("printer-selector");
     auto open  = w.widget("monitor-camera");
-    require(wait_until([&] { return gtk_widget_get_mapped(open) && lan.watching && !gtk_widget_get_mapped(popup); }),
-            "Missing camera shortcut");
+    require(wait_until([&] { return !dialog() && !gtk_widget_get_mapped(popup); }), "Printer setup stayed open");
+    require(wait_until([&] { return gtk_widget_get_mapped(open); }), "Missing camera shortcut");
     auto open_camera = [&] {
         require(gtk_widget_get_mapped(open) && gtk_widget_is_sensitive(open), "Camera unavailable");
         g_signal_emit_by_name(open, "clicked");
     };
     std::string address;
     std::ifstream(Gnome::config_directory() / "last-printer") >> address;
-    require(address == "192.168.10.42", "Wrong saved printer");
+    require(address == lan.address(), "Wrong saved printer");
     lan.accessory(CameraAvailability::Unknown, {});
     require(!gtk_widget_is_sensitive(open), "Unknown camera enabled");
     lan.accessory(CameraAvailability::Missing, {});
@@ -1786,16 +1786,16 @@ void exercise_lifecycle(Window& w, Test::MockPrinter& lan)
 #ifdef __APPLE__
 void exercise_mac_menus(GtkApplication* app)
 {
+    g_object_set(gtk_settings_get_default(), "gtk-enable-animations", false, nullptr);
     Gnome::Session session(app);
     g_application_activate(G_APPLICATION(app));
     pump(550);
     auto w = session.current();
     require(w, "No project window");
     check_text_shortcuts(*w);
-    auto menu = [](const char* title, const char* item, const char* key, bool run = false) {
-        require(mac_menu_item(title, item, key, run), std::string("Missing native command or shortcut: ") + item);
-        if (run)
-            pump(400);
+    auto menu = [w](const char* title, const char* item, const char* key, bool run = false) {
+        auto surface = gtk_native_get_surface(GTK_NATIVE(w->window()));
+        require(mac_menu_item(surface, title, item, key, run), std::string("Unavailable native command or shortcut: ") + item);
     };
     menu("File", "Open…", "o");
     menu("File", "Save Project", "s");
@@ -1811,7 +1811,6 @@ void exercise_mac_menus(GtkApplication* app)
         require(wait_until([&] { return dialog() != nullptr; }), "Expected an open dialog");
         adw_dialog_close(dialog());
         require(wait_until([&] { return !dialog(); }), "Dialog did not close");
-        pump(250);
     };
     menu(nullptr, "Settings…", ",", true);
     dismiss();
@@ -1821,7 +1820,7 @@ void exercise_mac_menus(GtkApplication* app)
     dismiss();
     auto group = G_ACTION_GROUP(w->window());
     g_action_group_activate_action(group, "sample", nullptr);
-    wait(*w);
+    require(w->project().plate().parts.size() == 1 && g_action_group_get_action_enabled(group, "undo"), "Sample did not enable Undo");
     menu("Edit", "Undo", "z", true);
     require(wait_until([&] { return w->project().plate().parts.empty(); }), "Edit → Undo did not undo the model");
     menu("Edit", "Redo", "z", true);
@@ -1831,8 +1830,7 @@ void exercise_mac_menus(GtkApplication* app)
     gtk_editable_set_text(GTK_EDITABLE(entry), "Key Tag");
     adw_dialog_set_child(form, entry);
     adw_dialog_present(form, GTK_WIDGET(w->window()));
-    pump(400);
-    gtk_widget_grab_focus(entry);
+    require(wait_until([&] { return gtk_widget_get_mapped(entry); }) && gtk_widget_grab_focus(entry), "Cannot focus the text field");
     gtk_editable_set_position(GTK_EDITABLE(entry), -1);
     menu("Edit", "Select All", "a", true);
     int start, end;
@@ -2929,11 +2927,9 @@ int main()
             g_action_group_activate_action(map, "printer-status", nullptr);
             wait(reopened);
             require(again.watching && again.checks == 1, "Did not contact the selected printer");
-            gtk_menu_button_popdown(GTK_MENU_BUTTON(reopened.get("printer-button")));
-            gtk_menu_button_popup(GTK_MENU_BUTTON(reopened.get("printer-button")));
-            pump(350);
-            require(row(reopened.widget("printer-selector"), "192.168.10.43") && row(reopened.widget("printer-selector"), "Studio") &&
-                        again.checks == 1,
+            auto popup = reopened.widget("printer-selector");
+            require(wait_until([&] { return gtk_widget_get_mapped(popup); }), "Reconnecting did not show the printer selector");
+            require(row(popup, "192.168.10.43") && row(popup, "Studio") && again.checks == 1,
                     "Reconnecting hid another saved printer or probed it without permission");
             gtk_window_destroy(reopened.window());
         }

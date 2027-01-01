@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import <AppKit/AppKit.h>
+#include <gdk/macos/gdkmacos.h>
+
 // Ending a sheet programmatically does not change NSOpenPanel.URL. Supply
 // only the result in the test driver. The sheet and cancellation are real.
 namespace SlicerKlein::Gnome {
@@ -10,7 +12,7 @@ NSURL*        selection(NSOpenPanel* panel) { return panel.canChooseDirectories 
 
 extern "C" {
 
-bool mac_menu_item(const char* menu, const char* label, const char* key, bool activate)
+bool mac_menu_item(GdkSurface* surface, const char* menu, const char* label, const char* key, bool activate)
 {
     NSMenu* bar = NSApp.mainMenu;
     NSMenu* items = menu ? [bar itemWithTitle:[NSString stringWithUTF8String:menu]].submenu : [bar itemAtIndex:0].submenu;
@@ -21,11 +23,23 @@ bool mac_menu_item(const char* menu, const char* label, const char* key, bool ac
     if (!item || (key && (!(item.keyEquivalentModifierMask & NSEventModifierFlagCommand) ||
                          ![item.keyEquivalent isEqualToString:[NSString stringWithUTF8String:key]])))
         return false;
-    if (activate && !item.enabled)
-        return false;
-    if (activate)
+    if (!activate)
+        return true;
+
+    // A background test has no key window for AppKit to resolve Edit commands.
+    // Supply the project window's responder and let AppKit validate the item.
+    bool needsTarget = !NSApp.keyWindow && !item.target;
+    if (needsTarget) {
+        NSWindow* window = (__bridge NSWindow*) gdk_macos_surface_get_native_window(GDK_MACOS_SURFACE(surface));
+        item.target = window.firstResponder;
+        [items update];
+    }
+    bool enabled = item.enabled;
+    if (enabled)
         [items performActionForItemAtIndex:[items indexOfItem:item]];
-    return true;
+    if (needsTarget)
+        item.target = nil;
+    return enabled;
 }
 
 // AppKit sheets are outside GTK's window list.
