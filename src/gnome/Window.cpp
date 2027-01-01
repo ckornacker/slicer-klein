@@ -605,6 +605,7 @@ void Window::refresh()
     auto issue = plate.issue(machine.bed);
     if (!g_file_test(engine.c_str(), G_FILE_TEST_IS_EXECUTABLE))
         issue = _("Install AnycubicSlicerNext to slice this plate.");
+    const bool can_slice = !empty && issue.empty();
     if (result && !result->warning.empty())
         issue = result->warning;
     adw_banner_set_title(ADW_BANNER(get("notice")), issue.c_str());
@@ -626,8 +627,7 @@ void Window::refresh()
         trace_layer     = 0;
     }
     gtk_widget_set_visible(widget("layer-bar"), preview);
-    const bool can_slice      = !empty && issue.empty();
-    auto       preview_toggle = ADW_TOGGLE(get("preview-toggle"));
+    auto preview_toggle = ADW_TOGGLE(get("preview-toggle"));
     adw_toggle_set_enabled(preview_toggle, result || can_slice);
     adw_toggle_set_tooltip(preview_toggle, result    ? _("Show sliced layers") :
                                            empty     ? _("Add a model to preview layers") :

@@ -2635,6 +2635,7 @@ int main()
             wait(w);
             require(w.preview() && w.preview()->warning == "test warning", "Missing test slice");
             require(adw_banner_get_revealed(ADW_BANNER(w.get("notice"))), "Missing engine warning");
+            require(g_action_group_get_action_enabled(actions, "slice"), "A warning blocked slicing again");
             capture(w, "smoke-preview");
         } else if (g_getenv("SLICER_TEST_GERMAN")) {
             require(row(w.widget("setup"), "Druckermodell"), "Missing German C++ translation");
