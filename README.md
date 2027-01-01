@@ -23,10 +23,10 @@ print settings beside it"> </picture>
 
 </div>
 
-Slicer Klein is a slicer for Anycubic printers on Linux. It has two goals: to be
-simpler and less cluttered than a full desktop slicer, and to work well with AI
-agents. Through the included MCP server, an agent can design, slice and inspect
-models, either on its own or in the same window as the user.
+Slicer Klein is a slicer for Anycubic printers on Linux and macOS. It aims to
+be simpler and less cluttered than a full desktop slicer and to work well with
+AI agents. Through the included MCP server, an agent can design, slice and
+inspect models, either on its own or in the same window as the user.
 
 > [!IMPORTANT]
 > Slicer Klein requires **Anycubic Slicer Next** and uses its slicing
@@ -73,8 +73,7 @@ supervised.
 
 ## Installation
 
-For the experimental [macOS build](docs/building.md#build-on-macos), install
-Anycubic Slicer Next for Mac and follow the build guide.
+### Linux
 
 The [releases page](https://github.com/ckornacker/slicer-klein/releases/latest)
 has packages and an AppImage for 64-bit Intel and AMD computers.
@@ -100,14 +99,30 @@ has packages and an AppImage for 64-bit Intel and AMD computers.
 The [build guide](docs/building.md) covers other distributions and building from
 source.
 
+### macOS
+
+The experimental Mac version runs on Macs with Apple silicon. It does not
+support STEP files or the printer camera.
+
+1. Install [Anycubic Slicer Next](https://www.anycubic.com/slicerNextDownload)
+   for Mac. Drag it to **Applications**.
+2. Download the `.dmg` file from the
+   [releases page](https://github.com/ckornacker/slicer-klein/releases/latest)
+   and open it.
+3. Drag **Slicer Klein** to **Applications** and open it from there. If asked,
+   choose **Anycubic Slicer Next**.
+
+macOS may block the app because Apple has not verified it. The
+[build guide](docs/building.md#build-on-macos) covers building from source.
+
 ## Usage
 
 1. Open a model or drop it on the window. **Try a Key Tag** on the empty plate
    adds a sample.
 2. Select the printer, nozzle, filament and print profile in **Print Setup**.
 3. Switch to **Preview** to slice the plate and check the layers.
-4. Save the result with **Export G-code** (**Ctrl+E**), or use **Print…** to
-   send it to a supported printer.
+4. Save the result with **Export G-code** (**Ctrl+E** or **Command+E** on a Mac),
+   or use **Print…** to send it to a supported printer.
 
 <img src="docs/images/preview.png" width="860" alt="Preview of a sliced tablet stand, cut open halfway up to show walls, infill and solid surfaces">
 
@@ -134,9 +149,14 @@ The tray from the first example, made with the server's tools:
 
 <img src="docs/images/agent.png" width="860" alt="A tray with the raised word SCREWS on its front, open in Slicer Klein">
 
-To set it up, add `/usr/bin/slicer-klein-mcp`, or the AppImage with the option
-`--mcp`, to the agent's configuration as a local (stdio) server. The option `--root <folder>` lets it read and write files
-in one folder.
+To set it up, add Slicer Klein to the agent's configuration as a local
+(stdio) server.
+
+- **Linux** uses `/usr/bin/slicer-klein-mcp` or the AppImage with the option
+  `--mcp`.
+- **macOS** uses `/Applications/Slicer Klein.app/Contents/MacOS/slicer-klein-mcp`.
+
+The option `--root <folder>` lets it read and write files in one folder.
 
 Open windows are private until **Agent Sharing** is turned on. Editing, file
 access and printing are granted separately for each connection. Prints have to
@@ -150,7 +170,7 @@ printing.
 
 Slicer Klein is written in C++17 with GTK 4 and libadwaita. With the
 dependencies from the [build guide](docs/building.md) installed, build and run
-it with:
+it on Linux with:
 
 ```sh
 cmake --preset gnome

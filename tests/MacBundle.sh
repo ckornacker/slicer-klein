@@ -4,14 +4,25 @@
 # Run from the checkout after building the macos preset.
 set -euo pipefail
 build=$(cd "$1" && pwd -P)
-archive=$2
+image="$build/Slicer-Klein-arm64.dmg"
 scratch=$(mktemp -d "$build/bundle-test.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 
 cmake --install "$build" --prefix "$scratch/install"
-ditto -c -k --keepParent "$scratch/install/Slicer Klein.app" "$archive"
-ditto -x -k "$archive" "$scratch/Moved Apps"
+mkdir "$scratch/image" "$scratch/disk"
+mv "$scratch/install/Slicer Klein.app" "$scratch/image/"
+ln -s /Applications "$scratch/image/Applications"
+hdiutil create -ov -fs HFS+ -format UDZO -volname "Slicer Klein" -srcfolder "$scratch/image" "$image"
+hdiutil verify "$image"
+
+# Install from the read-only disk image just as a user would in Finder.
 app="$scratch/Moved Apps/Slicer Klein.app"
+(
+    hdiutil attach -readonly -nobrowse -mountpoint "$scratch/disk" "$image"
+    trap 'hdiutil detach "$scratch/disk"' EXIT
+    test "$(readlink "$scratch/disk/Applications")" = /Applications
+    ditto "$scratch/disk/Slicer Klein.app" "$app"
+)
 contents="$app/Contents"
 resources="$contents/Resources"
 codesign --verify --deep --strict "$app"
@@ -19,6 +30,8 @@ plutil -lint "$contents/Info.plist"
 executable=$(plutil -extract CFBundleExecutable raw "$contents/Info.plist")
 server="$contents/MacOS/slicer-klein-mcp"
 test -x "$server"
+lipo "$contents/MacOS/$executable" -verify_arch arm64
+lipo "$server" -verify_arch arm64
 test ! -e "$contents/MacOS/slicer-klein-step"
 test ! -e "$scratch/install/bin/slicer-klein-step"
 test -s "$resources/Klein.icns"
@@ -41,7 +54,7 @@ for mode in --protocol --files; do
 done
 
 # Give the UI test driver the same packaging and signing as the real app.
-# Keep test code out of the archive and exercise the build without MCP too.
+# Keep test code out of the DMG and exercise the build without MCP too.
 input="$scratch/input/Slicer Klein.app"
 ditto "$build/src/gnome/Slicer Klein.app" "$input"
 cp "$build/tests/gnome_ui_tests" "$input/Contents/MacOS/$executable"

@@ -1,6 +1,6 @@
 name: Release
 
-# Packages, AppImages and releases are only created for version tags on main.
+# Publish only version tags on main.
 on:
   push:
     tags: ['v*']
@@ -19,6 +19,8 @@ env:
 jobs:
   source:
     runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,6 +29,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check the tag
+        id: tag
         run: |
           version=$(dpkg-parsechangelog -SVersion)
           if [ "$TAG" != "v${version%-*}" ]; then
@@ -37,6 +40,7 @@ jobs:
               echo "The tag $TAG is not on main" >&2
               exit 1
           fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Prepare the Debian source package
         run: debian/build-packages -S -d -nc
       - uses: actions/upload-artifact@v7
@@ -44,6 +48,12 @@ jobs:
           name: slicer-klein-source
           path: build-deb/slicer-klein_*
           if-no-files-found: error
+
+  macos:
+    needs: source
+    uses: ./.github/workflows/macos.yml
+    with:
+      revision: ${{ needs.source.outputs.commit }}
 
   binary:
     needs: source
@@ -162,9 +172,10 @@ jobs:
           test -s tetrahedron.stl
       - name: Start the app
         run: |
-          export XDG_RUNTIME_DIR=$(mktemp -d) LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=wayland GSETTINGS_BACKEND=memory
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=wayland GSETTINGS_BACKEND=memory
           weston --backend=headless --socket=klein --idle-time=0 --no-config > weston.log 2>&1 &
-          for i in $(seq 50); do test -S "$XDG_RUNTIME_DIR/klein" && break; sleep 0.2; done
+          for _ in $(seq 50); do test -S "$XDG_RUNTIME_DIR/klein" && break; sleep 0.2; done
           # Without the vendor profiles the window shows an error page. It has to stay open.
           code=0
           WAYLAND_DISPLAY=klein timeout 20 packages/slicer-klein-appimage/*.AppImage > app.log 2>&1 || code=$?
@@ -173,7 +184,7 @@ jobs:
           ! grep -E 'error while loading|cannot open display|CRITICAL' app.log
 
   release:
-    needs: [binary, appimage-test]
+    needs: [binary, appimage-test, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -185,18 +196,24 @@ jobs:
         with:
           pattern: slicer-klein-*
           path: packages
-      - name: Name the packages after their distribution
+      - uses: actions/download-artifact@v8
+        with:
+          name: Slicer-Klein-macOS
+          path: packages/macos
+      - name: Collect the release files and calculate checksums
         run: |
           mkdir release
           collect() {
               # Debian names debug packages .deb as well. They stay in the workflow artifacts.
-              for deb in $(find "packages/slicer-klein-$1" -name '*.deb' ! -name '*-dbgsym_*'); do
+              for deb in "packages/slicer-klein-$1"/*.deb; do
+                  [[ "$deb" == *-dbgsym_* ]] && continue
                   cp "$deb" "release/$(basename "$deb" _amd64.deb)_$2_amd64.deb"
               done
           }
           collect resolute ubuntu-26.04
           collect forky debian-testing
           cp packages/slicer-klein-appimage/* release/
+          cp packages/macos/Slicer-Klein-arm64.dmg "release/Slicer_Klein-${TAG#v}-arm64.dmg"
           cd release
           sha256sum -- * > /tmp/SHA256SUMS
           mv /tmp/SHA256SUMS .
@@ -216,14 +233,17 @@ jobs:
 
           ## Installation
 
-          Slicer Klein needs [Anycubic Slicer Next](https://anycubic.com/slicerNextDownload)
-          for Linux.
+          Install [Anycubic Slicer Next](https://www.anycubic.com/slicerNextDownload)
+          for your computer first.
 
           - **Ubuntu 26.04 and Debian testing:** Download the package and install it
             with `sudo apt install ./slicer-klein_….deb`. The optional
             `slicer-klein-step` package adds STEP import.
           - **Ubuntu 24.04:** Download the AppImage, make it executable with
             `chmod +x` and start it. STEP import is included.
+          - On a **Mac with Apple silicon**, open the `.dmg` file and drag
+            **Slicer Klein** to **Applications**. macOS may block this experimental
+            build because Apple has not verified it.
           EOF
           # Releases keep line breaks, so join the wrapped lines of each paragraph.
           perl -0pi -e 's/^\n+//; s/(?<!\n)\n(?!\n|[*-] ) *(?=.)/ /g' notes

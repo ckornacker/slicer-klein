@@ -26,8 +26,8 @@ At runtime, use the Adwaita icon theme and a driver with desktop OpenGL 3.3.
 
 The experimental macOS build includes the [MCP server](mcp.md), GTK and its
 libraries, icon themes and translations in `Slicer Klein.app`. The app runs
-without Homebrew. To build it, install Homebrew and the Xcode Command Line
-Tools, then run these commands from the checkout.
+without Homebrew. To build it, install [Homebrew](https://brew.sh/) and the
+Xcode Command Line Tools, then run these commands from the checkout.
 
 ```sh
 brew bundle install --no-upgrade
@@ -35,10 +35,9 @@ cmake --preset macos
 cmake --build --preset macos --parallel 3
 ```
 
-Open `build-macos/bin/Slicer Klein.app` or drag it to Applications. Keep the
-whole app together when moving it to a compatible Mac. The build uses an
-ad hoc signature for testing. Public distribution requires Developer ID
-signing and notarization.
+Open `build-macos/bin/Slicer Klein.app` or drag it to Applications. The app
+has an ad hoc signature for testing. Until it is signed with a Developer ID
+and notarized by Apple, macOS may block downloaded copies.
 
 Install Anycubic Slicer Next separately as `/Applications/AnycubicSlicerNext.app`
 or `/Applications/Anycubic Slicer Next.app`. If Slicer Klein cannot find it,
@@ -72,16 +71,20 @@ that it omitted this check. The macOS workflow adds the address on the runner.
 
 The first two checks use a test engine, temporary files and loopback sockets.
 The smoke test needs a graphical session and checks the OpenGL viewport and
-slice preview. The bundle test creates a ZIP, verifies the extracted app and
-tests the server and GTK modules after relocation. The last command uses your
-installed engine and profiles. Check for skips when the display or vendor
-installation is missing.
+slice preview. The bundle test creates `build-macos/Slicer-Klein-arm64.dmg`,
+copies the app out of the disk image and checks its signature, server and
+GTK modules. The last command uses your installed engine and profiles. Check
+for skips when the display or vendor installation is missing.
 
 ```sh
 ctest --preset macos -R '^gnome-(workspace|engine|smoke|menus|first-launch|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
-bash tests/MacBundle.sh build-macos build-macos/Slicer-Klein.zip
+bash tests/MacBundle.sh build-macos
 ctest --preset macos -R '^gnome-(kobra|open|locale)$|^mcp-project$'
 ```
+
+The release workflow builds the DMG from the same commit as the Linux
+packages. It adds the version to the filename and includes the DMG in
+`SHA256SUMS`.
 
 ## Build and run on Linux
 

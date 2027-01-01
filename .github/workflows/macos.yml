@@ -5,16 +5,24 @@ name: macOS
 on:
   workflow_dispatch:
   pull_request:
+  workflow_call:
+    inputs:
+      revision:
+        description: Commit checked by the release workflow
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   macos:
-    runs-on: macos-latest
+    # Keep the app and its Homebrew libraries compatible with macOS 15.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
       - name: Install build dependencies
         run: brew bundle install --no-upgrade
@@ -25,7 +33,8 @@ jobs:
       - name: Test without a vendor installation or a printer
         run: |
           # The transfer test also checks that a second client cannot fetch the file.
-          if ! ifconfig lo0 | grep -q 'inet 127\.0\.0\.2 '; then
+          loopback=$(ifconfig lo0)
+          if ! grep -q 'inet 127\.0\.0\.2 ' <<< "$loopback"; then
             sudo ifconfig lo0 alias 127.0.0.2
           fi
           ctest --preset macos --no-tests=error --parallel 2 \
@@ -36,10 +45,10 @@ jobs:
             echo "A required macOS test was skipped."
             exit 1
           fi
-      - name: Test the relocated app and bundled MCP server
-        run: bash tests/MacBundle.sh build-macos "$RUNNER_TEMP/Slicer-Klein.zip"
+      - name: Build the DMG and test the app copied from it
+        run: bash tests/MacBundle.sh build-macos
       - uses: actions/upload-artifact@v7
         with:
           name: Slicer-Klein-macOS
-          path: ${{ runner.temp }}/Slicer-Klein.zip
+          path: build-macos/Slicer-Klein-arm64.dmg
           if-no-files-found: error
