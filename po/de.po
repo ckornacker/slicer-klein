@@ -2317,3 +2317,24 @@ msgstr "Nicht unterstützte Projektversion."
 
 msgid "Cannot read the Slicer Klein project data."
 msgstr "Die Projektdaten von Slicer Klein können nicht gelesen werden."
+
+msgid "Set Up Anycubic Slicer Next"
+msgstr "Anycubic Slicer Next einrichten"
+
+msgid "Slicer Klein uses Anycubic Slicer Next to slice models. Install it in Applications and try again, or choose the app if you already have it."
+msgstr "Slicer Klein verwendet Anycubic Slicer Next zum Slicen. Installieren Sie die App im Ordner „Programme“ und versuchen Sie es erneut oder wählen Sie die bereits installierte App aus."
+
+msgid "Choose Anycubic Slicer Next…"
+msgstr "Anycubic Slicer Next auswählen…"
+
+msgid "Choose Anycubic Slicer Next"
+msgstr "Anycubic Slicer Next auswählen"
+
+msgid "Download Anycubic Slicer Next"
+msgstr "Anycubic Slicer Next laden"
+
+msgid "Could not find a working copy of Anycubic Slicer Next with printer profiles. Choose the app or install it again."
+msgstr "Keine funktionsfähige Installation von Anycubic Slicer Next mit Druckerprofilen gefunden. Wählen Sie die App aus oder installieren Sie sie erneut."
+
+msgid "Check the paths in ANYCUBIC_ENGINE and ANYCUBIC_PROFILES, then try again."
+msgstr "Prüfen Sie die Pfade in ANYCUBIC_ENGINE und ANYCUBIC_PROFILES und versuchen Sie es erneut."

@@ -50,7 +50,7 @@ binary.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(Path(__file__).with_name("MockEngine.py"), binary)
 binary.chmod(0o755)
 (contents / "Info.plist").write_bytes(plistlib.dumps({
-    "CFBundlePackageType": "APPL", "CFBundleIdentifier": "org.example.TestSlicer",
+    "CFBundlePackageType": "APPL", "CFBundleIdentifier": "com.anycubic.anycubicslicer",
     "CFBundleExecutable": binary.name,
 }, fmt=plistlib.FMT_BINARY))
 machine = "Anycubic Kobra 4 0.4 nozzle"

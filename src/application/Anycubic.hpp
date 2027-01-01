@@ -7,8 +7,11 @@
 namespace SlicerKlein::App::Anycubic {
 // Resolve overrides before the slicer switches to a private job directory.
 #ifdef __APPLE__
+inline const char*    applications = "/Applications"; // Tests search a private folder instead.
 std::filesystem::path engine();
 std::filesystem::path profiles();
+bool                  ready();
+bool                  remember(const std::filesystem::path& app);
 #else
 inline constexpr char        DEFAULT_ENGINE[] = "/usr/bin/AnycubicSlicerNext";
 inline std::filesystem::path location(const char* variable, const char* fallback)

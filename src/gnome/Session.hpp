@@ -17,6 +17,12 @@ private:
     std::map<GtkWindow*, std::unique_ptr<Window>> windows;
     guint                                         cleanup = 0;
 
+#ifdef __APPLE__
+    GtkWindow*                          setup = nullptr;
+    std::vector<std::shared_ptr<GFile>> pending;
+    std::shared_ptr<GCancellable>       chooser;
+    void                                show_setup();
+#endif
     Window* create();
     void    open(GFile** files, int count);
 };

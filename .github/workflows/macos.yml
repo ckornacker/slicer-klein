@@ -30,7 +30,7 @@ jobs:
           fi
           ctest --preset macos --no-tests=error --parallel 2 \
             --output-junit "$RUNNER_TEMP/klein-tests.xml" \
-            -R '^gnome-(workspace|engine|smoke|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
+            -R '^gnome-(workspace|engine|smoke|first-launch|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
           # A missing GTK display must not silently skip the viewport check.
           if grep -q '<skipped' "$RUNNER_TEMP/klein-tests.xml"; then
             echo "A required macOS test was skipped."

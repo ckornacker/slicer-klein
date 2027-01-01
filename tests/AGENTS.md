@@ -13,6 +13,8 @@
 | Build plate, camera, grid | `gnome-plate` | engine, display |
 | Printer selection and review | `gnome-printers` | engine, display |
 | Printer toolbar, connection loss | `gnome-monitor-ui` | engine, display |
+| First launch and reopening a model on macOS | `gnome-first-launch` | display |
+| Camera unavailable | `gnome-monitor-no-video` | display |
 | Camera window | `gnome-monitor` | engine, display, [video plugins](../docs/lan-printing.md#video-plugins) |
 | Translations | `gnome-locale` | engine, display, the `de_DE.UTF-8` or `en_US.UTF-8` locale |
 | MCP protocol, window socket | `mcp-stdio`, `gnome-mcp-ipc` | nothing |
@@ -23,8 +25,9 @@
 "Engine" means Anycubic Slicer Next with its profiles, in the default location
 or set through `ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES`. The two `data-` tests
 exist only if CMake finds their tools. The others report a missing engine or
-display as skipped, but fail if a port is taken or the video plugins or the
-locale are missing.
+display as skipped. With no GTK video player the monitor tests check the
+disabled camera instead. To test playback, run them with the video plugins
+installed.
 
 ## Running UI tests
 

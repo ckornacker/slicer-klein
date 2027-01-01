@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Christian Kornacker and Slicer Klein contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Session.hpp"
+#ifdef __APPLE__
+#include "application/Anycubic.hpp"
+#endif
 #include <glib/gi18n.h>
 
 namespace SlicerKlein::Gnome {
@@ -11,7 +14,7 @@ Session::Session(GtkApplication* application) : app(application)
                          if (auto window = self->current())
                              window->present();
                          else
-                             self->create();
+                             self->open(nullptr, 0);
                      }),
                      this);
     g_signal_connect(app, "open",
@@ -81,6 +84,18 @@ Window* Session::create()
 
 void Session::open(GFile** files, int count)
 {
+#ifdef __APPLE__
+    if (!current() && (setup || !Anycubic::ready())) {
+        for (int i = 0; i < count; ++i)
+            pending.emplace_back(G_FILE(g_object_ref(files[i])), g_object_unref);
+        show_setup();
+        return;
+    }
+#endif
+    if (!count) {
+        create();
+        return;
+    }
     std::vector<fs::path> projects, stls, others;
     for (int i = 0; i < count; ++i) {
         g_autofree char* path = g_file_get_path(files[i]);

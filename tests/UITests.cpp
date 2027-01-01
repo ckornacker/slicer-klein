@@ -1773,6 +1773,67 @@ void exercise_lifecycle(Window& w, Test::MockPrinter& lan)
     require(!gtk_window_get_application(w.window()), "Window stayed open after the work finished");
 }
 
+#ifdef __APPLE__
+void exercise_setup(GtkApplication* app, const App::fs::path& vendor)
+{
+    Gnome::Session session(app);
+    auto           folder  = Gnome::config_directory();
+    auto           invalid = folder / "Wrong.app";
+    App::fs::create_directories(invalid);
+    std::ofstream(folder / "anycubic-app") << invalid.string();
+    // Ignore an installation on the computer that runs the test.
+    static const auto applications = (folder / "Applications").string();
+    App::Anycubic::applications    = applications.c_str();
+
+    auto mesh = folder / "Key tag.stl";
+    App::write_stl(mesh, App::sample_part());
+    g_autoptr(GFile) file = g_file_new_for_path(mesh.c_str());
+    g_application_open(G_APPLICATION(app), &file, 1, "");
+    g_application_activate(G_APPLICATION(app));
+    pump(550);
+    auto setup = GTK_WIDGET(gtk_application_get_active_window(app));
+    require(setup && !session.current() && g_list_length(gtk_application_get_windows(app)) == 1, "Missing or duplicate setup window");
+    if (auto dir = g_getenv("SLICER_SCREENSHOTS")) {
+        g_autoptr(GdkTexture) image = snapshot_widget(setup, "first-launch");
+        require(gdk_texture_save_to_png(image, (App::fs::path(dir) / "first-launch.png").c_str()), "Cannot save setup screenshot");
+    }
+    auto choose = button_named(setup, "Choose Anycubic Slicer Next…");
+    auto retry  = button_named(setup, "Try Again");
+    require(choose && retry && gtk_widget_activate(choose) && wait_until(mac_app_picker), "No native app picker");
+    mac_finish_picker(false);
+    require(wait_until([] { return !mac_app_picker(); }) && !session.current(), "Cancelling chose an application");
+    require(gtk_widget_activate(retry) && wait_until([&] { return has_text(setup, "Could not find a working copy"); }),
+            "Retry did not explain the missing installation");
+    require(!App::Anycubic::remember(invalid) && !App::Anycubic::ready(), "Accepted an unrelated app");
+    require(gtk_widget_activate(choose) && wait_until(mac_app_picker), "Cannot reopen the application picker");
+    mac_select_application(vendor.c_str());
+    mac_finish_picker(true);
+    require(wait_until([&] { return session.current(); }), "Choosing the app did not open the editor");
+    require(App::Anycubic::engine() == vendor / "Contents/MacOS/Test Engine", "Did not remember the selected installation");
+    require(!App::Anycubic::remember(invalid) && App::Anycubic::ready(), "A bad selection replaced a working installation");
+    auto current = session.current();
+    wait(*current);
+    require(current->project().plate().parts.size() == 1 && current->project().plate().parts.front().source == mesh,
+            "Lost the initial open request during setup");
+    gtk_window_destroy(current->window());
+    pump(250);
+
+    // The saved app breaks, then the user installs it again in Applications.
+    auto damaged = folder / "Damaged.app";
+    auto copy    = [&](const App::fs::path& to) { App::fs::copy(vendor, to, App::fs::copy_options::recursive); };
+    copy(damaged);
+    require(App::Anycubic::remember(damaged) && App::Anycubic::ready(), "Cannot choose the second app");
+    App::fs::remove_all(damaged / "Contents/Resources");
+    require(!App::Anycubic::ready(), "Accepted an app without profiles");
+    auto installed = App::fs::path(applications) / "AnycubicSlicerNext.app";
+    App::fs::create_directories(installed.parent_path());
+    copy(installed);
+    require(App::Anycubic::ready() && App::Anycubic::engine() == installed / "Contents/MacOS/Test Engine",
+            "A damaged app hides the one in Applications");
+    App::Anycubic::applications = "/Applications";
+}
+#endif
+
 void exercise_open(GtkApplication* app)
 {
     Gnome::Session session(app);
@@ -2626,7 +2687,7 @@ int main()
         std::cerr << "No GTK display available. On Linux use scripts/test-gnome-wayland.sh.\n";
         return 77;
     }
-    if (!App::fs::exists(App::Anycubic::profiles()) || !App::fs::exists(App::Anycubic::engine()))
+    if (!g_getenv("SLICER_TEST_SETUP") && (!App::fs::exists(App::Anycubic::profiles()) || !App::fs::exists(App::Anycubic::engine())))
         return 77;
     g_autoptr(AdwApplication) app = adw_application_new("io.github.ckornacker.SlicerKlein",
                                                         GApplicationFlags(G_APPLICATION_NON_UNIQUE | G_APPLICATION_HANDLES_OPEN));
@@ -2637,6 +2698,13 @@ int main()
     try {
         if (auto bundle = g_getenv("SLICER_TEST_BUNDLE"))
             check_bundle(bundle);
+#ifdef __APPLE__
+        if (auto vendor = g_getenv("SLICER_TEST_SETUP")) {
+            exercise_setup(GTK_APPLICATION(app), vendor);
+            App::fs::remove_all(config);
+            return 0;
+        }
+#endif
         if (g_getenv("SLICER_TEST_OPEN")) {
             exercise_open(GTK_APPLICATION(app));
             App::fs::remove_all(config);

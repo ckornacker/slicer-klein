@@ -732,13 +732,28 @@ def installed_engine():
     engine = os.getenv("ANYCUBIC_ENGINE")
     profiles = os.getenv("ANYCUBIC_PROFILES")
     if sys.platform == "darwin":
-        apps = [Path("/Applications") / name for name in ("AnycubicSlicerNext.app", "Anycubic Slicer Next.app")]
-        path = Path(engine) if engine else next((app for app in apps if app.exists()), apps[0])
-        if path.suffix == ".app":
-            if not path.exists():
+        def bundled(app, saved=False):
+            info = app / "Contents/Info.plist"
+            if not info.is_file():
                 return None
-            with (path / "Contents/Info.plist").open("rb") as info:
-                path = path / "Contents/MacOS" / plistlib.load(info)["CFBundleExecutable"]
+            metadata = plistlib.loads(info.read_bytes())
+            if saved and metadata.get("CFBundleIdentifier") != "com.anycubic.anycubicslicer":
+                return None
+            binary = app / "Contents/MacOS" / metadata["CFBundleExecutable"]
+            return binary if binary.is_file() and Path(profiles or app / "Contents/Resources/profiles/Anycubic").is_dir() else None
+
+        path = Path(engine) if engine else None
+        if path and path.suffix == ".app":
+            path = bundled(path)
+        elif not path:
+            # Like the app, prefer the one chosen at first launch while it works.
+            preference = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "slicer-klein/anycubic-app"
+            if preference.is_file():
+                path = bundled(Path(preference.read_text(encoding="utf-8").rstrip("\n")), saved=True)
+            for name in ("AnycubicSlicerNext.app", "Anycubic Slicer Next.app"):
+                path = path or bundled(Path("/Applications") / name)
+        if not path:
+            return None
         profiles = profiles or path.parent.parent / "Resources/profiles/Anycubic"
     else:
         path = Path(engine or "/usr/bin/AnycubicSlicerNext")

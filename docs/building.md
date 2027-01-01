@@ -30,7 +30,7 @@ without Homebrew. To build it, install Homebrew and the Xcode Command Line
 Tools, then run these commands from the checkout.
 
 ```sh
-brew bundle install
+brew bundle install --no-upgrade
 cmake --preset macos
 cmake --build --preset macos --parallel 3
 ```
@@ -41,11 +41,12 @@ ad hoc signature for testing. Public distribution requires Developer ID
 signing and notarization.
 
 Install Anycubic Slicer Next separately as `/Applications/AnycubicSlicerNext.app`
-or `/Applications/Anycubic Slicer Next.app`. Klein reads the executable
-name from the bundle and uses `Contents/Resources/profiles/Anycubic`.
+or `/Applications/Anycubic Slicer Next.app`. If Slicer Klein cannot find it,
+choose the app in the setup window. Slicer Klein and its MCP server remember
+this choice. Choose only a copy you trust.
 
-For a different trusted installation, run the executable from Terminal so
-it inherits your overrides. `ANYCUBIC_ENGINE` accepts a bundle or its
+To override the saved location, run the executable from Terminal.
+`ANYCUBIC_ENGINE` accepts an app or its
 executable. Set `ANYCUBIC_PROFILES` only if you need to specify a different
 location for the matching profiles.
 
@@ -77,7 +78,7 @@ installed engine and profiles. Check for skips when the display or vendor
 installation is missing.
 
 ```sh
-ctest --preset macos -R '^gnome-(workspace|engine|smoke|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
+ctest --preset macos -R '^gnome-(workspace|engine|smoke|first-launch|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
 bash tests/MacBundle.sh build-macos build-macos/Slicer-Klein.zip
 ctest --preset macos -R '^gnome-(kobra|open|locale)$|^mcp-project$'
 ```
