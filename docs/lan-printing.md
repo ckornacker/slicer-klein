@@ -10,9 +10,11 @@ selected profile. Network printing has been tested on real printers. Results
 can vary by model and firmware version, so stay nearby and watch the first prints.
 
 On a Mac, use **Command** instead of **Ctrl** for the shortcuts below.
-You can print and check progress, but the Mac app can’t show the camera feed.
 
 ## Video plugins
+
+On macOS, the app plays H.264 camera video in an FLV stream using the
+system decoder. No video plugins are needed.
 
 On Linux, the camera needs GTK with GStreamer support and plugins for FLV
 and H.264 video. On Ubuntu, install `gstreamer1.0-plugins-good` and
@@ -65,7 +67,7 @@ separately from the configured list and connects only on request.
   **Live** identifies the selected connection. Other results show when
   they were checked. Saved addresses have no readings until checked.
   Choose **Find Printers** to search again.
-- On Linux, select the camera icon at the bottom right to open the live
+- Select the camera icon at the bottom right to open the live
   view. On a Kobra 4, use the sun icon to switch the light on or off.
   Both icons stay visible even when the feature is unavailable.
 - During a print, **Pause** and **Stop Print** appear between the progress

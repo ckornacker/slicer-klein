@@ -18,6 +18,7 @@ using namespace SlicerKlein;
 using Gnome::Window;
 
 #ifdef __APPLE__
+extern "C" bool mac_toggle_fullscreen(GtkWindow* win, GtkWidget* button, bool enter);
 extern "C" bool mac_menu_item(GdkSurface* surface, const char* menu, const char* label, const char* key, bool activate);
 extern "C" bool mac_folder_picker();
 extern "C" bool mac_app_picker();
@@ -1479,6 +1480,10 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     lan.accessory(CameraAvailability::Present, {});
     if (g_getenv("SLICER_TEST_NO_VIDEO"))
         require(!Gnome::PrinterMonitor::video_available(), "Expected the GTK fallback player");
+#ifdef __APPLE__
+    else
+        require(Gnome::PrinterMonitor::video_available(), "Mac camera player unavailable");
+#endif
     if (!Gnome::PrinterMonitor::video_available()) {
         require(!gtk_widget_is_sensitive(open), "Camera enabled without video playback");
         check_tooltip(w, "monitor-camera", "This version of Slicer Klein can’t show the printer camera.");
@@ -1537,15 +1542,23 @@ void exercise_monitor(Window& w, Test::MockPrinter& lan)
     require(gtk_toggle_button_get_active(light) && lan.changes == std::vector<bool>{true, false, false}, "Remote update echoed a command");
     // The kiosk compositor forces every toplevel fullscreen. With a normal
     // desktop compositor exercise the full round trip as well.
+    auto toggle = [&](GtkWidget* button, [[maybe_unused]] bool enter) {
+#ifdef __APPLE__
+        return mac_toggle_fullscreen(win, button, enter);
+#else
+        if (!gtk_widget_activate(button))
+            return false;
+        pump(550);
+        return true;
+#endif
+    };
     bool kiosk = gtk_window_is_fullscreen(win);
     if (!kiosk) {
         auto fullscreen = icon_button(video, "view-fullscreen-symbolic");
-        require(fullscreen && gtk_widget_activate(fullscreen), "Missing fullscreen");
-        pump(550);
+        require(fullscreen && toggle(fullscreen, true), "Missing fullscreen");
     }
     auto restore = icon_button(video, "view-restore-symbolic");
-    require(gtk_window_is_fullscreen(win) && restore && gtk_widget_activate(restore), "Cannot restore camera");
-    pump(550);
+    require(gtk_window_is_fullscreen(win) && restore && toggle(restore, false), "Cannot restore camera");
     if (!kiosk)
         require(!gtk_window_is_fullscreen(win), "Failed to leave fullscreen");
 
@@ -1784,6 +1797,74 @@ void exercise_lifecycle(Window& w, Test::MockPrinter& lan)
 }
 
 #ifdef __APPLE__
+// Run in the relocated bundle too. These streams bypass the transport, so
+// exercise malformed FLV tags as well as a real VideoToolbox decode.
+void exercise_mac_camera()
+{
+    auto play = [](const std::string& data) {
+        g_autoptr(GBytes) bytes       = g_bytes_new(data.data(), data.size());
+        g_autoptr(GInputStream) input = g_memory_input_stream_new_from_bytes(bytes);
+        auto player                   = Gnome::mac_camera(input);
+        gtk_media_stream_play(player);
+        return player;
+    };
+    auto rejects = [&](const std::string& data, GIOErrorEnum reason = G_IO_ERROR_INVALID_DATA) {
+        g_autoptr(GtkMediaStream) player = play(data);
+        require(wait_until([&] { return gtk_media_stream_get_error(player); }) &&
+                    g_error_matches(gtk_media_stream_get_error(player), G_IO_ERROR, reason),
+                "Unexpected camera diagnostic for malformed input");
+    };
+    using namespace std::string_literals;
+    const auto header = "FLV\x01\x01\0\0\0\x09\0\0\0\0"s;
+    auto       video  = [&](const std::string& payload) {
+        return header + "\x09\0\0"s + char(payload.size()) + std::string(7, '\0') + payload + std::string(3, '\0') +
+               char(11 + payload.size());
+    };
+    rejects(header + "\x09\xff\xff\xff"s + std::string(7, '\0'));    // Oversize tag.
+    rejects(video("\x17\x00\0\0\0\x01\x42\0\x1f\xff\xe1\xff\xff"s)); // Truncated parameter set.
+    rejects(video("\x17\x01\0\0\0\0\0\0\x01\x65"s));                 // No sequence header.
+    rejects(video("\x12\0\0\0\0"s), G_IO_ERROR_NOT_SUPPORTED);
+
+    std::ifstream file(TEST_DATA_DIR "/camera.flv", std::ios::binary);
+    std::string   clip(std::istreambuf_iterator<char>(file), {});
+    // Repeat the sequence header, as a camera can do before a key frame.
+    auto config = clip.find("\x17\0\0\0\0\x01"s);
+    auto sample = clip.find("\x17\x01\0\0\0"s, config);
+    require(config != std::string::npos && config >= 11 && sample != std::string::npos, "Missing AVC fixture");
+    auto invalid = clip;
+    invalid.replace(sample + 5, 4, 4, char(0xff)); // NAL unit longer than the packet.
+    rejects(invalid);
+
+    // Join between key frames, then damage a frame. Both resume with the key
+    // frame of the repeated clip and reach its last frame at 2.9 s.
+    auto recovers = [&](std::string data, const char* message) {
+        data += clip.substr(header.size());
+        g_autoptr(GtkMediaStream) player = play(data);
+        require(wait_until([&] { return gtk_media_stream_get_ended(player) || gtk_media_stream_get_error(player); }) &&
+                    !gtk_media_stream_get_error(player) && gtk_media_stream_get_timestamp(player) == 2900000,
+                message);
+    };
+    auto delta = clip.find("\x27\x01\0\0\0"s, sample);
+    require(delta != std::string::npos, "Missing delta frame in AVC fixture");
+    auto joined = clip;
+    joined.erase(sample - 11, delta - sample);
+    recovers(joined, "Camera did not recover from joining between key frames");
+    auto damaged = clip;
+    damaged.replace(delta + 10, 100, 100, char(0xff));
+    recovers(damaged, "Camera did not recover from a damaged frame");
+
+    clip.insert(sample - 11, clip.substr(config - 11, sample - config));
+    g_autoptr(GtkMediaStream) player = play(clip);
+    require(wait_until([&] { return gtk_media_stream_get_timestamp(player) >= 200000; }), "Mac camera did not advance");
+    require(gtk_media_stream_is_prepared(player) && gdk_paintable_get_intrinsic_width(GDK_PAINTABLE(player)) == 1280,
+            "Missing native camera image");
+    gtk_media_file_clear(GTK_MEDIA_FILE(player));
+    pump(150);
+    require(!gtk_media_stream_is_prepared(player) && !gtk_media_stream_get_error(player) &&
+                gdk_paintable_get_intrinsic_width(GDK_PAINTABLE(player)) == 0,
+            "A cancelled decoder updated the cleared player");
+}
+
 void exercise_mac_menus(GtkApplication* app)
 {
     g_object_set(gtk_settings_get_default(), "gtk-enable-animations", false, nullptr);
@@ -2789,6 +2870,8 @@ int main()
         if (auto bundle = g_getenv("SLICER_TEST_BUNDLE"))
             check_bundle(bundle);
 #ifdef __APPLE__
+        if (g_getenv("SLICER_TEST_SMOKE"))
+            exercise_mac_camera();
         if (g_getenv("SLICER_TEST_MENUS")) {
             exercise_mac_menus(GTK_APPLICATION(app));
             App::fs::remove_all(config);

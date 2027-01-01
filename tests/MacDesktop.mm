@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import <AppKit/AppKit.h>
 #include <gdk/macos/gdkmacos.h>
+#include <gtk/gtk.h>
 
 // Ending a sheet programmatically does not change NSOpenPanel.URL. Supply
 // only the result in the test driver. The sheet and cancellation are real.
@@ -11,6 +12,27 @@ NSURL*        selection(NSOpenPanel* panel) { return panel.canChooseDirectories 
 } // namespace SlicerKlein::Gnome
 
 extern "C" {
+
+// GTK updates the fullscreen flag as the animation starts. AppKit ignores a
+// second toggle until the transition finishes.
+bool mac_toggle_fullscreen(GtkWindow* win, GtkWidget* button, bool enter)
+{
+    auto      surface = gtk_native_get_surface(GTK_NATIVE(win));
+    NSWindow* window  = (__bridge NSWindow*) gdk_macos_surface_get_native_window(GDK_MACOS_SURFACE(surface));
+    auto      name    = enter ? NSWindowDidEnterFullScreenNotification : NSWindowDidExitFullScreenNotification;
+    auto      center  = NSNotificationCenter.defaultCenter;
+    __block bool done = false;
+    id observer = [center addObserverForName:name object:window queue:nil usingBlock:^(NSNotification*) { done = true; }];
+    if (gtk_widget_activate(button)) {
+        auto deadline = g_get_monotonic_time() + 10 * G_TIME_SPAN_SECOND;
+        while (!done && g_get_monotonic_time() < deadline) {
+            g_main_context_iteration(nullptr, false);
+            g_usleep(1000);
+        }
+    }
+    [center removeObserver:observer];
+    return done;
+}
 
 bool mac_menu_item(GdkSurface* surface, const char* menu, const char* label, const char* key, bool activate)
 {

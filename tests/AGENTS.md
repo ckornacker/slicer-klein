@@ -15,7 +15,8 @@
 | Printer toolbar, connection loss | `gnome-monitor-ui` | engine, display |
 | First launch, reopening a model and native menus on macOS | `gnome-first-launch`, `gnome-first-launch-de`, `gnome-menus` | display |
 | Camera unavailable | `gnome-monitor-no-video` | display |
-| Camera window | `gnome-monitor` | engine, display, [video plugins](../docs/lan-printing.md#video-plugins) |
+| Camera window | `gnome-monitor` | display. Linux also needs the engine and [video plugins](../docs/lan-printing.md#video-plugins) |
+| Mac camera decoder and malformed streams, including in the relocated app | `gnome-smoke`, `tests/MacBundle.sh` | macOS, display |
 | Translations | `gnome-locale` | engine, display, the `de_DE.UTF-8` or `en_US.UTF-8` locale |
 | MCP protocol, window socket | `mcp-stdio`, `gnome-mcp-ipc` | nothing |
 | MCP editing and slicing | `mcp-project` | engine |
@@ -25,9 +26,10 @@
 "Engine" means Anycubic Slicer Next with its profiles, in the default location
 or set through `ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES`. The two `data-` tests
 exist only if CMake finds their tools. The others report a missing engine or
-display as skipped. With no GTK video player the monitor tests check the
-disabled camera instead. To test playback, run them with the video plugins
-installed.
+display as skipped. On Linux without a GTK video player the monitor tests
+check the disabled camera instead. On macOS, `gnome-monitor` uses the mock
+slicer and requires native playback. `gnome-monitor-no-video` forces playback
+off on both platforms.
 
 ## Running UI tests
 

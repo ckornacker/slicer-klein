@@ -2136,6 +2136,9 @@ msgstr "Die Netzwerkverbindung des Druckers prüfen und erneut versuchen."
 msgid "Video Playback Unavailable"
 msgstr "Videowiedergabe nicht verfügbar"
 
+msgid "The printer camera needs H.264 video in an FLV stream."
+msgstr "Die Druckerkamera benötigt H.264-Video in einem FLV-Stream."
+
 msgid "Install GStreamer support for GTK and try again."
 msgstr "Die GStreamer-Unterstützung für GTK installieren und erneut versuchen."
 

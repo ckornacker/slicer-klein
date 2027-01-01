@@ -258,6 +258,10 @@ void toggle_fullscreen(GtkWindow* window)
 
 bool PrinterMonitor::video_available()
 {
+#ifdef __APPLE__
+    // The camera has its own player. Honor GTK's explicit playback opt-out.
+    return g_strcmp0(g_getenv("GTK_MEDIA"), "none") != 0;
+#else
     // GTK selects its media implementation once. Its "none" fallback can't
     // play any stream, so don't ask a printer to start one.
     static const bool available = [] {
@@ -267,6 +271,7 @@ bool PrinterMonitor::video_available()
         return !none || G_OBJECT_TYPE(player) != g_io_extension_get_type(none);
     }();
     return available;
+#endif
 }
 
 void PrinterMonitor::open_camera()
@@ -399,9 +404,13 @@ void PrinterMonitor::display(Video value)
     if (auto error = std::get_if<CameraError>(&value))
         return unavailable(*error);
     stop_video();
-    auto input                       = std::get<CameraStream>(std::move(value));
+    auto input = std::get<CameraStream>(std::move(value));
+#ifdef __APPLE__
+    g_autoptr(GtkMediaStream) player = mac_camera(input.get());
+#else
     g_autoptr(GtkMediaStream) player = gtk_media_file_new_for_input_stream(input.get());
-    media                            = GTK_MEDIA_STREAM(g_object_ref(player));
+#endif
+    media = GTK_MEDIA_STREAM(g_object_ref(player));
     gtk_media_stream_set_muted(media, true);
     gtk_picture_set_paintable(picture, GDK_PAINTABLE(media));
 
@@ -426,7 +435,7 @@ void PrinterMonitor::display(Video value)
         auto height    = gdk_paintable_get_intrinsic_height(paintable);
         if (width <= 0 || height <= 0)
             return;
-        if (width > 4096 || height > 4096 || width * height > 8847360)
+        if (!camera_size_supported(width, height))
             return self->unavailable(CameraError::Decode);
         g_source_set_ready_time(self->stall, g_get_monotonic_time() + STALL_SECONDS * G_TIME_SPAN_SECOND);
         if (gtk_stack_get_visible_child(self->stack) != GTK_WIDGET(self->picture))
@@ -488,7 +497,11 @@ void PrinterMonitor::unavailable(CameraError error)
         break;
     case CameraError::NoDecoder:
         title       = _("Video Playback Unavailable");
+#ifdef __APPLE__
+        description = _("The printer camera needs H.264 video in an FLV stream.");
+#else
         description = _("Install GStreamer support for GTK and try again.");
+#endif
         break;
     case CameraError::Decode:
         title       = _("Cannot Play Video");

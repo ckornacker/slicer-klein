@@ -49,8 +49,8 @@ project or in a window you share with it.
 - **Files:** open STL, OBJ, AMF, SVG, STEP (Linux) and 3MF. Export G-code,
   sliced 3MF and STL. Projects are saved in a 3MF layout that Anycubic Slicer
   Next can open.
-- **Network printing (experimental):** send a print and follow its progress.
-  On Linux you can also watch the printer camera.
+- **Network printing (experimental):** send a print, follow its progress and
+  watch the printer camera.
 - **MCP server:** let AI agents work on private projects or in a shared window.
 
 <img src="docs/images/design.png" width="860" alt="The Emboss or Engrave dialog with a preview of raised text on a blue key tag">
@@ -101,7 +101,7 @@ source.
 ### macOS
 
 The Mac version is experimental. It requires Apple silicon and does not
-support STEP files or the printer camera.
+support STEP files.
 
 1. Install [Anycubic Slicer Next](https://www.anycubic.com/slicerNextDownload)
    for Mac. Drag it to **Applications**.

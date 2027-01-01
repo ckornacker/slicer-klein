@@ -6,6 +6,14 @@
 #include <chrono>
 
 namespace SlicerKlein::Gnome {
+inline bool camera_size_supported(int width, int height)
+{
+    return width > 0 && height > 0 && width <= 4096 && height <= 4096 && width * height <= 8847360;
+}
+#ifdef __APPLE__
+GtkMediaStream* mac_camera(GInputStream* input);
+#endif
+
 // All local views use the same reported values, independent of the open plate.
 struct PrinterSummary
 {

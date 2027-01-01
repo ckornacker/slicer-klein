@@ -62,8 +62,9 @@ export ANYCUBIC_ENGINE="$HOME/Applications/AnycubicSlicerNext.app"
 - If Anycubic Slicer Next leaves out its [report](engine.md#missing-warnings-on-a-mac),
   Slicer Klein shows a warning and blocks unattended printing. Check the
   preview before printing.
-- Homebrew’s version of GTK can’t play video from the printer camera.
-  Printing over the network still works.
+
+The printer camera uses macOS VideoToolbox for H.264 playback. It needs no
+additional video plugins.
 
 The transfer test checks that a second computer can’t download the print
 file. It simulates that computer using `127.0.0.2`. If the address is missing
@@ -72,12 +73,13 @@ the address before running the test.
 
 Run the tests from Terminal so the windows can open. The first two commands
 use a simulated slicer. The second creates `build-macos/Slicer-Klein-arm64.dmg`,
-copies the app from it and checks the signature, MCP server and GTK modules.
+copies the app from it and checks the signature, MCP server, GTK modules
+and camera playback with a generated video clip.
 The last command uses the installed copy of Anycubic Slicer Next. Check the
 results for skipped tests.
 
 ```sh
-ctest --preset macos -R '^gnome-(workspace|engine|smoke|menus|first-launch(-de)?|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
+ctest --preset macos -R '^gnome-(workspace|engine|smoke|menus|first-launch(-de)?|monitor(-no-video)?|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
 bash tests/MacBundle.sh build-macos
 ctest --preset macos -R '^gnome-(kobra|open|locale)$|^mcp-project$'
 ```
