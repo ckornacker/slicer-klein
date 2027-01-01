@@ -1,9 +1,11 @@
 # Build and install from source
 
-At runtime Slicer Klein needs Anycubic Slicer Next for your platform. It supplies
-the slicing executable, printer presets and matching plate artwork.
-The [engine notes](engine.md) describe how Slicer Klein uses it.
-See [Build on macOS](#build-on-macos) for the experimental Mac build.
+To run Slicer Klein, install [Anycubic Slicer Next](https://www.anycubic.com/slicerNextDownload)
+for your computer. It slices the models and supplies the [printer profiles](engine.md)
+and build plate images.
+
+Build instructions for [macOS](#build-on-macos) and [Linux](#build-and-run-on-linux)
+are below.
 
 ## Required tools and libraries
 
@@ -24,10 +26,10 @@ At runtime, use the Adwaita icon theme and a driver with desktop OpenGL 3.3.
 
 ## Build on macOS
 
-The experimental macOS build includes the [MCP server](mcp.md), GTK and its
-libraries, icon themes and translations in `Slicer Klein.app`. The app runs
-without Homebrew. To build it, install [Homebrew](https://brew.sh/) and the
-Xcode Command Line Tools, then run these commands from the checkout.
+The [Mac download](../README.md#macos) runs without Homebrew. The app includes
+the [MCP server](mcp.md), GTK, libraries, icons and translations. To build it
+yourself, install [Homebrew](https://brew.sh/) and the Xcode Command Line
+Tools. Run these commands in the Slicer Klein folder.
 
 ```sh
 brew bundle install --no-upgrade
@@ -35,49 +37,44 @@ cmake --preset macos
 cmake --build --preset macos --parallel 3
 ```
 
-Open `build-macos/bin/Slicer Klein.app` or drag it to Applications. The app
-has an ad hoc signature for testing. Until it is signed with a Developer ID
-and notarized by Apple, macOS may block downloaded copies.
+Open `build-macos/bin/Slicer Klein.app` or drag it to **Applications**.
 
-Install Anycubic Slicer Next separately as `/Applications/AnycubicSlicerNext.app`
-or `/Applications/Anycubic Slicer Next.app`. If Slicer Klein cannot find it,
-choose the app in the setup window. Slicer Klein and its MCP server remember
-this choice. Choose only a copy you trust.
+Slicer Klein looks for `AnycubicSlicerNext.app` or `Anycubic Slicer Next.app`
+in **Applications**. If the app is somewhere else, choose it when Slicer
+Klein first opens. Slicer Klein and its MCP server remember that choice.
+Only choose a copy you trust.
 
-To override the saved location, run the executable from Terminal.
-`ANYCUBIC_ENGINE` accepts an app or its
-executable. Set `ANYCUBIC_PROFILES` only if you need to specify a different
-location for the matching profiles.
+To try a different copy without changing the saved location, start Slicer
+Klein from Terminal. Set `ANYCUBIC_ENGINE` to the path of the app or the
+program inside it. Set `ANYCUBIC_PROFILES` only if the matching profiles are
+in a separate folder.
 
 ```sh
 export ANYCUBIC_ENGINE="$HOME/Applications/AnycubicSlicerNext.app"
 "build-macos/bin/Slicer Klein.app/Contents/MacOS/Slicer Klein"
 ```
 
-- STEP and STP import are disabled. Convert those parts before opening a
-  ZIP containing them. A mixed archive fails as a whole.
-- The engine may omit `result.json`, its job status and warning report.
-  Klein then requires a successful exit, matching settings in the G-code
-  and identical G-code in the sliced 3MF. Review the preview before printing.
-  Unattended starts are blocked for these slices. A malformed report fails
-  the job. Linux still requires the report.
-- Homebrew's GTK 4 build disables GStreamer playback. Expect the printer
-  camera to be unavailable with that build. The LAN client works independently
-  of video playback.
+- Convert STEP and STP files to STL before opening them on a Mac. If a ZIP
+  contains a STEP or STP file, Slicer Klein can’t open the ZIP.
+- If Anycubic Slicer Next leaves out its [report](engine.md#missing-warnings-on-a-mac),
+  Slicer Klein shows a warning and blocks unattended printing. Check the
+  preview before printing.
+- Homebrew’s version of GTK can’t play video from the printer camera.
+  Printing over the network still works.
 
-The transfer test uses `127.0.0.2` to check that a second client cannot
-download a print. On a Mac without that address on `lo0`, the test reports
-that it omitted this check. The macOS workflow adds the address on the runner.
+The transfer test checks that a second computer can’t download the print
+file. It simulates that computer using `127.0.0.2`. If the address is missing
+from `lo0`, the test skips just that check and says so. GitHub Actions adds
+the address before running the test.
 
-The first two checks use a test engine, temporary files and loopback sockets.
-The smoke test needs a graphical session and checks the OpenGL viewport and
-slice preview. The bundle test creates `build-macos/Slicer-Klein-arm64.dmg`,
-copies the app out of the disk image and checks its signature, server and
-GTK modules. The last command uses your installed engine and profiles. Check
-for skips when the display or vendor installation is missing.
+Run the tests from Terminal so the windows can open. The first two commands
+use a simulated slicer. The second creates `build-macos/Slicer-Klein-arm64.dmg`,
+copies the app from it and checks the signature, MCP server and GTK modules.
+The last command uses the installed copy of Anycubic Slicer Next. Check the
+results for skipped tests.
 
 ```sh
-ctest --preset macos -R '^gnome-(workspace|engine|smoke|menus|first-launch|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
+ctest --preset macos -R '^gnome-(workspace|engine|smoke|menus|first-launch(-de)?|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
 bash tests/MacBundle.sh build-macos
 ctest --preset macos -R '^gnome-(kobra|open|locale)$|^mcp-project$'
 ```

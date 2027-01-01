@@ -1,24 +1,24 @@
 # Print over your local network
 
-**Experimental.** The LAN client recognizes the Kobra 3, 3 V2, 3 Max,
-3 Max V2, 4, S1, S1 Max and X. Firmware must support LAN Mode. For
-Kobra 1 and 2 models, use **Export G-code**. The printer's model ID and
-reported names must agree with the selected profile before a transfer.
+**Network printing is experimental.** Slicer Klein can print directly to a
+Kobra 3, 3 V2, 3 Max, 3 Max V2, 4, S1, S1 Max or X with **LAN Mode**.
+For Kobra 1 and 2 models, use **Export G-code**.
 
-The LAN client is part of Slicer Klein. It runs locally without a cloud
-account or an Anycubic network plugin.
-Network printing has been tested on real printers. Results can differ between
-models and firmware versions, so supervise your first prints.
-Camera light control is specific to the Kobra 4.
+You don’t need a cloud account or an Anycubic network plugin. Before sending a
+print, Slicer Klein checks that the printer’s model ID and name match the
+selected profile. Network printing has been tested on real printers. Results
+can vary by model and firmware version, so stay nearby and watch the first prints.
+
+On a Mac, use **Command** instead of **Ctrl** for the shortcuts below.
+You can print and check progress, but the Mac app can’t show the camera feed.
 
 ## Video plugins
 
-The camera uses GTK’s built-in media player. It needs GTK with GStreamer
-support and system plugins for FLV and H.264. On Ubuntu, install
-`gstreamer1.0-plugins-good` and `gstreamer1.0-plugins-bad` if these are
-missing. The AppImage has its own plugins but no H.264 decoder. It uses the one
-of the system, which `gstreamer1.0-libav` provides on Ubuntu. Printing and
-status updates work independently of video playback.
+On Linux, the camera needs GTK with GStreamer support and plugins for FLV
+and H.264 video. On Ubuntu, install `gstreamer1.0-plugins-good` and
+`gstreamer1.0-plugins-bad` if they’re missing. The AppImage includes the
+plugins it needs. It still needs an H.264 decoder, available on Ubuntu in
+`gstreamer1.0-libav`. Printing and status updates work without video.
 
 ## Send a plate
 
@@ -65,10 +65,9 @@ separately from the configured list and connects only on request.
   **Live** identifies the selected connection. Other results show when
   they were checked. Saved addresses have no readings until checked.
   Choose **Find Printers** to search again.
-- At the bottom right, select the video camera icon to open the live view
-  or the sun icon to toggle the light without opening the video. Both icons
-  stay visible at every window size. Each becomes available when the printer
-  reports that feature.
+- On Linux, select the camera icon at the bottom right to open the live
+  view. On a Kobra 4, use the sun icon to switch the light on or off.
+  Both icons stay visible even when the feature is unavailable.
 - During a print, **Pause** and **Stop Print** appear between the progress
   bar and the camera button. **Pause** changes to **Resume** when the printer
   pauses. Each action asks for confirmation and rechecks the active job.
@@ -85,7 +84,7 @@ separately from the configured list and connects only on request.
   drops or the print ends or changes.
 - Open the bottom-right **Printer Actions** menu for **Print History** or
   **Loaded Spools…**. **Apply Colors** copies selected PLA colors into the
-  project and invalidates the slice.
+  project. Slice the plate again before printing.
 - The camera opens in its own window. Its progress strip shows the
   percentage, remaining time and layer when reported. Select the strip to
   return to the print toolbar. Closing the camera stops video playback.

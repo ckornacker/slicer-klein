@@ -23,9 +23,10 @@ several models.
 
 ## Opening files
 
-Slicer Klein opens STL, OBJ, AMF, SVG, STEP and 3MF files, and models inside ZIP
-files. STEP needs the optional `slicer-klein-step` package. **Open Recent…**
-lists previous files and recovery copies.
+Slicer Klein opens STL, OBJ, AMF, SVG and 3MF files, including models inside
+ZIP files. On Linux, the optional `slicer-klein-step` package adds STEP
+import. On a Mac, convert STEP files to STL first. **Open Recent…** lists
+previous files and recovery copies.
 
 3MF projects open one at a time. Projects from other programs open as copies,
 and some of their content can be lost: nested assemblies, some material
@@ -37,14 +38,14 @@ changing the current project.
 
 ### Opening from the file manager
 
-A 3MF or STL file opened from Files or the command line starts a new project.
-Each 3MF gets its own window, and STL files selected together share a plate. If
-Slicer Klein is already running, it asks whether to create a **New Project** or
-**Add to Current Project**. Adding keeps the current print setup and ignores
-printer commands and layer actions in the file.
+Open a 3MF or STL file from Finder, Files or the command line to start a new
+project. Each 3MF gets its own window. STL files opened together share a plate.
+If Slicer Klein is already running, it asks whether to create a **New Project**
+or **Add to Current Project**. Adding keeps the current print setup and
+ignores printer commands and layer actions in the file.
 
-To make Slicer Klein the default app, choose it under **Open With** in Files and
-enable **Always use for this file type**, or run:
+On Linux, choose Slicer Klein under **Open With** in Files and enable
+**Always use for this file type**. These commands do the same for 3MF and STL.
 
 ```sh
 gio mime model/3mf io.github.ckornacker.SlicerKlein.desktop

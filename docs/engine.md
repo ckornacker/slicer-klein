@@ -1,19 +1,25 @@
 # Anycubic engine and profiles
 
-Slicer Klein runs the command line of Anycubic Slicer Next to slice, and reads
-the printer, filament and process profiles that come with it. This page records
-where the engine or the profiles behave in ways the code has to handle, and how
-to check a new version.
+Slicer Klein runs Anycubic Slicer Next from the command line and uses its
+printer, filament and print profiles.
 
 On Linux the default engine is `/usr/bin/AnycubicSlicerNext` and the profiles are in
 `/usr/share/AnycubicSlicerNext/resources/profiles/Anycubic`. Set
 `ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES` to use another installation.
 
-On [macOS](building.md#build-on-macos), Klein reads the executable name
-and profiles from the Anycubic app bundle. If the engine omits its job
-report (`result.json`), a successful exit, matching settings and identical
-G-code in the sliced 3MF are required. The preview carries a warning that
-blocks unattended printing. Malformed reports fail the slice on both systems.
+On [macOS](building.md#build-on-macos), Slicer Klein finds the program and
+profiles inside the Anycubic Slicer Next app.
+
+## Missing warnings on a Mac
+
+Anycubic Slicer Next sometimes finishes without saving its report
+(`result.json`). On a Mac, Slicer Klein can still show the preview if
+Anycubic Slicer Next finished successfully, the G-code matches the selected
+settings and the 3MF file contains the same G-code. Slicer Klein warns that
+the report is missing and blocks unattended printing.
+
+On Linux, a missing report stops the slice. An unreadable report stops it on
+both systems.
 
 ## Test coverage
 

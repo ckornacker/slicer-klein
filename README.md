@@ -4,7 +4,7 @@
 
 # Slicer Klein
 
-**A simple GNOME slicer for Anycubic 3D printers, built with AI integration in mind.**
+**A slicer for Anycubic 3D printers on Linux and macOS.**
 
 ![GTK 4 and libadwaita](https://img.shields.io/badge/GTK_4-libadwaita-4a86cf)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-ff9634)](LICENSE.txt)
@@ -23,14 +23,13 @@ print settings beside it"> </picture>
 
 </div>
 
-Slicer Klein is a slicer for Anycubic printers on Linux and macOS. It aims to
-be simpler and less cluttered than a full desktop slicer and to work well with
-AI agents. Through the included MCP server, an agent can design, slice and
-inspect models, either on its own or in the same window as the user.
+Open a model, arrange it on the plate and check each layer before printing.
+You can also ask an AI agent to design or edit a part, either in its own
+project or in a window you share with it.
 
 > [!IMPORTANT]
-> Slicer Klein requires **Anycubic Slicer Next** and uses its slicing
-> engine and printer profiles. It does not work without them.
+> Slicer Klein needs **Anycubic Slicer Next** to slice models and load printer
+> profiles.
 
 > [!WARNING]
 > This is experimental software and comes without any warranty. Faulty G-code
@@ -50,8 +49,8 @@ inspect models, either on its own or in the same window as the user.
 - **Files:** open STL, OBJ, AMF, SVG, STEP (Linux) and 3MF. Export G-code,
   sliced 3MF and STL. Projects are saved in a 3MF layout that Anycubic Slicer
   Next can open.
-- **Network printing (experimental):** send prints and follow them with status
-  and camera.
+- **Network printing (experimental):** send a print and follow its progress.
+  On Linux you can also watch the printer camera.
 - **MCP server:** let AI agents work on private projects or in a shared window.
 
 <img src="docs/images/design.png" width="860" alt="The Emboss or Engrave dialog with a preview of raised text on a blue key tag">
@@ -101,7 +100,7 @@ source.
 
 ### macOS
 
-The experimental Mac version runs on Macs with Apple silicon. It does not
+The Mac version is experimental. It requires Apple silicon and does not
 support STEP files or the printer camera.
 
 1. Install [Anycubic Slicer Next](https://www.anycubic.com/slicerNextDownload)
@@ -112,8 +111,12 @@ support STEP files or the printer camera.
 3. Drag **Slicer Klein** to **Applications** and open it from there. If asked,
    choose **Anycubic Slicer Next**.
 
-macOS may block the app because Apple has not verified it. The
-[build guide](docs/building.md#build-on-macos) covers building from source.
+If macOS says it can’t verify Slicer Klein, close the alert. Only continue if
+you trust the download. Go to **System Settings → Privacy & Security**, scroll
+down to Slicer Klein, click [**Open Anyway**](https://support.apple.com/en-us/102445)
+([**Dennoch öffnen**](https://support.apple.com/de-de/102445)) and confirm.
+
+To build the app yourself, see the [build guide](docs/building.md#build-on-macos).
 
 ## Usage
 
@@ -130,11 +133,9 @@ The [user guide](docs/user-guide.md) covers all tools and settings.
 
 ## MCP integration for AI agents
 
-`slicer-klein-mcp` is a local [Model Context Protocol](https://modelcontextprotocol.io)
-server. An agent can work in a private project without opening the app, or in an
-open window that has been shared with it. It can render the model, measure it
-and read the sliced layers to check its own work. The results are normal
-projects that can be edited in the app.
+The app includes `slicer-klein-mcp`, a local [Model Context Protocol](https://modelcontextprotocol.io)
+server. It lets an agent create, measure and slice models and inspect the
+layers. You can open and edit the resulting projects in Slicer Klein.
 
 | Use case | Example request |
 | --- | --- |
@@ -149,14 +150,14 @@ The tray from the first example, made with the server's tools:
 
 <img src="docs/images/agent.png" width="860" alt="A tray with the raised word SCREWS on its front, open in Slicer Klein">
 
-To set it up, add Slicer Klein to the agent's configuration as a local
-(stdio) server.
+In your agent’s settings, add a local MCP server and use the command for
+your system.
 
-- **Linux** uses `/usr/bin/slicer-klein-mcp` or the AppImage with the option
-  `--mcp`.
-- **macOS** uses `/Applications/Slicer Klein.app/Contents/MacOS/slicer-klein-mcp`.
+- On **Linux**, use `/usr/bin/slicer-klein-mcp` or the AppImage with the
+  option `--mcp`.
+- On **macOS**, use `/Applications/Slicer Klein.app/Contents/MacOS/slicer-klein-mcp`.
 
-The option `--root <folder>` lets it read and write files in one folder.
+Add `--root <folder>` to let the agent read and write files in that folder.
 
 Open windows are private until **Agent Sharing** is turned on. Editing, file
 access and printing are granted separately for each connection. Prints have to

@@ -22,7 +22,7 @@ distinguishes UI tests, real engine output and offline mocks.
 
 | # | Workflow | Status | Current behavior and limits |
 | ---: | --- | --- | --- |
-| 1 | Import models | Available | Open STL, OBJ, AMF, SVG and STEP/STP, including models inside ZIP files. STEP is Linux-only and requires the optional `slicer-klein-step` converter, which uses Gmsh. SVG imports as an extrusion. |
+| 1 | Import models | Available | Open STL, OBJ, AMF and SVG files, including those in ZIP files. On Linux, `slicer-klein-step` uses Gmsh to convert STEP and STP files. Slicer Klein gives imported SVG shapes a thickness. |
 | 2 | Open an Anycubic 3MF project | Partial | Recover plate mapping, component transforms, parts, roles, materials, whole-triangle paint and recognized ranges. Unsupported nested modifiers and ambiguous plate mappings can prevent import. |
 | 3 | Restore project settings | Partial | Projects saved in Slicer Klein are restored completely, except that custom commands need approval again. Projects from other programs open as copies with exact installed IDs and validated settings. Foreign scripts, custom layer code, unrecognized parameters and split-triangle paint are omitted. Review the copy before slicing. |
 | 4 | Share an editable project | Partial | Saved projects use the layout of Anycubic Slicer Next and Bambu Studio. Plates, models, settings, materials, paint, layer actions and approved commands carry over. Plate names, purge volumes and some settings per plate do not. Export → Anycubic Project merges stacked models, which the engine can't slice separately. Tested with Anycubic Slicer Next. |
@@ -139,7 +139,7 @@ Generic print hosts and upload queues are not supported.
 
 | # | Workflow | Status | Current behavior and limits |
 | ---: | --- | --- | --- |
-| 55 | Install and update | Partial | On Linux, CMake installs the GTK executable, MCP server, optional STEP helper, desktop entry, AppStream metadata, icon and translations. The experimental [macOS build](building.md#build-on-macos) includes the libraries and MCP server inside the app. Installation and Updates compares the Anycubic engine versions in APT. System tools handle downloads. No plugin or independent profile updater. |
+| 55 | Install and update | Partial | The [Mac download](../README.md#macos) includes the app, its libraries and the MCP server. On Linux, CMake also installs the desktop files, icon, translations and optional STEP converter. On Debian and Ubuntu, **Installation and Updates** compares the installed and available versions of Anycubic Slicer Next. Use the system software manager to install updates. There is no separate updater for profiles or plugins. |
 | 56 | Customize the interface | Partial | System styling, shortcuts, zoom, mouse buttons, perspective and language preferences. English plus partial German coverage. No other languages. |
 | 57 | Get help and diagnose issues | Available | Help and Diagnostics lists a daily tip, first-print instructions, network availability and installed resources. Calibration gives per-test guidance. Preferences opens the configuration folder. LAN queries are explicit. |
 

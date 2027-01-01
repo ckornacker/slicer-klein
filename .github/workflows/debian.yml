@@ -242,8 +242,8 @@ jobs:
           - **Ubuntu 24.04:** Download the AppImage, make it executable with
             `chmod +x` and start it. STEP import is included.
           - On a **Mac with Apple silicon**, open the `.dmg` file and drag
-            **Slicer Klein** to **Applications**. macOS may block this experimental
-            build because Apple has not verified it.
+            **Slicer Klein** to **Applications**. If macOS can’t verify the app,
+            see the [Mac instructions](https://github.com/ckornacker/slicer-klein#macos).
           EOF
           # Releases keep line breaks, so join the wrapped lines of each paragraph.
           perl -0pi -e 's/^\n+//; s/(?<!\n)\n(?!\n|[*-] ) *(?=.)/ /g' notes

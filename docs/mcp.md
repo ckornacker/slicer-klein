@@ -1,23 +1,24 @@
 # MCP server for AI agents
 
-`slicer-klein-mcp` gives AI agents access to modeling, slicing and inspection in
-Slicer Klein. It is a local server for the
-[Model Context Protocol](https://modelcontextprotocol.io) (MCP) and starts no
-network service. Agents learn the available tools from the server itself, so
-this page only covers setup, permissions and printing. The agent may send
-project data to its provider.
+`slicer-klein-mcp` lets an AI agent create, slice and inspect models in
+Slicer Klein. The [MCP](https://modelcontextprotocol.io) server runs on the
+same computer as the agent and doesn’t accept connections over the network.
+The agent may still send project data to its provider.
 
 ## Setup
 
-The server is installed together with Slicer Klein. In a source build it is
-`build-gnome/bin/slicer-klein-mcp`. It needs the same engine and profiles as the
-app.
+The server comes with Slicer Klein and uses the same copy of Anycubic Slicer
+Next. If you built Slicer Klein on Linux, the server is in
+`build-gnome/bin/slicer-klein-mcp`.
 
-For the [macOS build](building.md#build-on-macos), set the command to
-`/Applications/Slicer Klein.app/Contents/MacOS/slicer-klein-mcp`. If you
-move the app, update the path in your client. Leave `XDG_RUNTIME_DIR` unset for both
-processes to use the same per-user temporary directory. STEP import is
-unavailable. A slice without an engine report requires manual review.
+On a Mac, set the server command to
+`/Applications/Slicer Klein.app/Contents/MacOS/slicer-klein-mcp`.
+If you move Slicer Klein, update the path in the agent’s settings. Leave
+`XDG_RUNTIME_DIR` unset so the app and server can find each other. If Anycubic
+Slicer Next is outside **Applications**, open Slicer Klein and choose it there.
+
+The Mac version can’t open STEP files. If the [slicing report is missing](engine.md#missing-warnings-on-a-mac),
+check the preview and confirm the print in the app.
 
 The agent must support local MCP servers and the protocol version shown in the
 [example request](#protocol). Clients that rely on the older `initialize`
@@ -25,9 +26,9 @@ handshake can't connect.
 
 | Setting | Value |
 | --- | --- |
-| Command | Absolute path of the server, `/usr/bin/slicer-klein-mcp` for the package, or of the AppImage |
+| Command | Use the Mac path above, `/usr/bin/slicer-klein-mcp` for the Linux package or the full path to the AppImage. |
 | Arguments | For the AppImage, `--mcp` comes first. `--root` and an existing folder for opening and saving files. Without it, private projects have no file access. |
-| Environment | `XDG_RUNTIME_DIR` for shared windows on Linux. `ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES` if Anycubic Slicer Next is not in the default location. |
+| Environment | On Linux, pass `XDG_RUNTIME_DIR` to share windows. Set `ANYCUBIC_ENGINE` and `ANYCUBIC_PROFILES` only to use different paths for Anycubic Slicer Next and its profiles. |
 | Timeout | More than two minutes per call, because some calls wait for approval in the app |
 
 For Codex, add this to `~/.codex/config.toml`:
