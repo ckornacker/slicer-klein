@@ -27,7 +27,9 @@ class Client:
     def __init__(self, binary, root):
         self.process = subprocess.Popen([binary, "--root", str(root)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         # Debug logging must stay off the protocol stream.
-                                        env=dict(os.environ, XDG_RUNTIME_DIR=str(root), G_MESSAGES_DEBUG="all"))
+                                        # Like many clients, start the server without a locale.
+                                        env={**{k: v for k, v in os.environ.items() if k != "LANG" and not k.startswith("LC_")},
+                                             "XDG_RUNTIME_DIR": str(root), "G_MESSAGES_DEBUG": "all"})
         self.serial = 0
         self.outputs = {}
 
@@ -383,6 +385,26 @@ def pinned_directory(client, root):
     finally:
         root.rename(root.with_name("replacement"))
         original.rename(root)
+
+
+def named_export(client, root):
+    """A model name that needs UTF-8 ends up as a file name inside the sliced 3MF."""
+    c = Workspace(client)
+    p = c.call("project_inspect")
+    # Only a model with its own settings keeps its name on the way to the engine.
+    draft = c.call("edit_preview", **revision(p), operations=[
+        {"op": "shape", "kind": "box", "as": "box", "name": "Gehäuse"},
+        {"op": "settings", "scope": "object", "target": "box", "values": {"sparse_infill_density": "40"}}])
+    p = c.call("edit_commit", **revision(p), draft_id=draft["draft_id"], operation_id="name")
+    sliced = collect(c, c.call("slice_start", **revision(p)))
+    assert sliced["state"] == "complete", sliced
+    sid = sliced["slices"][0]["slice_id"]
+    for fmt, path in [("package", "named.3mf"), ("gcode", "named.gcode")]:
+        c.call("export_file", **revision(p), format=fmt, path=path, slice_id=sid)
+    with zipfile.ZipFile(root / "named.3mf") as package:
+        assert any("Gehäuse" in name for name in package.namelist()), package.namelist()
+        assert package.read("Metadata/plate_1.gcode") == (root / "named.gcode").read_bytes()
+    c.call("workspace_close", discard=True, **revision(p))
 
 
 def check_hole(c, sid):
@@ -789,11 +811,13 @@ if __name__ == "__main__":
                 ipc(client, root)
             elif "--files" in sys.argv:
                 pinned_directory(client, root)
+                named_export(client, root)
             elif "--protocol" not in sys.argv:
                 engine = installed_engine()
                 if not engine:
                     sys.exit(77)
                 isolation(client, root)
+                named_export(client, root)
                 compatibility(client, root, engine)
                 workspace = Workspace(client)
                 edit_coverage(workspace, *project(workspace, root))

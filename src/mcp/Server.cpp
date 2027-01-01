@@ -16,6 +16,7 @@
 #include <iostream>
 #include <mutex>
 #include <chrono>
+#include <clocale>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -405,6 +406,10 @@ int main(int argc, char** argv)
         return 2;
     }
     std::signal(SIGPIPE, SIG_IGN);
+    // libarchive converts the names in a 3MF file to the character set of the
+    // locale. Clients often start the server without one.
+    if (!std::setlocale(LC_CTYPE, "C.UTF-8"))
+        std::setlocale(LC_CTYPE, "en_US.UTF-8");
     // GLib prints debug messages to stdout by default. Reserve it for the protocol.
     g_log_writer_default_set_use_stderr(true);
     std::cin.tie(nullptr);
