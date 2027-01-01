@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.28)
 project(SlicerKlein
-    VERSION 0.8.0
+    VERSION 0.9.0
     DESCRIPTION "Prepare models for Anycubic 3D printers"
     LANGUAGES C CXX)
 

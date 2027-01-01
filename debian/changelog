@@ -1,3 +1,15 @@
+slicer-klein (0.9.0-1) UNRELEASED; urgency=medium
+
+  * Add an experimental macOS app for Apple silicon with native menus,
+    Command shortcuts and the MCP server.
+  * Allow slicing a plate again after a preview warning.
+  * Skip closed windows when connecting over MCP and export sliced 3MF
+    files for models with non-ASCII names.
+  * Use distribution packages for Eigen, NanoSVG, nlohmann JSON,
+    tl::expected and Catch2 on Linux.
+
+ -- Slicer Klein contributors <ckornacker@users.noreply.github.com>  Fri, 01 Jan 2027 19:18:54 +0100
+
 slicer-klein (0.8.0-1) UNRELEASED; urgency=medium
 
   * Follow the printer's current layer in Preview. Live can be enabled

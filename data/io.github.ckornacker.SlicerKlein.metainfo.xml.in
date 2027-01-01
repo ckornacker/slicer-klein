@@ -29,6 +29,15 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.0" date="2027-01-01">
+      <description translate="no">
+        <p>Slicer Klein now runs on Macs with Apple silicon. The experimental Mac app
+        includes native menus, Command shortcuts and the MCP server.</p>
+        <p>You can slice a plate again even if the previous preview showed a warning.</p>
+        <p>The MCP server skips closed windows and can export sliced 3MF files for
+        models with non-ASCII names.</p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-29">
       <description translate="no">
         <p>In Preview, turn on Live to follow the printer’s current layer, even during warm-up.
