@@ -90,7 +90,7 @@
       <item><attribute name="label" translatable="yes">Save Project</attribute><attribute name="action">win.save</attribute></item>
       <item><attribute name="label" translatable="yes">Save Project As…</attribute><attribute name="action">win.save-as</attribute></item>
     </section>
-    <section>
+    <section id="export-menu">
       <submenu>
         <attribute name="label" translatable="yes">Export</attribute>
         <section>
@@ -107,12 +107,12 @@
         </section>
       </submenu>
     </section>
-    <section>
+    <section id="output-menu">
       <item><attribute name="label" translatable="yes">Inspect G-code or Sliced 3MF…</attribute><attribute name="action">win.inspect</attribute></item>
       <item><attribute name="label" translatable="yes">Calibration…</attribute><attribute name="action">win.calibrate</attribute></item>
       <item><attribute name="label" translatable="yes">Output Settings…</attribute><attribute name="action">win.output</attribute></item>
     </section>
-    <section>
+    <section id="setups-menu">
       <submenu>
         <attribute name="label" translatable="yes">Print Setups</attribute>
         <section>
@@ -155,7 +155,7 @@
     </section>
   </menu>
   <menu id="model-menu">
-    <section>
+    <section id="selection-menu">
       <item><attribute name="label" translatable="yes">Select All</attribute><attribute name="action">win.select-all</attribute><attribute name="accel">&lt;Control&gt;a</attribute></item>
       <item><attribute name="label" translatable="yes">Print This Model First</attribute><attribute name="action">win.earlier</attribute></item>
       <item><attribute name="label" translatable="yes">Copies and Fill…</attribute><attribute name="action">win.copies</attribute></item>
@@ -163,19 +163,19 @@
     <section>
       <submenu>
         <attribute name="label" translatable="yes">Edit</attribute>
-        <section>
-          <item><attribute name="label" translatable="yes">Cut to Clipboard</attribute><attribute name="action">win.cut-selection</attribute><attribute name="accel">&lt;Control&gt;x</attribute></item>
+        <section id="clipboard-menu">
+          <item><attribute name="label" translatable="yes">Cut to Clipboard</attribute><attribute name="action">win.cut</attribute><attribute name="accel">&lt;Control&gt;x</attribute></item>
           <item><attribute name="label" translatable="yes">Copy</attribute><attribute name="action">win.copy</attribute><attribute name="accel">&lt;Control&gt;c</attribute></item>
           <item><attribute name="label" translatable="yes">Paste</attribute><attribute name="action">win.paste</attribute><attribute name="accel">&lt;Control&gt;v</attribute></item>
         </section>
-        <section>
+        <section id="replace-menu">
           <item><attribute name="label" translatable="yes">Replace Model…</attribute><attribute name="action">win.replace</attribute></item>
           <item><attribute name="label" translatable="yes">Reload from Disk</attribute><attribute name="action">win.reload</attribute></item>
         </section>
       </submenu>
       <submenu>
         <attribute name="label" translatable="yes">Geometry</attribute>
-        <section>
+        <section id="geometry-menu">
           <item><attribute name="label" translatable="yes">Resize or Mirror…</attribute><attribute name="action">win.resize</attribute></item>
           <item><attribute name="label" translatable="yes">Split Disconnected Shells</attribute><attribute name="action">win.split</attribute></item>
           <item><attribute name="label" translatable="yes">Simplify…</attribute><attribute name="action">win.simplify</attribute></item>
@@ -185,13 +185,13 @@
       </submenu>
       <submenu>
         <attribute name="label" translatable="yes">Orientation</attribute>
-        <section>
+        <section id="orientation-menu">
           <item><attribute name="label" translatable="yes">Place Face on Bed</attribute><attribute name="action">win.lay-flat</attribute></item>
           <item><attribute name="label" translatable="yes">Auto-Orient</attribute><attribute name="action">win.auto-orient</attribute></item>
         </section>
       </submenu>
     </section>
-    <section>
+    <section id="surface-menu">
       <item><attribute name="label" translatable="yes">Paint Surface…</attribute><attribute name="action">win.paint</attribute></item>
       <item><attribute name="label" translatable="yes">Place Adhesion Ear</attribute><attribute name="action">win.ear</attribute></item>
       <item><attribute name="label" translatable="yes">Local Print Settings…</attribute><attribute name="action">win.object-options</attribute></item>
@@ -315,14 +315,14 @@
                               <object class="GtkButton" id="open">
                                 <property name="icon-name">document-open-symbolic</property>
                                 <property name="action-name">win.open</property>
-                                <property name="tooltip-text" translatable="yes">Open Project or Add Models (Ctrl+O)</property>
+                                <property name="tooltip-text" translatable="yes">Open Project or Add Models</property>
                               </object>
                             </child>
                             <child>
                               <object class="GtkButton" id="export-button">
                                 <property name="icon-name">document-save-as-symbolic</property>
                                 <property name="action-name">win.export</property>
-                                <property name="tooltip-text" translatable="yes">Export G-code (Ctrl+E)</property>
+                                <property name="tooltip-text" translatable="yes">Export G-code</property>
                               </object>
                             </child>
                           </object>
@@ -333,14 +333,14 @@
                       <object class="GtkButton" id="undo">
                         <property name="icon-name">edit-undo-symbolic</property>
                         <property name="action-name">win.undo</property>
-                        <property name="tooltip-text" translatable="yes">Undo (Ctrl+Z)</property>
+                        <property name="tooltip-text" translatable="yes">Undo</property>
                       </object>
                     </child>
                     <child type="start">
                       <object class="GtkButton" id="redo">
                         <property name="icon-name">edit-redo-symbolic</property>
                         <property name="action-name">win.redo</property>
-                        <property name="tooltip-text" translatable="yes">Redo (Ctrl+Shift+Z)</property>
+                        <property name="tooltip-text" translatable="yes">Redo</property>
                       </object>
                     </child>
                     <property name="title-widget">
@@ -358,7 +358,7 @@
                       <object class="GtkButton" id="print">
                         <property name="label" translatable="yes">Print…</property>
                         <property name="action-name">win.print</property>
-                        <property name="tooltip-text" translatable="yes">Send to Printer (Ctrl+P)</property>
+                        <property name="tooltip-text" translatable="yes">Send to Printer</property>
                         <style><class name="suggested-action"/></style>
                       </object>
                     </child>

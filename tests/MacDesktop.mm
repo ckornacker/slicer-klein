@@ -10,6 +10,24 @@ NSURL*        selection(NSOpenPanel* panel) { return panel.canChooseDirectories 
 
 extern "C" {
 
+bool mac_menu_item(const char* menu, const char* label, const char* key, bool activate)
+{
+    NSMenu* bar = NSApp.mainMenu;
+    NSMenu* items = menu ? [bar itemWithTitle:[NSString stringWithUTF8String:menu]].submenu : [bar itemAtIndex:0].submenu;
+    [items update];
+    NSMenuItem* item = [items itemWithTitle:[NSString stringWithUTF8String:label]];
+    if (!menu && !item && !strcmp(label, "Settings…"))
+        item = [items itemWithTitle:@"Preferences"];
+    if (!item || (key && (!(item.keyEquivalentModifierMask & NSEventModifierFlagCommand) ||
+                         ![item.keyEquivalent isEqualToString:[NSString stringWithUTF8String:key]])))
+        return false;
+    if (activate && !item.enabled)
+        return false;
+    if (activate)
+        [items performActionForItemAtIndex:[items indexOfItem:item]];
+    return true;
+}
+
 // AppKit sheets are outside GTK's window list.
 static NSOpenPanel* picker(void)
 {

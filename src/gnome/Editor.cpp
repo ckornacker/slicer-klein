@@ -63,7 +63,7 @@ void Window::bind_editor()
         refresh();
         toast(_("Models copied"));
     });
-    action("cut-selection", "<Control>x", [this] {
+    action("cut", "<Control>x", [this] {
         auto p    = project();
         clipboard = p.plate().chosen();
         p.plate().remove_selected();
@@ -746,7 +746,7 @@ void Window::sync_editor(bool preview)
     enable("sample", editable && pl.parts.empty());
     for (auto key : {"shape", "lettering"})
         enable(key, editable);
-    for (auto key : {"delete", "duplicate", "rotate", "center", "cut-selection", "auto-orient", "object-options"})
+    for (auto key : {"delete", "duplicate", "rotate", "center", "cut", "auto-orient", "object-options"})
         enable(key, editable && selected);
     for (auto key : {"variable-layers", "resize", "split", "simplify", "plane-cut", "replace", "copies"})
         enable(key, single);

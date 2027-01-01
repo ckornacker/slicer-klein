@@ -4,6 +4,9 @@ This guide covers preparing, modeling and slicing in the app. See
 [LAN printing](lan-printing.md) for network printing and the
 [MCP guide](mcp.md) for AI agents.
 
+On a Mac, use **Command** in place of **Ctrl** for shortcuts and for selecting
+several models.
+
 ## Quick start
 
 1. Choose **Open File…** on the empty plate or the folder button in **Prepare**.

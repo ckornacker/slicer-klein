@@ -10,6 +10,9 @@ namespace SlicerKlein::Gnome {
 using namespace App;
 Session::Session(GtkApplication* application) : app(application)
 {
+#ifdef __APPLE__
+    bind_mac_actions();
+#endif
     g_signal_connect(app, "activate", G_CALLBACK(+[](GtkApplication*, Session* self) {
                          if (auto window = self->current())
                              window->present();

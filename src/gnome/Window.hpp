@@ -60,6 +60,9 @@ private:
     void                               action(const char* name, const char* shortcut, Action fn);
     void                               enable(const char* name, bool on);
     void                               bind_actions();
+#ifdef __APPLE__
+    void bind_mac_menus();
+#endif
     void                               setup();
     void                               rename_plate();
     void                               sync_settings();

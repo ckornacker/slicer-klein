@@ -216,9 +216,6 @@ msgstr "Einstellungen überprüfen"
 msgid "Duplicate Model"
 msgstr "Modell duplizieren"
 
-msgid "Rotate Model 90° Counterclockwise Around Z (Ctrl+R)"
-msgstr "Modell um 90° gegen den Uhrzeigersinn um Z drehen (Strg+R)"
-
 msgid "Arrange Models"
 msgstr "Modelle anordnen"
 
@@ -758,15 +755,6 @@ msgstr "Druckeinstellungen"
 
 msgid "Toggle Sidebar (F9)"
 msgstr "Seitenleiste ein- oder ausblenden (F9)"
-
-msgid "Open Project or Add Models (Ctrl+O)"
-msgstr "Projekt öffnen oder Modelle hinzufügen (Strg+O)"
-
-msgid "Undo (Ctrl+Z)"
-msgstr "Rückgängig (Strg+Z)"
-
-msgid "Redo (Ctrl+Shift+Z)"
-msgstr "Wiederholen (Strg+Umschalt+Z)"
 
 msgid "Prepare"
 msgstr "Vorbereiten"
@@ -1314,9 +1302,6 @@ msgstr "<span foreground=\"#9961d6\">●</span>  Sonstiges"
 msgid "Send to Printer"
 msgstr "An Drucker senden"
 
-msgid "Export G-code (Ctrl+E)"
-msgstr "G-Code exportieren (Strg+E)"
-
 msgid "LAN Mode is off"
 msgstr "LAN-Modus ist ausgeschaltet"
 
@@ -1614,14 +1599,11 @@ msgstr "Drucker nicht erreichbar. Prüfen Sie die Adresse und den LAN-Modus und 
 msgid "4. Print the plate"
 msgstr "4. Platte drucken"
 
-msgid "Use Export G-code (Ctrl+E) for USB. For LAN printing, select a printer in the header, then choose Print (Ctrl+P) in Preview and check the spools."
-msgstr "Für USB wählen Sie „G-Code exportieren“ (Strg+E). Für den LAN-Druck wählen Sie einen Drucker in der Kopfleiste, dann in der Vorschau „Drucken“ (Strg+P) und prüfen die Spulen."
+msgid "Use Export G-code for USB. For LAN printing, select a printer in the header, then choose Print in Preview and check the spools."
+msgstr "Für USB wählen Sie „G-Code exportieren“. Für den LAN-Druck wählen Sie einen Drucker in der Kopfleiste, dann in der Vorschau „Drucken“ und prüfen die Spulen."
 
 msgid "Print…"
 msgstr "Drucken…"
-
-msgid "Send to Printer (Ctrl+P)"
-msgstr "An Drucker senden (Strg+P)"
 
 msgid "Design"
 msgstr "Entwerfen"
@@ -2016,11 +1998,11 @@ msgstr "Für eine neue Messung klicken"
 msgid "Match your exact nozzle and filament. Open a file or try the key tag."
 msgstr "Wählen Sie die passende Düse und das Filament aus. Öffnen Sie eine Datei oder probieren Sie den Schlüsselanhänger aus."
 
-msgid "Ctrl-click two models and choose Design → Assemble Models to create a movable group."
-msgstr "Klicken Sie mit gedrückter Strg-Taste auf zwei Modelle und wählen Sie „Entwerfen → Modelle zusammensetzen“, um sie gemeinsam zu bewegen."
+msgid "Shift-click two models and choose Design → Assemble Models to create a movable group."
+msgstr "Klicken Sie mit gedrückter Umschalttaste auf zwei Modelle und wählen Sie „Entwerfen → Modelle zusammensetzen“, um sie gemeinsam zu bewegen."
 
-msgid "Drag to move. Ctrl-click to select more models. Open Design to add shapes, cut or measure."
-msgstr "Ziehen Sie Modelle zum Verschieben. Wählen Sie mit Strg und Klick weitere Modelle aus. Unter „Entwerfen“ können Sie Formen hinzufügen, schneiden und messen."
+msgid "Drag to move. Shift-click to select more models. Open Design to add shapes, cut or measure."
+msgstr "Ziehen Sie Modelle zum Verschieben. Wählen Sie mit Umschalt und Klick weitere Modelle aus. Unter „Entwerfen“ können Sie Formen hinzufügen, schneiden und messen."
 
 msgid "Allow Local Agent?"
 msgstr "Lokalen Agenten zulassen?"
@@ -2338,3 +2320,27 @@ msgstr "Keine funktionsfähige Installation von Anycubic Slicer Next mit Drucker
 
 msgid "Check the paths in ANYCUBIC_ENGINE and ANYCUBIC_PROFILES, then try again."
 msgstr "Prüfen Sie die Pfade in ANYCUBIC_ENGINE und ANYCUBIC_PROFILES und versuchen Sie es erneut."
+
+msgid "File"
+msgstr "Ablage"
+
+msgid "Open…"
+msgstr "Öffnen…"
+
+msgid "Export G-code…"
+msgstr "G-Code exportieren…"
+
+msgid "Cut"
+msgstr "Ausschneiden"
+
+msgid "Window"
+msgstr "Fenster"
+
+msgid "Help"
+msgstr "Hilfe"
+
+msgid "Rotate Model 90° Counterclockwise Around Z"
+msgstr "Modell um 90° gegen den Uhrzeigersinn um Z drehen"
+
+msgid "Use Rotate Model for a quarter turn. Check the angle above the plate on symmetric models."
+msgstr "Mit „Modell drehen“ drehen Sie das Modell um 90°. Prüfen Sie bei symmetrischen Modellen den Winkel über der Platte."

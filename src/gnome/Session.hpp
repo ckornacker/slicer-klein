@@ -22,6 +22,7 @@ private:
     std::vector<std::shared_ptr<GFile>> pending;
     std::shared_ptr<GCancellable>       chooser;
     void                                show_setup();
+    void                                bind_mac_actions();
 #endif
     Window* create();
     void    open(GFile** files, int count);

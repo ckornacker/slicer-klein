@@ -28,12 +28,13 @@ void invoke(Action* fn)
         g_critical("Unhandled error in a signal handler");
     }
 }
-void tool(GtkWidget* box, const char* icon, const char* title, const char* action)
+GtkWidget* tool(GtkWidget* box, const char* icon, const char* title, const char* action)
 {
     auto button = gtk_button_new_from_icon_name(icon);
     gtk_widget_set_tooltip_text(button, title);
     gtk_actionable_set_action_name(GTK_ACTIONABLE(button), action);
     gtk_box_append(GTK_BOX(box), button);
+    return button;
 }
 void setup_plate_selector(GtkDropDown* plates)
 {
@@ -123,6 +124,9 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     bind_profiles();
     bind_preview();
     bind_printers();
+#ifdef __APPLE__
+    bind_mac_menus();
+#endif
     fired(window(), "unrealize", [this] {
         printer_dialog = nullptr;
         printers.monitor.reset();
@@ -165,7 +169,20 @@ Window::Window(GtkApplication* application, std::unique_ptr<Lan::PrinterService>
     bind_monitor();
     adw_breakpoint_bin_add_breakpoint(layout, small);
     tool(widget("tools"), "edit-copy-symbolic", _("Duplicate Model"), "win.duplicate");
-    tool(widget("tools"), "object-rotate-left-symbolic", _("Rotate Model 90° Counterclockwise Around Z (Ctrl+R)"), "win.rotate");
+    auto rotate = tool(widget("tools"), "object-rotate-left-symbolic", _("Rotate Model 90° Counterclockwise Around Z"), "win.rotate");
+    for (auto button : {widget("open"), widget("export-button"), widget("print"), widget("undo"), widget("redo"), rotate}) {
+        auto action           = gtk_actionable_get_action_name(GTK_ACTIONABLE(button));
+        g_auto(GStrv) keys    = gtk_application_get_accels_for_action(app, action);
+        auto            local = text_accels.find(action);
+        auto            key   = local == text_accels.end() ? keys[0] : local->second.c_str();
+        guint           value;
+        GdkModifierType modifiers;
+        if (key && gtk_accelerator_parse(key, &value, &modifiers)) {
+            g_autofree char* label = gtk_accelerator_get_label(value, modifiers);
+            auto             text  = std::string(gtk_widget_get_tooltip_text(button)) + " (" + label + ")";
+            gtk_widget_set_tooltip_text(button, text.c_str());
+        }
+    }
     tool(widget("tools"), "view-grid-symbolic", _("Arrange Models"), "win.arrange");
     tool(widget("tools"), "edit-delete-symbolic", _("Remove Model"), "win.delete");
     tool(widget("zoom"), "zoom-out-symbolic", _("Zoom Out"), "win.zoom-out");
@@ -299,8 +316,24 @@ void Window::action(const char* name, const char* shortcut, Action fn)
     static const std::set<std::string> editing  = {"Delete",     "Home",       "<Control>a", "<Control>c",
                                                    "<Control>x", "<Control>v", "<Control>z", "<Control><Shift>z"};
     const auto                         detailed = "win." + std::string(name);
-    if (editing.count(shortcut)) {
+    bool                               after_text = editing.count(shortcut);
+#ifdef __APPLE__
+    if (g_str_equal(name, "preferences"))
+        return; // GTK assigns Command-comma to app.preferences.
+    std::string mac_key = shortcut;
+    if (g_str_has_prefix(shortcut, "<Control>"))
+        mac_key.replace(0, strlen("<Control>"), "<Meta>");
+    // The delete key of a Mac sends BackSpace. Delete is fn+delete.
+    if (mac_key == "Delete")
+        mac_key = "BackSpace";
+    shortcut = mac_key.c_str();
+#endif
+    if (after_text) {
         text_accels[detailed] = shortcut;
+#ifdef __APPLE__
+        if (mac_key == "BackSpace")
+            shortcut = "BackSpace|Delete";
+#endif
         gtk_shortcut_controller_add_shortcut(text_shortcuts, gtk_shortcut_new(gtk_shortcut_trigger_parse_string(shortcut),
                                                                               gtk_named_action_new(detailed.c_str())));
         return;

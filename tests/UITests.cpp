@@ -18,6 +18,7 @@ using namespace SlicerKlein;
 using Gnome::Window;
 
 #ifdef __APPLE__
+extern "C" bool mac_menu_item(const char* menu, const char* label, const char* key, bool activate);
 extern "C" bool mac_folder_picker();
 extern "C" bool mac_app_picker();
 extern "C" void mac_select_application(const char* path);
@@ -1665,12 +1666,19 @@ void check_text_shortcuts(Window& w)
                                                                                          {"win.home", "Home"},
                                                                                          {"win.select-all", "<Control>a"},
                                                                                          {"win.copy", "<Control>c"},
-                                                                                         {"win.cut-selection", "<Control>x"},
+                                                                                         {"win.cut", "<Control>x"},
                                                                                          {"win.paste", "<Control>v"},
                                                                                          {"win.undo", "<Control>z"},
                                                                                          {"win.redo", "<Shift><Control>z"}}) {
         g_auto(GStrv) global = gtk_application_get_accels_for_action(app, action);
-        require(!global[0] && bubbling[action] == key, std::string("Shortcut takes a key from text fields: ") + action);
+        std::string expected = key;
+#ifdef __APPLE__
+        if (auto pos = expected.find("<Control>"); pos != std::string::npos)
+            expected.replace(pos, 9, "<Meta>");
+        if (expected == "Delete")
+            expected = "BackSpace|Delete";
+#endif
+        require(!global[0] && bubbling[action] == expected, std::string("Shortcut takes a key from text fields: ") + action);
     }
 }
 
@@ -1774,6 +1782,80 @@ void exercise_lifecycle(Window& w, Test::MockPrinter& lan)
 }
 
 #ifdef __APPLE__
+void exercise_mac_menus(GtkApplication* app)
+{
+    Gnome::Session session(app);
+    g_application_activate(G_APPLICATION(app));
+    pump(550);
+    auto w = session.current();
+    require(w, "No project window");
+    check_text_shortcuts(*w);
+    auto menu = [](const char* title, const char* item, const char* key, bool run = false) {
+        require(mac_menu_item(title, item, key, run), std::string("Missing native command or shortcut: ") + item);
+        if (run)
+            pump(400);
+    };
+    menu("File", "Open…", "o");
+    menu("File", "Save Project", "s");
+    menu("File", "Export G-code…", "e");
+    menu("File", "Print…", "p");
+    menu("Edit", "Copy", "c");
+    menu("View", "Fit Models", "0");
+    menu("Design", "Add Shape…", nullptr);
+    menu("Plate", "Slice Plate", nullptr);
+    require(!g_strrstr(gtk_widget_get_tooltip_text(w->widget("open")), "Ctrl"), "Wrong modifier in tooltip");
+    auto dialog  = [&] { return adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(w->window())); };
+    auto dismiss = [&] {
+        require(dialog(), "Expected an open dialog");
+        adw_dialog_close(dialog());
+        require(wait_until([&] { return !dialog(); }), "Dialog did not close");
+        pump(250);
+    };
+    menu(nullptr, "Settings…", ",", true);
+    dismiss();
+    menu("Help", "Keyboard Shortcuts", nullptr, true);
+    require(ADW_IS_SHORTCUTS_DIALOG(dialog()), "Missing shortcuts");
+    capture(*w, "mac-shortcuts");
+    dismiss();
+    auto group = G_ACTION_GROUP(w->window());
+    g_action_group_activate_action(group, "sample", nullptr);
+    wait(*w);
+    menu("Edit", "Undo", "z", true);
+    require(w->project().plate().parts.empty(), "Edit → Undo did not undo the model");
+    menu("Edit", "Redo", "z", true);
+    require(w->project().plate().parts.size() == 1, "Edit → Redo did not restore the model");
+    auto form  = adw_dialog_new();
+    auto entry = gtk_entry_new();
+    gtk_editable_set_text(GTK_EDITABLE(entry), "Key Tag");
+    adw_dialog_set_child(form, entry);
+    adw_dialog_present(form, GTK_WIDGET(w->window()));
+    pump(400);
+    gtk_widget_grab_focus(entry);
+    gtk_editable_set_position(GTK_EDITABLE(entry), -1);
+    menu("Edit", "Select All", "a", true);
+    int start, end;
+    require(gtk_editable_get_selection_bounds(GTK_EDITABLE(entry), &start, &end) && start == 0 && end == 7,
+            "Model selection stole Select All");
+    dismiss();
+    menu("File", "Close", "w", true);
+    require(ADW_IS_ALERT_DIALOG(dialog()), "Close lost unsaved work");
+    dismiss();
+    Window second(app);
+    second.present();
+    g_action_group_activate_action(G_ACTION_GROUP(second.window()), "sample", nullptr);
+    wait(second);
+    g_action_group_activate_action(G_ACTION_GROUP(app), "quit", nullptr);
+    pump(450);
+    auto other = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(second.window()));
+    require(ADW_IS_ALERT_DIALOG(dialog()) && ADW_IS_ALERT_DIALOG(other), "Quit lost unsaved work");
+    adw_dialog_close(other);
+    gtk_window_destroy(second.window());
+    dismiss();
+    require(session.current() == w && !w->project().plate().parts.empty(), "Cancelling Quit closed the project");
+    gtk_window_destroy(w->window());
+    pump(250);
+}
+
 void exercise_setup(GtkApplication* app, const App::fs::path& vendor)
 {
     Gnome::Session session(app);
@@ -2699,6 +2781,11 @@ int main()
         if (auto bundle = g_getenv("SLICER_TEST_BUNDLE"))
             check_bundle(bundle);
 #ifdef __APPLE__
+        if (g_getenv("SLICER_TEST_MENUS")) {
+            exercise_mac_menus(GTK_APPLICATION(app));
+            App::fs::remove_all(config);
+            return 0;
+        }
         if (auto vendor = g_getenv("SLICER_TEST_SETUP")) {
             exercise_setup(GTK_APPLICATION(app), vendor);
             App::fs::remove_all(config);

@@ -15,7 +15,7 @@ void exercise_mcp(Window& w, Test::MockPrinter& lan)
         require(g_action_group_has_action(group, action.c_str()), "Missing desktop workflow " + action);
     const std::set<std::string> typed =
         {"add-plate",    "labels",         "handles",     "arrange",         "assemble", "auto-orient",   "cancel",
-         "center",       "clean",          "combine",     "copies",          "copy",     "cut-selection", "delete",
+         "center",       "clean",          "combine",     "copies",          "copy",     "cut",           "delete",
          "details",      "drop-bed",       "duplicate",   "duplicate-plate", "ear",      "earlier",       "emboss",
          "export",       "export-package", "first-plate", "generic",         "hole",     "lay-flat",      "lettering",
          "lock",         "measure",        "new",         "paint",           "parts",    "paste",         "place-on",

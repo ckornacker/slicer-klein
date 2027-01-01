@@ -11,6 +11,11 @@
 namespace SlicerKlein::Gnome {
 using namespace App;
 namespace {
+#ifdef __APPLE__
+constexpr auto select_modifier = GDK_META_MASK;
+#else
+constexpr auto select_modifier = GDK_CONTROL_MASK;
+#endif
 struct Strand
 {
     Vec   start, end, tint;
@@ -243,7 +248,7 @@ Viewport::Viewport(GtkGLArea* widget) : area(widget)
                              if (hit >= 0)
                                  v->select(hit,
                                            (gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(gesture)) &
-                                            (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) != 0,
+                                            (select_modifier | GDK_SHIFT_MASK)) != 0,
                                            face, point);
                          }
                      }),

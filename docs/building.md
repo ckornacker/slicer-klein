@@ -78,7 +78,7 @@ installed engine and profiles. Check for skips when the display or vendor
 installation is missing.
 
 ```sh
-ctest --preset macos -R '^gnome-(workspace|engine|smoke|first-launch|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
+ctest --preset macos -R '^gnome-(workspace|engine|smoke|menus|first-launch|monitor-no-video|lan|lan-print|mcp-ipc)$|^mcp-(stdio|files)$'
 bash tests/MacBundle.sh build-macos build-macos/Slicer-Klein.zip
 ctest --preset macos -R '^gnome-(kobra|open|locale)$|^mcp-project$'
 ```

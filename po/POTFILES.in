@@ -14,6 +14,7 @@ src/gnome/Design.cpp
 src/gnome/Editor.cpp
 src/gnome/Files.cpp
 src/gnome/Forms.hpp
+src/gnome/MacMenus.cpp
 src/gnome/MacSetup.cpp
 src/gnome/Presets.cpp
 src/gnome/Preview.cpp
